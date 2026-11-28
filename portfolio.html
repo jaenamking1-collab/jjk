@@ -3245,6 +3245,8 @@ async function loadPlCash() {
     const pq = p ? +p.quantity : 0, pa = p ? +p.avg_price : 0, q = +r.quantity, a = +r.avg_price;
     if (q > pq) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), 'buy');
     else if (q < pq) add(r.account_id, r.day, krw((pq - q) * (px[tkOf[r.holding_id]] || pa), r.currency), 'sell');
+    // 펀드·예금·현금(수량 1)은 평단 변화가 곧 넣고 뺀 돈(성적표 rollScorecard 와 같은 규칙)
+    else if (/^(F|B|D|CASH)-/i.test(tkOf[r.holding_id]) && q * a !== pq * pa) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), q * a > pq * pa ? 'buy' : 'sell');
   });
   // ⚠️ 보유변동에 잡혔어도 **실제 매매가 아닌 것**(동기화로 종목을 다시 등록·옛 기록 채워 넣기)이 있다. 2026-10-02: IRP 두 계좌를
   //    9/29 에 다시 등록한 기록이 '매수 6천만'으로 잡혀 총합계가 6.43억→5.79억으로 꺼졌다(수익로그 값은 그대로였다).
@@ -4598,8 +4600,14 @@ function rollScorecard(log, divs, priceMap, er, lateTk) {
     if (date <= SCORECARD_ASOF || kind === 'base') return;
     const pq = p ? p.qty : 0, pa = p ? p.avg : 0;
     if (qty > pq) {
+      // 동기화로 평단이 증권사 값으로 바뀌면 '샀는데 원금이 줄어든' 줄이 생긴다(2026-10-12 은경 연금저축 40주 매수, 원금 −32만).
+      // 예전엔 음수면 버려서 예수금이 그만큼 마이너스로 남았다 → 원금 변화만큼 그대로 예수금에 반영(합치면 실제 낸 돈과 같다)
       const cost = toKrw(qty * avg - pq * pa, cur);
-      if (cost > 0) { ev.push({ date, acc, amt: -cost }); A(acc).buys++; }
+      if (cost) { ev.push({ date, acc, amt: -cost }); A(acc).buys++; }
+    } else if (qty === pq && /^(F|B|D|CASH)-/i.test(ticker || '')) {
+      // 펀드·예금·현금(수량 1, 평단 = 금액)은 평단이 바뀌는 게 곧 넣고 뺀 돈이다(IRP 의 현금 CASH-* 로 ETF 를 산 경우)
+      const amt = toKrw(qty * avg - pq * pa, cur);
+      if (amt) { ev.push({ date, acc, amt: -amt }); A(acc)[amt > 0 ? 'buys' : 'sells']++; }
     } else if (qty < pq) {
       const px = priceMap[(ticker || '').toString().trim().toUpperCase()] || pa;
       const sold = pq - qty;
@@ -4705,24 +4713,34 @@ async function loadScorecard() {
     // 사용자 원칙(2026-10-13): 따로 넣은 돈은 항상 말해 준다(→ 외부입금 시트). 그 밖의 매수는 **전부 분배금 예수금**이다.
     // 그래서 예수금이 모자라도 투자원금에 더하지 않는다 — 모자란 만큼 예수금이 마이너스로 남고, 분배금 입력 누락을 뜻한다.
     let cash = (+s.cash || 0) + (+s.cash_usd || 0) * er, minCash = 0;
-    roll.ev.filter(e => e.acc.toString() === id).forEach(e => {
+    const myEv = roll.ev.filter(e => e.acc.toString() === id);
+    myEv.forEach(e => {
       cash += e.amt;
       minCash = Math.min(minCash, cash);
     });
-    const added = -minCash;   // 모자랐던 최대 금액(투자원금엔 안 더한다)
-    const deposit = (+s.deposit || 0) + (+s.transfer || 0) + inkind + (depSum[id] || 0);
+    let added = -minCash;   // 모자랐던 최대 금액(투자원금엔 안 더한다)
+    let deposit = (+s.deposit || 0) + (+s.transfer || 0) + inkind + (depSum[id] || 0);
+    // 단, 계좌요약에 없는 새 계좌(9/29 연 IRP)는 거래내역 잔고가 없어 분배금으로 샀다고 볼 수 없다 — 옮겨 온 돈이다.
+    // 이 계좌의 현금은 종목 CASH-*(평가금 안)로 적혀 있으니 예수금을 따로 굴리지 않고(0), 투자원금 = 총매입 − 받은 분배금 − 실현.
+    // (2026-11-28: 10-13 규칙을 새 계좌에도 적용해 IRP 투자원금 0·예수금 −2천만대·총자산 마이너스로 나왔다)
+    const freshFlows = [];
+    if (s.fresh) {
+      deposit = invest - (ad.div || 0) - (ad.realized || 0);   // 외부입금 기록이 있어도 이미 총매입 안에 들어 있다
+      cash = 0; added = 0;
+      if (myEv.length) freshFlows.push({ account_id: id, date: myEv[0].date, amount: -deposit });
+    }
     const div = (+s.div || 0) + (+s.interest || 0) + (ad.div || 0);
     const unreal = value - invest, realized = (+s.realized || 0) + (ad.realized || 0);
     return { name: s.name, id: s.account_id, deposit, inkind, cash, asset: value + cash,
              value, invest, unreal, realized, profit: unreal + realized, div, div12: +s.div12 || 0,
              tax: +s.tax || 0, total: unreal + realized + div, added,
              buys: ad.buys || 0, sells: ad.sells || 0, ndiv: ad.ndiv || 0,
-             flows: (flows || []).filter(f => f.account_id.toString() === id)
+             flows: s.fresh ? freshFlows : (flows || []).filter(f => f.account_id.toString() === id)
                .concat(extDepEvents(extDeps).filter(d => d.acc === id).map(d => ({ account_id: id, date: d.date, amount: -d.amt }))) };   // 넣은 돈 −
   };
-  // 계좌요약에 없는 새 계좌(예: 새로 연 IRP)도 0에서 시작해 굴린다 — 산 만큼이 곧 넣은 돈이다
+  // 계좌요약에 없는 새 계좌(예: 새로 연 IRP)도 0에서 시작해 굴린다 — 산 만큼이 곧 넣은 돈이다(fresh)
   const rows = state.accounts.map(a => sum.find(x => x.account_id.toString() === a.id.toString()) ||
-                                       (state.holdings.some(h => h.account_id === a.id) ? { account_id: a.id, name: a.name } : null))
+                                       (state.holdings.some(h => h.account_id === a.id) ? { account_id: a.id, name: a.name, fresh: true } : null))
                              .filter(Boolean).map(line);
   const agg = (label, rs) => {
     const o = { name: label, flows: [] };
