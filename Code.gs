@@ -57,7 +57,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
-  '_diagPortfolioLog', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  '_diagPortfolioLog', '_diagPriceDaily', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail'
 ];
 
@@ -170,6 +170,7 @@ function doGet(e) {
       }
       case 'getSheetData':    result = getSheetData(e.parameter.force === '1'); break;
       case 'getPriceLog':     result = getPriceLog(); break;
+      case 'getPriceDaily':   result = getPriceDaily(e.parameter.from); break;
       case 'getEtfScreener':  result = getEtfScreener(); break;
       case 'getNavMap':       result = getNavMap(); break;
       case 'getPerfScores':   result = getPerfScores(); break;
@@ -5189,6 +5190,27 @@ function getPriceLog() {
     items[k] = days.map(d => byDate[d]).slice(-30);
   });
   return { success: true, items };
+}
+
+// 날짜별 종가 {티커: {yyyy-MM-dd: 가격}} — 계좌성적표가 매매 금액을 '그날 가격 × 늘고 준 수량'으로 계산하려고(2026-11-29).
+// getPriceLog 는 날짜를 빼고 최근 30개 값만 줘서 쓸 수 없다(날짜 칸이 Date·글자로 섞여 정렬도 어긋남). from 이후만.
+function getPriceDaily(from) {
+  const log = SpreadsheetApp.openById(SHEET_ID).getSheetByName('시세로그');
+  const items = {};
+  if (!log) return { success: true, items };
+  from = String(from || '');
+  log.getDataRange().getValues().slice(1).forEach(r => {
+    const t = _padTicker(r[1]).toUpperCase(), d = _logDay(r[0]), p = parseFloat(r[2]) || 0;
+    if (t && d && p > 0 && d >= from) (items[t] = items[t] || {})[d] = p;
+  });
+  return { success: true, items };
+}
+// 확인용(runMaint): 종목 수·날짜 범위만 — 가격·종목은 찍지 않는다(Actions 로그는 공개)
+function _diagPriceDaily() {
+  const it = getPriceDaily('2026-08-01').items, ds = {};
+  Object.keys(it).forEach(t => Object.keys(it[t]).forEach(d => ds[d] = 1));
+  const k = Object.keys(ds).sort();
+  console.log('날짜별 시세: 종목 ' + Object.keys(it).length + '개 · 날짜 ' + k.length + '개 · ' + (k[0] || '-') + ' ~ ' + (k[k.length - 1] || '-'));
 }
 
 // ── 시세 이상치 교정 ────────────────────────────────────────────────
