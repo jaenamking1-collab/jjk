@@ -4589,7 +4589,7 @@ function extDepEvents(deps) {
   return (Array.isArray(deps) ? deps : []).map(d => ({ acc: idOf(d.account), date: String(d.date).slice(0, 10), amt: +d.amount || 0 }))
     .filter(d => d.acc && d.amt && d.date > SCORECARD_ASOF);
 }
-// opt.dayPx = getPriceDaily 응답({티커: {날짜: 종가}}), opt.pay = 'M|티커' → {m, d} 지급일(getDistributionMonth).
+// opt.dayPx = getPriceDaily 응답({티커: {날짜: 종가}}).
 function rollScorecard(log, divs, priceMap, er, lateTk, opt) {
   opt = opt || {};
   const toKrw = (v, cur, rate) => cur === 'USD' ? v * (rate || er) : v;
@@ -4661,28 +4661,23 @@ function rollScorecard(log, divs, priceMap, er, lateTk, opt) {
     const p = at[id];
     if (!seen[id] && p.qty) step(id, p.acc, p.cur, p.ticker, 0, p.avg, today, 'gone');
   });
-  // 분배금은 **지급일**에 들어온 돈이다(2026-11-29: 예전엔 그 달 1일로 넣어 지급 전 매수의 현금 부족이 가려졌다).
-  //   운용사 일정에 지급일이 있으면 그 날짜: 기준일 뒤 ~ 오늘까지만(오늘 뒤 지급분은 아직 안 받은 돈이라 뺀다).
-  //   일정에 없으면(해외·IRP 펀드 등): 기준일이 든 달은 월말 회차(lateTk)만, 그 뒤 달은 min(월말, 오늘) — 입력했으면 받은 것으로 본다. 앞으로의 달은 뺀다.
+  // 분배금은 **기준월**로 센다 — 분배금 탭과 같은 규칙(월말형은 다음 달 초에 들어와도 그 달 분배).
+  // ⛔ 2026-11-29 지급일 기준으로 바꿨다가 사용자 지적으로 되돌림: "달을 정할 때는 기준달".
+  //   기준일이 든 달은 거래내역에 이미 들어 있으므로 다음 달부터. 단 그 달 **월말 회차**(lateTk, 기준일 20일 넘음)는 다음 달 초 지급이라 거래내역에 없어 더한다.
+  //   이번 달 뒤의 달(미리 적힌 값)은 아직 그 달이 아니므로 뺀다.
   const asofYm = SCORECARD_ASOF.slice(0, 7), nowYm = tdy.slice(0, 7);
   (divs || []).forEach(d => {
-    const y = +d.year, mo = +d.month, ym = y + '-' + String(mo).padStart(2, '0');
+    const ym = d.year + '-' + String(d.month).padStart(2, '0');
     const amt = parseFloat(d.amount) || 0;
     const h = (state.holdings || []).find(x => x.id.toString() === d.holding_id.toString());
     const tk = ((h ? h.ticker : (at[d.holding_id] || {}).ticker) || '').toString().trim().toUpperCase();
     if (ym < asofYm || !amt) return;
     const acc = h ? h.account_id.toString() : at[d.holding_id] && at[d.holding_id].acc;
     if (!acc) return;
-    const pd = (opt.pay || {})[mo + '|' + tk];
-    let date;
-    if (pd) date = (pd.m < mo ? y + 1 : y) + '-' + String(pd.m).padStart(2, '0') + '-' + String(pd.d).padStart(2, '0');
-    else if (ym === asofYm) { if (!(lateTk && lateTk.has(tk))) return; date = ym + '-' + String(new Date(y, mo, 0).getDate()).padStart(2, '0'); }
-    else { if (ym > nowYm) { A(acc).futDiv++; return; }
-           const me = ym + '-' + String(new Date(y, mo, 0).getDate()).padStart(2, '0'); date = me < tdy ? me : tdy; }
-    if (date <= SCORECARD_ASOF) return;                       // 기준일 전에 받은 돈 = 거래내역에 이미 있음
-    if (date > tdy) { A(acc).futDiv++; return; }              // 아직 지급 전
+    if (ym === asofYm && !(lateTk && lateTk.has(tk))) return;
+    if (ym > nowYm) { A(acc).futDiv++; return; }
     const krw = toKrw(amt, d.currency, parseFloat(d.rate));
-    ev.push({ date, acc, amt: krw });
+    ev.push({ date: ym + '-01', acc, amt: krw });
     A(acc).div += krw; A(acc).ndiv++;
   });
   ev.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -4692,26 +4687,16 @@ function rollScorecard(log, divs, priceMap, er, lateTk, opt) {
 async function loadScorecard() {
   const box = document.getElementById('scorecardBox');
   box.innerHTML = '<div class="loading"><span class="spinner"></span>불러오는 중...</div>';
-  // 기준일 달부터 이번 달까지의 분배 일정(지급일) — 기준일 달 것(distM)은 월말 회차 판정에도 쓴다
-  const months = [];
-  for (let d = new Date(+SCORECARD_ASOF.slice(0, 4), +SCORECARD_ASOF.slice(5, 7) - 1, 1); d <= new Date(); d.setMonth(d.getMonth() + 1)) months.push(d.getMonth() + 1);
-  const [sum, flows, sheet, hlog, divs, extDeps, dayPx, ...dms] = await Promise.all([
+  const [sum, flows, sheet, hlog, divs, distM, extDeps, dayPx] = await Promise.all([
     api({ action: 'getAccountSummary' }).catch(() => []),
     api({ action: 'getAccountFlows' }).catch(() => []),
     fetchPriceItems(),
     api({ action: 'getHoldingLog' }).catch(() => ({})),
     api({ action: 'getDividends' }).catch(() => []),
+    api({ action: 'getDistributionMonth', m: +SCORECARD_ASOF.slice(5, 7) }).catch(() => ({})),
     api({ action: 'getExtDeposits' }).catch(() => []),
-    api({ action: 'getPriceDaily', from: '2026-08-01' }).catch(() => ({})),
-    ...months.map(m => api({ action: 'getDistributionMonth', m }).catch(() => ({})))
+    api({ action: 'getPriceDaily', from: '2026-08-01' }).catch(() => ({}))
   ]);
-  const distM = dms[0] || {};
-  const pay = {};                                     // 'M|티커' → {m, d} — loadPlCash 와 같은 해석(서버가 기준일이 그 달인 회차만 준다)
-  months.forEach((m, i) => Object.values((dms[i] && dms[i].sources) || {}).forEach(v => (v.items || []).forEach(it => {
-    const t = String((it.sched || {})['지급일'] || ''), tk = String(it.ticker || '').trim().toUpperCase();
-    const mt = t.match(/\d{4}[.\-\/](\d{1,2})[.\-\/](\d{1,2})/) || t.match(/(\d{1,2})월\s*(\d{1,2})일/) || t.match(/^(\d{1,2})\/(\d{1,2})/);
-    if (tk && mt) pay[m + '|' + tk] = { m: +mt[1], d: +mt[2] };
-  })));
   if (!sum || !sum.length) {
     box.innerHTML = '<div class="empty"><p>계좌요약 시트를 읽지 못했습니다.</p></div>';
     return;
@@ -4729,7 +4714,7 @@ async function loadScorecard() {
     const m = t.match(/\d{4}[.\-\/]\d{1,2}[.\-\/](\d{1,2})/) || t.match(/\d{1,2}월\s*(\d{1,2})일/) || t.match(/^\d{1,2}\/(\d{1,2})/);
     if (m && +m[1] > 20) lateTk.add(String(it.ticker || '').trim().toUpperCase());
   }));
-  const roll = rollScorecard((hlog && hlog.items) || [], divs, priceMap, er, lateTk, { dayPx: (dayPx && dayPx.items) || {}, pay });
+  const roll = rollScorecard((hlog && hlog.items) || [], divs, priceMap, er, lateTk, { dayPx: (dayPx && dayPx.items) || {} });
   const noDayPx = !(dayPx && dayPx.items && Object.keys(dayPx.items).length);   // 서버가 날짜별 시세를 못 주면 화면에 밝힌다
   // 외부 입금은 예수금에 들어오고(같은 날이면 매수보다 먼저) 투자원금에 더한다
   const depSum = {};
@@ -4894,7 +4879,7 @@ async function loadScorecard() {
         '앱의 매수평균가(총매입)나 예수금이 증권사 거래내역과 어긋난 것입니다">⚠ 검산 차이 ' +
         sgn(all.asset - all.deposit - all.total) + '원 — 총자산 − 투자원금이 총수익과 안 맞습니다</div>'
       : '') +
-    // 계좌별 검산·시세 없음·가격 없는 매매·지급 전 분배금 — 합계에 가려지지 않게 한 줄로 밝힌다
+    // 계좌별 검산·시세 없음·가격 없는 매매·미리 적힌 분배금 — 합계에 가려지지 않게 한 줄로 밝힌다
     (() => {
       const bad = rows.filter(gapBad), msg = [];
       if (bad.length) msg.push('⚠ 계좌별 검산 차이: ' + bad.map(r => r.name + ' ' + sgn(gap(r))).join(' · '));
@@ -4902,7 +4887,7 @@ async function loadScorecard() {
       if (noDayPx) msg.push('날짜별 시세를 못 받아 매매 금액을 평단 변화로 계산');
       else if (all.unpriced) msg.push('금액 확인 필요 매매 ' + all.unpriced + '건(그날 시세 없음)');
       if (all.fixAvg) msg.push('평단 정정이 섞인 매수 ' + all.fixAvg + '건은 수량 × 그날 종가로 계산');
-      if (all.futDiv) msg.push('지급 전 분배금 ' + all.futDiv + '건은 아직 안 더함');
+      if (all.futDiv) msg.push('다음 달 이후 기준월로 미리 적힌 분배금 ' + all.futDiv + '건은 아직 안 더함');
       return msg.length ? '<div style="font-size:12px;color:#b45309;margin:-4px 0 10px">' + msg.join(' / ') + '</div>' : '';
     })() +
     '<table class="sc-table sc-sum"><thead><tr>' +
