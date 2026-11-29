@@ -3282,7 +3282,7 @@ async function loadPlCash() {
     const tk = h ? String(h.ticker || '').trim().toUpperCase() : tkOf[d.holding_id];
     const y = +d.year, m = +d.month, ym = y + '-' + String(m).padStart(2, '0');
     if (ym < START.slice(0, 7) || ym > tdy.slice(0, 7)) return;
-    if (ym === START.slice(0, 7) && !lateTk.has(tk)) return;
+    if (ym === START.slice(0, 7) && !lateTk.has(tk) && !SCORECARD_LATE_PAID.has(d.holding_id + '|' + ym)) return;
     const end = ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0');
     add(accId, end < tdy ? end : tdy, krw(amt, d.currency, parseFloat(d.rate)), 'div');
   });
@@ -4582,6 +4582,9 @@ function xirr(flows, endValue, endDate) {
 // 그래서 앱에서 고친 것이 트리거를 기다리지 않고 바로 반영된다.
 // ⚠️ 거래내역을 새로 받아 두 시트를 다시 만들면 이 날짜를 그 거래내역의 마지막 날로 바꾼다.
 const SCORECARD_ASOF = '2026-09-28';
+// 기준일 달(9월)분인데 기준일 **뒤**(9/29~30)에 들어온 것 — 운용사 일정이 없는 개별 주식·리츠라 월말 회차로 못 가린다.
+// 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙, 둘 다 9/30 입금).
+const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09']);
 // 외부 입금·출금(getExtDeposits, 비공개 시트 '외부입금') → [{acc, date, amt}]. 기준일 뒤 것만. 계좌는 이름으로 맞춘다(띄어쓰기 무시).
 function extDepEvents(deps) {
   // 정확히 같은 이름이 먼저, 없으면 앞부분이 맞는 계좌가 **하나뿐일 때만**('재남 키움 일반' → '재남 키움 일반계좌')
@@ -4676,7 +4679,7 @@ function rollScorecard(log, divs, priceMap, er, lateTk, opt) {
     if (ym < asofYm || !amt) return;
     const acc = h ? h.account_id.toString() : at[d.holding_id] && at[d.holding_id].acc;
     if (!acc) return;
-    if (ym === asofYm && !(lateTk && lateTk.has(tk))) return;
+    if (ym === asofYm && !(lateTk && lateTk.has(tk)) && !SCORECARD_LATE_PAID.has(d.holding_id + '|' + ym)) return;
     if (ym > nowYm) { A(acc).futDiv++; return; }
     const krw = toKrw(amt, d.currency, parseFloat(d.rate));
     ev.push({ date: ym + '-01', acc, amt: krw });

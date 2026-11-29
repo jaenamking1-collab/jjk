@@ -9090,7 +9090,8 @@ function importDividends(srcId) {
   const hs = getHoldings();
   src.forEach(r => {
     const t = String(r[0]).trim().toUpperCase();
-    const m = hs.filter(h => String(h.ticker).trim().toUpperCase() === t);
+    // 6번째 칸에 보유 id 가 있으면 그걸로 정한다(같은 종목을 여러 계좌가 가질 때 — 2026-11-29 RISE 200위클리 3계좌)
+    const m = r[5] ? hs.filter(h => String(h.id) === String(r[5]).trim()) : hs.filter(h => String(h.ticker).trim().toUpperCase() === t);
     if (m.length !== 1) throw new Error(t + ' 보유 종목이 ' + m.length + '개라 어느 계좌인지 모른다');
     const res = saveDividend({ holding_id: m[0].id, year: Number(r[1]), month: Number(r[2]), amount: Number(r[3]), currency: String(r[4] || 'KRW').toUpperCase() });
     console.log(t + ' ' + r[1] + '-' + r[2] + (res.updated ? ' 고침' : ' 넣음'));
