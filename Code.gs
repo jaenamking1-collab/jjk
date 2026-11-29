@@ -57,7 +57,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
-  '_diagPortfolioLog', '_diagPriceDaily', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail'
 ];
 
@@ -9080,6 +9080,21 @@ function _fixIrpOnce() {
   fixIrpRows('16GE12cHugoKBk190cAtxVeIxsI3emotMgveM1WuR7eM');
   pr.setProperty('irpFix0929', 'done');
   _fixLog('IRP 칸 정리 완료 (2026-09-29 원본)');
+}
+
+// 이미 판 종목을 앱에 수량 0 으로 등록한다(maint) — 판 뒤에 받은 분배금을 넣을 자리가 필요할 때(2026-11-29 재남 IRP 테슬라채권혼합).
+// 원본은 비공개 시트 [앱계좌명, 티커, 종목명, 통화, 배당주기]. 그 계좌에 같은 티커가 있으면 건너뛴다. 로그엔 티커만.
+function _addSoldHoldings(srcId) {
+  const src = SpreadsheetApp.openById(srcId).getSheets()[0].getDataRange().getValues().slice(1).filter(r => r[0] && r[1]);
+  const accs = getAccounts(), hs = getHoldings();
+  src.forEach(r => {
+    const acc = accs.find(a => String(a.name).trim() === String(r[0]).trim());
+    const t = String(r[1]).trim().toUpperCase();
+    if (!acc) { console.log(t + ' 계좌 이름 못 찾음'); return; }
+    if (hs.some(h => String(h.account_id) === String(acc.id) && String(h.ticker).trim().toUpperCase() === t)) { console.log(t + ' 이미 있음 — 건너뜀'); return; }
+    addHolding({ account_id: acc.id, ticker: t, name: String(r[2]).trim(), avg_price: 0, quantity: 0, currency: String(r[3] || 'KRW').toUpperCase(), div_cycle: String(r[4] || '') });
+    console.log(t + ' 수량 0 으로 등록');
+  });
 }
 
 // 분배금을 대신 넣을 때 쓴다(maint). 금액을 공개 로그·저장소에 남기지 않으려고, 값은 드라이브의
