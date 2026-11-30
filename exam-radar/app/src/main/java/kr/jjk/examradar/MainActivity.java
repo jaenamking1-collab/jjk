@@ -4010,9 +4010,9 @@ public class MainActivity extends Activity {
                     render(System.currentTimeMillis());
                 })
                 .setNegativeButton("취소", null).show());
-        LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(-1, dp(46));
-        cllp.topMargin = dp(8);
-        logPane.addView(clrLedger, cllp);
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(-1, dp(46));
+        clrLp.topMargin = dp(8);
+        logPane.addView(clrLedger, clrLp);
 
         tip = label("", 14, NAVY, false);
         tip.setBackground(round(LIME, 12));
