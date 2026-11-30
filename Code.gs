@@ -1173,7 +1173,7 @@ function getEtfNoticesAll() {
       ? { items: last.items, stale: true, fallback: true, savedAt: last.savedAt }
       : { items: [], stale: true };
   });
-  return { success: true, sources: sources };
+  return { success: true, sources: sources, changes: _noticeChanges() };
 }
 
 // ── 분배금 공지 ──
@@ -2160,6 +2160,7 @@ function fetchDist_kodex() {
       let pubMD = null;
       const pubM = plain.match(/(\d{4})\.(\d{2})\.(\d{2})/) || html.match(/article:published_time"?\s*content="(\d{4})-(\d{2})-(\d{2})/);
       if (pubM) pubMD = parseInt(pubM[2]) + '월 ' + parseInt(pubM[3]) + '일';
+      _noteChange('kodex', plain, 'https://www.samsungfund.com/etf/lounge/notice-view.do?no=' + no, pubM ? pubM[1] + '.' + pubM[2] + '.' + pubM[3] : '');
 
       // 이 회차의 일정 계산 (본문 기준월 기반, API 미반영 대비)
       let calcSched = {};
@@ -2308,6 +2309,7 @@ function fetchDist_tiger() {
         { headers: { 'User-Agent': 'Mozilla/5.0' }, muteHttpExceptions: true }).getContentText('UTF-8');
       if (!(html.includes('분배금') && (html.includes('분배율') || html.includes('좌당')))) continue;
       const text = html.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ');
+      _noteChange('tiger', text, 'https://investments.miraeasset.com/tigeretf/ko/customer/notice/view.do?detailsKey=' + key);
       const pubM = text.match(/(\d{1,2})\/(\d{1,2})\s*\([월화수목금토일]\)\s*분배금\s*공시일/);
       // 분배 글인데 공시일 꼴이 안 맞아 빠진 글이 고른 글보다 새면 남긴다(표기가 바뀐 것).
       if (!pubM) { if (!found.length && !warn) warn = 'TIGER 최신 분배 글이 공시일 거르기에서 빠짐 (detailsKey=' + key + ')'; continue; }
@@ -2443,6 +2445,7 @@ function fetchDist_ace() {
       const refM = plain.match(/분배율\s*[:：]?\s*(\d{1,2})월\s*(\d{1,2})일\s*종가/);
       const refMonth = refM ? parseInt(refM[1]) : entry.mon;
       const refDay   = refM ? parseInt(refM[2]) : null;
+      _noteChange('ace', plain, 'https://www.aceetf.co.kr/cs/notice/' + entry.id, entry.y + '.' + ('0' + entry.mon).slice(-2) + '.' + ('0' + entry.day).slice(-2));
 
       // 일정 계산 (근사치) — 실제값은 아래 OCR로 덮어씀
       let calcSched = { '공시일': entry.mon + '월 ' + entry.day + '일' };
@@ -2509,7 +2512,8 @@ function fetchDist_ace() {
 //  들어갔다 — 실제 63원). '코드 사이 구간에 값이 하나'라는 가정을 버리고, 구간에서 쌍을 전부
 // 뽑아 값을 못 받고 밀려 있던 코드부터 순서대로 채운다.
 function plusOcrItems(ocrText, cycle) {
-  const t = String(ocrText || '').replace(/\s+/g, ' ');
+  // 코드와 종목명이 붙어 읽히면('0057HOPLUS 미국…', 2026-11-25 월말 공지) 코드 끝 \b 가 안 맞아 그 종목이 빠졌다 → 띄운다.
+  const t = String(ocrText || '').replace(/\s+/g, ' ').replace(/([0-9A-Z])(PLUS\s)/g, '$1 $2');
   // 끝자리 0 을 영문 O 로 읽는 일이 있다(2026-11-10 공지: 0132K0 → '0132KO', 그 종목이 통째로 빠졌다) → O 도 받아 0 으로 되돌린다.
   const codeRe = /\b([0-9]{6}|[0-9]{4}[A-Z][0-9O])\b/g;
   const codes = [];
@@ -2687,6 +2691,9 @@ function _fetchDistPlusSite() {
 
     const parsePlusNotice = (entry) => {
       const html = fetchPlus('https://www.plusetf.co.kr/customer/notice/detail?n=' + entry.n);
+      const chgUrl = 'https://www.plusetf.co.kr/customer/notice/detail?n=' + entry.n;
+      const chgDate = entry.pubMon ? new Date().getFullYear() + '.' + ('0' + entry.pubMon).slice(-2) + '.' + ('0' + entry.pubDay).slice(-2) : '';
+      _noteChange('plus', html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' '), chgUrl, chgDate);
       const out = [];
       let sched = {};
       if (entry.pubMon) sched['공시일'] = entry.pubMon + '월 ' + entry.pubDay + '일';
@@ -2719,6 +2726,7 @@ function _fetchDistPlusSite() {
           const ocrText = imgs.map(u => { const s = ocrImageText(u); dbg += ' ocr[' + _ocrDbg + ']'; return s || ''; }).join(' ').trim();
           if (ocrText) {
             usedOcr = true;
+            _noteChange('plus', ocrText, chgUrl, chgDate);   // 그림 속 '[안내] … 지급기준일 변경' 띠(2026-11 공지)
             plusOcrItems(ocrText, entry.cycle).forEach(it => out.push(it));
             // 일정도 같은 OCR 텍스트에서 시도
             const ocrSched = plusOcrSched(ocrText);
@@ -2892,6 +2900,7 @@ function _riseParsePost(logNo) {
   const txt = html.slice(bi, bi + 300000).replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[\s\u200b]+/g, ' ');
+  _noteChange('rise', txt.slice(0, 20000), 'https://blog.naver.com/riseetf/' + logNo);
   const ymd = re => { const m = txt.match(re); return m ? m[1] + ('0' + m[2]).slice(-2) + ('0' + m[3]).slice(-2) : ''; };
   const std = ymd(/지급\s*기준일\s*:?\s*(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   const pay = ymd(/지급\s*예정일\s*:?\s*(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
@@ -3400,6 +3409,7 @@ function _solParsePost(logNo) {
   const txt = html.slice(bi).replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[\s​]+/g, ' ');
+  _noteChange('sol', txt.slice(0, 20000), 'https://blog.naver.com/soletf/' + logNo);
   const md = re => { const m = txt.match(re); return m ? (parseInt(m[1]) + '월 ' + parseInt(m[2]) + '일') : ''; };
   const sched = {};
   const set = (k, v) => { if (v) sched[k] = v; };
@@ -3528,6 +3538,37 @@ function _distErr(src, msg) { _stageLog(src, msg); return { items: [], error: ms
 function _stageFb(src, siteErr, r, via) {
   _stageLog(src, src.toUpperCase() + ' 자사 파서 실패(' + String(siteErr || '0건').slice(0, 80) + ') → ' + via + ((r && (r.items || []).length) ? ' 대체' : '도 실패'));
 }
+// ── 공지 본문 속 '변경 안내' 30일 보관 → 📌 공지사항에 띄운다(getEtfNoticesAll.changes) ──
+// 2026-11-30 사용자: "공지에 변경된 내용이 생기면 공지에 한달간 띄워야지". PLUS 11월 공지 그림 맨 위 띠
+// '[안내] PLUS 200커버드콜액티브 분배금 지급기준일 변경 → 12월부터 매월 15일'을 제목만 보는 화면이 놓쳤다.
+// 문장 단위로 '기준일·지급일·주기' + '변경됩니다/변경 안내/…로 변경' 을 찾는다. '변경될 수 있습니다' 같은 상투 문구는 뺀다.
+// date = 공지일(yyyy.MM.dd, 모르면 처음 본 날). 공지일에서 30일이 지나면 응답에서 빠지고 31일 뒤 지운다.
+function _noteChange(src, text, url, date) {
+  try {
+    const sents = String(text || '').replace(/\s+/g, ' ').split(/(?<=다\.)\s*|(?=\[안내\])/)
+      .map(s => s.replace(/^\[안내\]\s*/, '').replace(/\s*→\s*/g, ' → ').trim())
+      .filter(s => s.length >= 10 && s.length <= 220 && /지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기/.test(s)
+        && /변경\s*(됩니다|되었습니다|합니다|안내)|로\s*변경/.test(s) && !/변경될\s*수/.test(s));
+    if (!sents.length) return;
+    const p = PropertiesService.getScriptProperties();
+    let list = []; try { list = JSON.parse(p.getProperty('noticeChg') || '[]'); } catch (e) {}
+    const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy.MM.dd');
+    let added = 0;
+    sents.forEach(s => { if (!list.some(c => c.src === src && c.text === s)) { list.unshift({ src: src, text: s, url: url || '', date: date || today }); added++; } });
+    if (!added) return;
+    const cut = Date.now() - 31 * 864e5;
+    list = list.filter(c => { const m = String(c.date).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m && new Date(+m[1], +m[2] - 1, +m[3]).getTime() > cut; }).slice(0, 20);
+    p.setProperty('noticeChg', JSON.stringify(list));
+    console.log('공지 변경 안내 ' + added + '건 보관(' + src + '): ' + sents[0]);
+  } catch (e) { console.log('_noteChange 실패 ' + e); }
+}
+function _noticeChanges() {
+  try {
+    const cut = Date.now() - 30 * 864e5;
+    return JSON.parse(PropertiesService.getScriptProperties().getProperty('noticeChg') || '[]')
+      .filter(c => { const m = String(c.date).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m && new Date(+m[1], +m[2] - 1, +m[3]).getTime() > cut; });
+  } catch (e) { return []; }
+}
 // KODEX 공지 파싱 실패 → 자사 API 로 대체하고 그 사실을 남긴다.
 function _kodexApiFb(why) {
   const r = fetchDist_kodex_api();
@@ -3577,6 +3618,7 @@ function fetchDist_hanaro() {
     const html = UrlFetchApp.fetch(HANARO_BASE + '/customer/notice/' + n.id,
       { headers: { 'User-Agent': 'Mozilla/5.0' }, muteHttpExceptions: true }).getContentText('UTF-8');
     const body = html.slice(Math.max(0, html.indexOf('fr-view')));
+    _noteChange('hanaro', body.slice(0, 60000).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' '), HANARO_BASE + '/customer/notice/' + n.id, String(n.date || '').replace(/-/g, '.'));
     const sched = {}, items = [];
     (body.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || []).forEach(tr => {
       const c = _rowCells(tr);
@@ -3820,6 +3862,7 @@ function _kiwoomNoticeOcr(apiItems, names) {
       .join('\n');
     if (!text) { _stageLog('kiwoom', 'KIWOOM OCR: 글자 0 (' + _ocrDbg + ')'); return null; }
     const flat = text.replace(/\s+/g, ' ');
+    _noteChange('kiwoom', flat, ISSUER_NOTICE_URL.kiwoom || '', String(n.date || '').replace(/-/g, '.'));
     let buy = (flat.match(/대상자\s*[:：]?\s*\d{4}\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/) || []);
     let pay = (flat.match(/지급\s*예정일\s*[:：]?\s*\d{4}\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/) || []);
     // 2026-11-26 그림이 '일자·구분·내용' 일정표로 바뀌어 '대상자:' 줄을 못 찾았다(달력에 11월 월말이 안 뜸).
