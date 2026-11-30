@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     static class Dev {
         String key, name, kind;   // kind: 기기 종류 설명
         boolean wifi, phoneLike, named, direct;
+        String svc = "";          // 블루투스 서비스 번호들(기록장 기기 정보·지문용)
         boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
         boolean gone;             // 와이파이: 최근 검색에 두 번 연속 안 나옴(꺼짐)
         int miss;
@@ -249,6 +250,7 @@ public class MainActivity extends Activity {
         room = prefs.getInt("room", 1);
         grade = prefs.getInt("grade", 1);
         loadLog();
+        loadLedger();
         loadPlaces();
         loadRooms();
         for (String z : prefs.getString("quietZones", "").split(",")) if (!z.isEmpty()) try { quietZones.add(Integer.parseInt(z)); } catch (Exception ignored) { }
@@ -405,6 +407,7 @@ public class MainActivity extends Activity {
         stopScanning();
         h.removeCallbacks(tick);
         saveLog();
+        if (ledgerDirty) saveLedger();
     }
 
     @Override
@@ -659,6 +662,14 @@ public class MainActivity extends Activity {
             if (m != null && m.size() > 0) manu = m.keyAt(0);
         }
         d.manu = manu;
+        if (rec != null && rec.getServiceUuids() != null) {
+            StringBuilder u = new StringBuilder();
+            for (android.os.ParcelUuid pu : rec.getServiceUuids()) {
+                String x = pu.getUuid().toString();
+                u.append(x.startsWith("0000") && x.endsWith("-0000-1000-8000-00805f9b34fb") ? x.substring(4, 8).toUpperCase(Locale.ROOT) : x).append(' ');
+            }
+            d.svc = u.toString().trim();
+        }
         if (nm != null && !nm.trim().isEmpty()) d.named = true;
         String maker = maker(manu);
         d.name = (nm != null && !nm.trim().isEmpty()) ? nm.trim() : (maker != null ? maker + " 기기" : "이름 없는 기기");
@@ -850,6 +861,7 @@ public class MainActivity extends Activity {
             if (spotting && at >= spotStart) spotBuf.add(rssi);
         }
         if (d.wifi) lastWifiFresh = Math.max(lastWifiFresh, at);
+        ledgerFeed(d, rssi, at);
         // 재기 시작 전에 관측된 값(검색 실패 때 다시 오는 옛 결과 등)은 이 곳 값으로 세지 않는다
         if ((measuring && at >= measureStart) || (surveying && at >= surveyStart)) {
             ArrayList<Integer> l = mbuf.get(d.key);
@@ -1474,7 +1486,11 @@ public class MainActivity extends Activity {
     static String hm(long t) { return new java.text.SimpleDateFormat("HH:mm", Locale.KOREA).format(new java.util.Date(t)); }
 
     String summary() {
-        if (watchStart == 0) return "아직 감시 기록이 없습니다. 기준을 잡고 감시를 시작하면 기록됩니다.";
+        if (watchStart == 0) return "아직 감시 기록이 없습니다. 기준을 잡고 감시를 시작하면 기록됩니다." + ledgerSummary();
+        return summaryBody() + ledgerSummary();
+    }
+
+    String summaryBody() {
         long end = System.currentTimeMillis();
         int w = 0, b = 0, ph = 0, ig = 0;
         Map<Integer, Integer> byRoom = new java.util.TreeMap<>();
@@ -1510,8 +1526,262 @@ public class MainActivity extends Activity {
         return s.toString();
     }
 
+    // ───────────────────────── 기기 기록장 ─────────────────────────
+    // 감시 중 잡힌 모든 주소(스쿨넷 제외)를 주소마다 남긴다: 기기 정보·처음/마지막 시각·위치별 횟수·본 날.
+    // 블루투스는 약 15분마다 주소를 바꾸므로 '반별 켜진 기기 수'는 1분 안에 함께 잡힌 주소 수의 최대로 대략 센다.
+    // 30일 지난 것은 지운다. 태블릿 안에만 두고, 내보내기는 사람이 누를 때만.
+
+    static class Sight {
+        String addr, name, info, fp, cls; boolean wifi;
+        long first, last; int appear; double peak = -999;
+        final java.util.TreeSet<String> days = new java.util.TreeSet<>();
+        final HashMap<Integer, double[]> at = new HashMap<>(); // 위치 → [처음, 마지막, 잡힌 횟수, 가장 센 세기]
+    }
+    final HashMap<String, Sight> ledger = new HashMap<>();
+    final HashMap<String, Integer> roomMax = new HashMap<>();          // "날짜|위치" → 1분 안 함께 잡힌 블루투스 주소 수 최대
+    final HashMap<String, HashSet<String>> minuteSet = new HashMap<>(); // "위치|분" → 그 1분에 잡힌 블루투스 주소
+    boolean ledgerDirty = false;
+    long ledgerSavedAt = 0;
+    static final long DAY_MS = 86_400_000L;
+
+    static String dayOf(long t) { return new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(new java.util.Date(t)); }
+
+    String sightInfo(Dev d) {
+        if (d.wifi) return d.kind == null ? "와이파이" : d.kind;
+        StringBuilder b = new StringBuilder(d.typeLong != null ? d.typeLong : d.typeShort != null ? d.typeShort : "블루투스");
+        String mk = maker(d.manu);
+        if (d.manu >= 0) b.append(" · 제조사 ").append(mk != null ? mk : "번호 " + d.manu);
+        if (!d.svc.isEmpty()) b.append(" · 서비스 ").append(d.svc);
+        if (d.txPower >= -30 && d.txPower <= 20) b.append(" · 송신 ").append(d.txPower).append("dBm");
+        return b.toString();
+    }
+
+    /** 같은 기기를 다시 알아볼 단서. 와이파이는 이름(핫스팟 이름은 주소가 바뀌어도 그대로), 블루투스는 이름 또는 제조사·종류·서비스·송신 세기 */
+    static String fingerprint(Dev d) {
+        if (d.wifi) return "와이파이 '" + d.name + "'";
+        if (d.named) return "블루투스 '" + d.name + "'";
+        return "블루투스 이름 없음 · 제조사" + d.manu + " · " + (d.typeShort == null ? "종류 모름" : d.typeShort)
+                + " · " + (d.svc.isEmpty() ? "서비스 없음" : d.svc) + (d.txPower >= -30 && d.txPower <= 20 ? " · 송신" + d.txPower : "");
+    }
+
+    String sightClass(Dev d) {
+        if (sessionIgnored.contains(d.key)) return "이번만 무시";
+        if (exempt(d)) return "기준·학교 장비";
+        return "새 기기";
+    }
+
+    void ledgerFeed(Dev d, int rssi, long at) {
+        if (mode != MODE_WATCH || (d.wifi && d.school)) return;
+        long gap = d.wifi ? Math.max(30_000, wifiGap() * 5 / 2) : 30_000; // 이만큼 끊겼다 다시 잡히면 '한 번 더 잡힘'
+        Sight sg = ledger.get(d.key);
+        if (sg == null) { sg = new Sight(); sg.addr = d.key.substring(2); sg.wifi = d.wifi; sg.first = at; ledger.put(d.key, sg); }
+        if (sg.last == 0 || at - sg.last > gap) sg.appear++;
+        sg.name = d.name; sg.info = sightInfo(d); sg.fp = fingerprint(d); sg.cls = sightClass(d);
+        sg.last = Math.max(sg.last, at);
+        if (rssi > sg.peak) sg.peak = rssi;
+        String day = dayOf(at);
+        sg.days.add(day);
+        int l = loc();
+        double[] p = sg.at.get(l);
+        if (p == null) { p = new double[]{at, at, 1, rssi}; sg.at.put(l, p); }
+        else {
+            if (at - p[1] > gap) p[2]++;
+            p[1] = Math.max(p[1], at);
+            if (rssi > p[3]) p[3] = rssi;
+        }
+        if (!d.wifi && !"기준·학교 장비".equals(sg.cls)) {
+            long mn = at / 60_000;
+            String mk = l + "|" + mn;
+            HashSet<String> ms = minuteSet.get(mk);
+            if (ms == null) {
+                ms = new HashSet<>(); minuteSet.put(mk, ms);
+                // 지난 분 묶음 정리
+                for (java.util.Iterator<String> it = minuteSet.keySet().iterator(); it.hasNext(); ) {
+                    String k = it.next();
+                    if (Long.parseLong(k.substring(k.indexOf('|') + 1)) < mn - 2) it.remove();
+                }
+            }
+            ms.add(d.key);
+            roomMax.merge(day + "|" + l, ms.size(), Math::max);
+        }
+        ledgerDirty = true;
+    }
+
+    java.io.File ledgerFile() { return new java.io.File(getFilesDir(), "ledger.json"); }
+
+    void saveLedger() {
+        try {
+            long cut = System.currentTimeMillis() - 30 * DAY_MS;
+            String cutDay = dayOf(cut);
+            org.json.JSONObject o = new org.json.JSONObject();
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (java.util.Iterator<Map.Entry<String, Sight>> it = ledger.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, Sight> en = it.next();
+                Sight g = en.getValue();
+                if (g.last < cut) { it.remove(); continue; }
+                org.json.JSONObject x = new org.json.JSONObject();
+                x.put("k", en.getKey()); x.put("n", g.name); x.put("i", g.info); x.put("fp", g.fp); x.put("c", g.cls);
+                x.put("f", g.first); x.put("l", g.last); x.put("a", g.appear); x.put("pk", g.peak);
+                x.put("d", new org.json.JSONArray(g.days));
+                org.json.JSONObject at = new org.json.JSONObject();
+                for (Map.Entry<Integer, double[]> e : g.at.entrySet()) {
+                    double[] p = e.getValue();
+                    org.json.JSONArray pa = new org.json.JSONArray();
+                    pa.put((long) p[0]); pa.put((long) p[1]); pa.put((int) p[2]); pa.put(p[3]);
+                    at.put(String.valueOf(e.getKey()), pa);
+                }
+                x.put("at", at);
+                a.put(x);
+            }
+            o.put("s", a);
+            org.json.JSONObject rm = new org.json.JSONObject();
+            for (java.util.Iterator<Map.Entry<String, Integer>> it = roomMax.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, Integer> e = it.next();
+                if (e.getKey().substring(0, 10).compareTo(cutDay) < 0) { it.remove(); continue; }
+                rm.put(e.getKey(), e.getValue());
+            }
+            o.put("rm", rm);
+            try (OutputStream out = new java.io.FileOutputStream(ledgerFile())) { out.write(o.toString().getBytes("UTF-8")); }
+            ledgerDirty = false;
+            ledgerSavedAt = System.currentTimeMillis();
+        } catch (Exception ignored) { }
+    }
+
+    void loadLedger() {
+        try {
+            java.io.File f = ledgerFile();
+            if (!f.exists()) return;
+            byte[] b = new byte[(int) f.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                int off = 0;
+                while (off < b.length) { int r = in.read(b, off, b.length - off); if (r < 0) break; off += r; }
+            }
+            org.json.JSONObject o = new org.json.JSONObject(new String(b, "UTF-8"));
+            org.json.JSONArray a = o.optJSONArray("s");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                org.json.JSONObject x = a.getJSONObject(i);
+                Sight g = new Sight();
+                String k = x.getString("k");
+                g.addr = k.substring(2); g.wifi = k.startsWith("W:");
+                g.name = x.optString("n"); g.info = x.optString("i"); g.fp = x.optString("fp"); g.cls = x.optString("c");
+                g.first = x.optLong("f"); g.last = x.optLong("l"); g.appear = x.optInt("a"); g.peak = x.optDouble("pk", -999);
+                org.json.JSONArray ds = x.optJSONArray("d");
+                for (int j = 0; ds != null && j < ds.length(); j++) g.days.add(ds.getString(j));
+                org.json.JSONObject at = x.optJSONObject("at");
+                if (at != null) for (java.util.Iterator<String> it = at.keys(); it.hasNext(); ) {
+                    String lk = it.next();
+                    org.json.JSONArray p = at.getJSONArray(lk);
+                    g.at.put(Integer.parseInt(lk), new double[]{p.getDouble(0), p.getDouble(1), p.getDouble(2), p.getDouble(3)});
+                }
+                ledger.put(k, g);
+            }
+            org.json.JSONObject rm = o.optJSONObject("rm");
+            if (rm != null) for (java.util.Iterator<String> it = rm.keys(); it.hasNext(); ) { String k = it.next(); roomMax.put(k, rm.getInt(k)); }
+        } catch (Exception ignored) { }
+    }
+
+    /** 날짜·위치별: [블루투스 대략 대수(1분 안 함께 잡힌 주소 최대), 와이파이 주소 수(새 기기만)] */
+    java.util.TreeMap<String, int[]> roomCounts() {
+        java.util.TreeMap<String, int[]> out = new java.util.TreeMap<>();
+        for (Map.Entry<String, Integer> e : roomMax.entrySet()) {
+            int[] c = out.get(e.getKey()); if (c == null) { c = new int[2]; out.put(e.getKey(), c); }
+            c[0] = e.getValue();
+        }
+        for (Sight g : ledger.values()) {
+            if (!g.wifi || !"새 기기".equals(g.cls)) continue;
+            for (Map.Entry<Integer, double[]> e : g.at.entrySet()) {
+                java.util.TreeSet<String> ds = new java.util.TreeSet<>();
+                ds.add(dayOf((long) e.getValue()[0])); ds.add(dayOf((long) e.getValue()[1]));
+                for (String day : ds) {
+                    String k = day + "|" + e.getKey();
+                    int[] c = out.get(k); if (c == null) { c = new int[2]; out.put(k, c); }
+                    c[1]++;
+                }
+            }
+        }
+        return out;
+    }
+
+    String ledgerSummary() {
+        if (ledger.isEmpty()) return "";
+        int w = 0, b = 0;
+        for (Sight g : ledger.values()) if (g.wifi) w++; else b++;
+        StringBuilder s = new StringBuilder("\n\n기기 기록장(30일): 주소 ").append(ledger.size()).append("개 · 블루투스 ").append(b).append(" · 와이파이 ").append(w).append("\n");
+        String today = dayOf(System.currentTimeMillis());
+        boolean any = false;
+        for (Map.Entry<String, int[]> e : roomCounts().entrySet()) {
+            if (!e.getKey().startsWith(today)) continue;
+            if (!any) { s.append("오늘 위치별 켜진 기기(대략):\n"); any = true; }
+            int lc = Integer.parseInt(e.getKey().substring(11));
+            s.append(" · ").append(roomName(lc)).append(": 블루투스 약 ").append(e.getValue()[0]).append("대 · 와이파이 ").append(e.getValue()[1]).append("개\n");
+        }
+        s.append("'파일로 저장'을 누르면 주소·기기 정보·시간·위치·잡힌 횟수가 모두 엑셀 파일로 나옵니다.\n");
+        return s.toString();
+    }
+
+    /** 엑셀용 기록장: ① 위치별 대략 대수 ② 주소×위치별 상세(위치·시각 순) ③ 여러 번·여러 날 잡힌 기기(단서별) */
+    String ledgerCsv() {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA);
+        StringBuilder s = new StringBuilder();
+        s.append("① 날짜·위치별 켜진 기기 (대략)\n");
+        s.append("날짜,위치,블루투스 대략 대수(1분 안에 함께 잡힌 주소 최대),와이파이 주소 수(새 기기)\n");
+        for (Map.Entry<String, int[]> e : roomCounts().entrySet()) {
+            int lc = Integer.parseInt(e.getKey().substring(11));
+            s.append(e.getKey(), 0, 10).append(',').append(q(roomName(lc))).append(',').append(e.getValue()[0]).append(',').append(e.getValue()[1]).append('\n');
+        }
+        s.append("※ 위치는 그때 앱에서 고른 반(곳)입니다. 블루투스는 주소가 약 15분마다 바뀌어 대수는 대략입니다. 와이파이(핫스팟)는 주소 그대로라 정확합니다.\n\n");
+
+        s.append("② 기기별 기록 (위치 → 처음 본 시각 순)\n");
+        s.append("위치,그 위치 처음,그 위치 마지막,그 위치 잡힌 횟수,전체 잡힌 횟수,본 날 수,종류,주소(MAC),이름,기기 정보,그 위치 가장 센 세기(dBm),구분,같은 기기 단서,같은 단서 본 날 수\n");
+        HashMap<String, java.util.TreeSet<String>> fpDays = new HashMap<>();
+        HashMap<String, Integer> fpAddr = new HashMap<>(), fpAppear = new HashMap<>();
+        HashMap<String, java.util.TreeSet<Integer>> fpLoc = new HashMap<>();
+        HashMap<String, Sight> fpAny = new HashMap<>();
+        for (Sight g : ledger.values()) {
+            java.util.TreeSet<String> ds = fpDays.get(g.fp); if (ds == null) { ds = new java.util.TreeSet<>(); fpDays.put(g.fp, ds); }
+            ds.addAll(g.days);
+            fpAddr.merge(g.fp, 1, Integer::sum);
+            fpAppear.merge(g.fp, g.appear, Integer::sum);
+            java.util.TreeSet<Integer> ls = fpLoc.get(g.fp); if (ls == null) { ls = new java.util.TreeSet<>(); fpLoc.put(g.fp, ls); }
+            ls.addAll(g.at.keySet());
+            fpAny.put(g.fp, g);
+        }
+        ArrayList<Object[]> rows = new ArrayList<>();
+        for (Sight g : ledger.values()) for (Map.Entry<Integer, double[]> e : g.at.entrySet()) rows.add(new Object[]{e.getKey(), e.getValue(), g});
+        rows.sort((x, y) -> {
+            int c = Integer.compare((Integer) x[0], (Integer) y[0]);
+            return c != 0 ? c : Double.compare(((double[]) x[1])[0], ((double[]) y[1])[0]);
+        });
+        for (Object[] r : rows) {
+            int lc = (Integer) r[0]; double[] p = (double[]) r[1]; Sight g = (Sight) r[2];
+            s.append(q(roomName(lc))).append(',').append(f.format(new java.util.Date((long) p[0]))).append(',').append(f.format(new java.util.Date((long) p[1]))).append(',')
+                    .append((int) p[2]).append(',').append(g.appear).append(',').append(g.days.size()).append(',')
+                    .append(g.wifi ? "와이파이" : "블루투스").append(',').append(q(g.addr)).append(',').append(q(g.name)).append(',').append(q(g.info)).append(',')
+                    .append(Math.round(p[3])).append(',').append(q(g.cls)).append(',').append(q(g.fp)).append(',').append(fpDays.get(g.fp).size()).append('\n');
+        }
+        s.append("\n③ 여러 번·여러 날 잡힌 기기 (같은 단서별, 본 날 많은 순)\n");
+        s.append("같은 기기 단서,종류,이름,주소 수,본 날 수,본 날,전체 잡힌 횟수,잡힌 위치\n");
+        ArrayList<String> fps = new ArrayList<>(fpDays.keySet());
+        fps.sort((x, y) -> {
+            int c = Integer.compare(fpDays.get(y).size(), fpDays.get(x).size());
+            return c != 0 ? c : Integer.compare(fpAppear.get(y), fpAppear.get(x));
+        });
+        for (String fp : fps) {
+            if (fpDays.get(fp).size() < 2 && fpAppear.get(fp) < 2) continue;
+            Sight g = fpAny.get(fp);
+            StringBuilder ls = new StringBuilder();
+            for (int lc : fpLoc.get(fp)) ls.append(ls.length() == 0 ? "" : " / ").append(roomName(lc));
+            s.append(q(fp)).append(',').append(g.wifi ? "와이파이" : "블루투스").append(',').append(q(g.name)).append(',').append(fpAddr.get(fp)).append(',')
+                    .append(fpDays.get(fp).size()).append(',').append(q(String.join(" ", fpDays.get(fp)))).append(',').append(fpAppear.get(fp)).append(',').append(q(ls.toString())).append('\n');
+        }
+        s.append("※ 이름 있는 기기·핫스팟 이름은 같은 기기일 가능성이 높습니다. 이름 없는 블루투스 단서는 같은 기종 여러 대가 섞일 수 있습니다.\n\n");
+        return s.toString();
+    }
+
     String csv() {
         StringBuilder s = new StringBuilder("﻿");
+        s.append(ledgerCsv());
+        s.append("④ 이번 감시 경고 기록\n");
         s.append("번호,처음 본 시각,마지막 본 시각,머문 시간(분),종류,이름,설명,가장 센 세기(dBm),가장 셌던 곳,처리,끊긴 시각,끊긴 모양\n");
         int n = 0;
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA);
@@ -1670,6 +1940,7 @@ public class MainActivity extends Activity {
     }
 
     void render(long now) {
+        if (ledgerDirty && now - ledgerSavedAt > 60_000) saveLedger();
         if (findKey != null) { renderFinder(now); return; }
         if (page == 1) renderBasePane(now);
         if (page == 2) logText.setText(summary());
