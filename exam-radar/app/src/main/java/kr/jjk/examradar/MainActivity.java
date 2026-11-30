@@ -1254,7 +1254,7 @@ public class MainActivity extends Activity {
 
     void beginWatch(boolean settle) {
         long now = System.currentTimeMillis();
-        log.clear(); rotCand.clear(); sessionIgnored.clear(); ackedG.clear(); impSeen.clear(); notifiedG.clear(); impFirst.clear();
+        log.clear(); rotCand.clear(); sessionIgnored.clear(); unackedG.clear(); impSeen.clear(); notified.clear(); impFirst.clear();
         // 새 감시에서는 반 판정 이력도 처음부터
         for (Dev o : devs.values()) { o.roomMed.clear(); o.roomCnt.clear(); o.roomShort.clear(); o.roomPeak.clear(); }
         int n = 0;
@@ -1598,7 +1598,7 @@ public class MainActivity extends Activity {
 
     void ackAll() {
         long now = System.currentTimeMillis();
-        for (Dev d : devs.values()) if (isAlert(d, now)) { acked.add(d.key); ackedG.add(groupKey(d)); }
+        for (Dev d : devs.values()) if (isAlert(d, now)) acked.add(d.key);
         stopFlash();
     }
 
@@ -1682,19 +1682,30 @@ public class MainActivity extends Activity {
         alerts.sort((a, b) -> priorityCmp(a, b, now));
         Map<String, Integer> gCount = new HashMap<>();
         List<Dev> shown = new ArrayList<>();
+        // 묶음은 화면 정리에만 쓴다. 확인함·알림은 기기(주소)마다 따로 센다(같은 종류의 두 번째 학생 폰을 놓치지 않게).
+        Map<String, Integer> repAt = new HashMap<>();
         for (Dev d : alerts) {
             String g = groupKey(d);
             Integer c = gCount.get(g);
-            if (c == null) { gCount.put(g, 1); shown.add(d); } else gCount.put(g, c + 1);
+            if (c == null) { gCount.put(g, 1); repAt.put(g, shown.size()); shown.add(d); }
+            else {
+                gCount.put(g, c + 1);
+                // 이 기기가 확인할 신호인데 대표가 확인할 신호가 아니거나, 대표는 확인했고 이 기기는 아직이면 이 기기를 카드에 보인다
+                int at = repAt.get(g);
+                Dev rp = shown.get(at);
+                if (important(d, now) && (!important(rp, now) || (acked.contains(rp.key) && !acked.contains(d.key)))) shown.set(at, d);
+            }
         }
+        groupN.clear(); groupN.putAll(gCount);
         // 화면이 정신없지 않게: '확인할 신호'(개인 기기로 보이고 20초 넘게 머묾, 또는 가까이 오래 있음)만 위에 보이고 깜빡인다.
         // 나머지 새 신호(멀거나 잠깐 스친 것)는 '그 밖의 새 신호'로 접는다.
         List<Dev> imp = new ArrayList<>(), rest = new ArrayList<>();
         for (Dev d : shown) (important(d, now) ? imp : rest).add(d);
-        HashSet<String> impG = new HashSet<>();
-        for (Dev d : imp) impG.add(groupKey(d));
-        int unacked = 0;
-        for (String g : impG) if (!ackedG.contains(g)) unacked++;
+        // 확인 안 한 '확인할 신호' 기기(묶음 대표가 아니어도 센다)
+        List<Dev> impAll = new ArrayList<>();
+        unackedG.clear();
+        for (Dev d : alerts) if (important(d, now) && !acked.contains(d.key)) { impAll.add(d); unackedG.add(groupKey(d)); }
+        int unacked = impAll.size();
 
         // 검색 상태: 블루투스는 평소 1초에도 여러 번 들어온다. 와이파이는 제한 때문에 느리다.
         BluetoothAdapter adH = btAdapter();
@@ -1738,7 +1749,7 @@ public class MainActivity extends Activity {
                         : unacked > 0 ? "목록에서 눌러 거리를 보며 찾으세요." : "확인함. 새로 생기면 다시 깜빡입니다.");
                 if (unacked > 0) {
                     startFlash();
-                    notifyNew(imp, now);
+                    notifyNew(impAll, now);
                 } else stopFlash();
             }
         } else {
@@ -2043,7 +2054,8 @@ public class MainActivity extends Activity {
     }
 
     LinearLayout cardBox;
-    final HashSet<String> ackedG = new HashSet<>();           // '확인함'을 누른 묶음(깜빡임만 끔, 추적은 계속)
+    final HashSet<String> unackedG = new HashSet<>();         // 확인 안 한 확인할 신호가 남아 있는 묶음(카드 색)
+    final HashMap<String, Integer> groupN = new HashMap<>();  // 묶음마다 지금 잡힌 기기 수
     final java.util.LinkedHashMap<String, CardH> cards = new java.util.LinkedHashMap<>();
 
     static class CardH {
@@ -2100,8 +2112,9 @@ public class MainActivity extends Activity {
         ack.setTextSize(15);
         ack.setOnClickListener(v -> {
             // 깜빡임만 끄고 계속 지켜본다(목록에서 빼지 않음)
-            ackedG.add(gk);
-            for (Dev o : devs.values()) if (groupKey(o).equals(gk)) acked.add(o.key);
+            // 지금 이 묶음에 잡혀 있는 기기만 확인 처리. 나중에 같은 종류의 새 기기가 오면 다시 알린다.
+            long tn = System.currentTimeMillis();
+            for (Dev o : devs.values()) if (groupKey(o).equals(gk) && isAlert(o, tn)) acked.add(o.key);
             stopFlash();
             render(System.currentTimeMillis());
         });
@@ -2123,8 +2136,9 @@ public class MainActivity extends Activity {
         double rssi = recentMed(d, now);
         double m = metersOf(d, rssi);
         int sc = score(rssi);
-        h.root.setBackground(round(NAVY2, 16, ackedG.contains(gk) ? SKY : ORANGE));
-        h.title.setText(plainTitle(d));
+        h.root.setBackground(round(NAVY2, 16, unackedG.contains(gk) ? ORANGE : SKY));
+        Integer gn = groupN.get(gk);
+        h.title.setText(plainTitle(d) + (gn != null && gn > 1 ? "  · 같은 종류 " + gn + "대" : ""));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
         // 큰 숫자는 신호 세기 점수(보정 안 된 거리는 작게, 참고용)
         h.big.setText("신호 " + sc);
@@ -2434,8 +2448,8 @@ public class MainActivity extends Activity {
     /** 반 하나의 기준: 잰 시각, 그때 본 신호 열쇠들, 와이파이 지문(다음 단계 자동 위치용) */
     // ───────────────────────── 알림 묶기 · 위치 추정 · 소리 늦춤 구역 ─────────────────────────
 
-    final HashSet<String> notifiedG = new HashSet<>();       // 이미 울린 묶음
-    final HashMap<String, Long> impFirst = new HashMap<>();  // 묶음이 처음 '확인할 신호'가 된 때
+    final HashSet<String> notified = new HashSet<>();        // 이미 울린 기기(주소)
+    final HashMap<String, Long> impFirst = new HashMap<>();  // 기기가 처음 '확인할 신호'가 된 때
 
     /**
      * 새 확인할 신호 알림(진동·소리)은 10초에 한 번으로 묶는다. 아주 강한 새 신호(-65 이상)는 바로.
@@ -2446,8 +2460,8 @@ public class MainActivity extends Activity {
         boolean strong = false;
         List<String> pend = new ArrayList<>();
         for (Dev d : imp) {
-            String g = groupKey(d);
-            if (ackedG.contains(g) || notifiedG.contains(g)) continue;
+            String g = d.key;
+            if (acked.contains(g) || notified.contains(g)) continue;
             Long f = impFirst.get(g);
             if (f == null) { f = now; impFirst.put(g, now); }
             if (now - f < delay) continue;
@@ -2458,7 +2472,7 @@ public class MainActivity extends Activity {
             buzz(new long[]{0, 300, 150, 300});
             if (sound && tone != null) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 300);
             lastVibe = now; lastBeep = now;
-            notifiedG.addAll(pend);
+            notified.addAll(pend);
         } else if (pend.isEmpty() && now - lastVibe >= 30_000) {
             // 확인 안 한 카드가 남아 있으면 30초마다 짧게 한 번
             buzz(new long[]{0, 120});
