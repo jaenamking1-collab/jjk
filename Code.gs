@@ -1482,7 +1482,11 @@ function attachDistHistory(source, payload, rows) {
     // 같은 종목이 한 벌 더 붙었다(2026-10-29 PLUS 월말 22건).
     const pubKey = (it, sched) => (it.ticker || it.name) + '|' + (it.cycle || '') + '|' + ((sched || {})['공시일'] || '');
     const seenPub = new Set(out.items.map(it => pubKey(it, it.sched)));
-    hist.slice(0, 2).forEach(h => {
+    // 달 초엔 화면이 아직 지난달을 '이번 달'로 보여 준다(월말 지급일 다음 날까지) → 화면의 '지난달' = 두 달 전.
+    // 2회차만 붙이면 그 두 달 전 월중이 빠져 공개 페이지 지난달 표가 '공시 전'으로 비고 smoke 경고가 매달 1일에 났다
+    // (2026-11-01·12-01 '지난달 KODEX 10월 월중 빠짐'). 1~5일은 4회차(두 달치)를 붙인다.
+    const keepN = parseInt(Utilities.formatDate(new Date(), 'Asia/Seoul', 'd'), 10) <= 5 ? 4 : 2;
+    hist.slice(0, keepN).forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
