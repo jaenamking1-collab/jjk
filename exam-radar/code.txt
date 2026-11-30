@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         String key, name, kind;   // kind: 기기 종류 설명
         boolean wifi, phoneLike, named, direct;
         String svc = "";          // 블루투스 서비스 번호들(기록장 기기 정보·지문용)
+        boolean laptop;           // 와이파이: 윈도우 노트북 핫스팟 이름
         boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
         boolean gone;             // 와이파이: 최근 검색에 두 번 연속 안 나옴(꺼짐)
         int miss;
@@ -576,9 +577,11 @@ public class MainActivity extends Activity {
             String mid = macMid(r.BSSID);
             boolean school = schoolSsid(ssid) || (mid != null && schoolMid.contains(mid));
             d.school = school;
-            d.phoneLike = !school && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
+            // 윈도우 '모바일 핫스팟' 기본 이름은 컴퓨터 이름 + 숫자 4자리(DESKTOP-AB12CD 1234, LAPTOP-… 1234) → 노트북
+            d.laptop = !school && ssid.matches("(?i)(DESKTOP|LAPTOP)-[A-Z0-9]+( [0-9]{4})?");
+            d.phoneLike = !school && !d.laptop && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
                     : looksLikePhone(ssid, r));
-            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
+            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
             feed(d, r.level, seenAt);
             lastWifiResult = now;
         }
@@ -711,7 +714,8 @@ public class MainActivity extends Activity {
             if (n.matches(".*(buds|airpods|pods|earbud|earphone|headset|헤드셋|이어폰|wf-|wh-|tws|qcy|beats).*")) setType(d, "이어폰", "이어폰·헤드셋 (이름)", 2);
             else if (n.matches(".*(watch|band|fit|워치|밴드|garmin|amazfit).*")) setType(d, "시계·밴드", "스마트워치·밴드 (이름)", 2);
             else if (n.matches(".*(iphone|galaxy [asmz]|galaxy note|phone|폰|redmi|pixel|sm-[agsnf]).*")) setType(d, "휴대폰", "휴대폰 (이름)", 3);
-            else if (n.matches(".*(ipad|tab|macbook|laptop|desktop|-pc|노트북|book).*")) setType(d, "태블릿·PC", "태블릿·노트북 (이름)", 0);
+            else if (n.matches(".*(macbook|laptop|desktop|-pc|노트북|book).*")) setType(d, "노트북·PC", "노트북·PC (이름)", 0);
+            else if (n.matches(".*(ipad|tab).*")) setType(d, "태블릿", "태블릿 (이름)", 0);
             else if (n.matches(".*(tv|\\[tv\\]|speaker|soundbar|스피커|jbl|projector|프로젝터|printer|프린터|chromecast).*")) setType(d, "TV·스피커", "TV·스피커·프린터 등 (이름)", 0);
         }
         curCert = 3;
@@ -730,7 +734,7 @@ public class MainActivity extends Activity {
                     else if (cat == 3) setType(d, "시계·밴드", "시계 (기기 표시)", 2);
                     else if (cat == 37) setType(d, "이어폰", "이어폰·헤드셋 (기기 표시)", 2);
                     else if (cat == 33) setType(d, "오디오 기기", "오디오 기기 (스피커·수신기 등, 기기 표시)", 1);
-                    else if (cat == 2) setType(d, "태블릿·PC", "컴퓨터 (기기 표시)", 0);
+                    else if (cat == 2) setType(d, "노트북·PC", "컴퓨터 (기기 표시)", 0);
                     else if (cat == 5 || cat == 10) setType(d, "TV·스피커", "화면·미디어 기기 (기기 표시)", 0);
                     else if (cat == 8 || cat == 9) setType(d, "태그", "분실방지 태그 (기기 표시)", 1);
                     else if (cat == 15) setType(d, "입력기기", "키보드·마우스 등 (기기 표시)", 0);
@@ -755,6 +759,19 @@ public class MainActivity extends Activity {
             }
         }
         curCert = 2;
+        // 3-1) 마이크로소프트 연결 신호(CDP 비콘): 둘째 바이트 아래 5비트가 기기 종류(MS-CDP 공개 규격).
+        //      윈도우 노트북·PC 와, '휴대폰과 연결'을 켠 안드로이드폰·아이폰이 같은 제조사 번호(6)를 써서 여기서 가른다.
+        byte[] ms = rec.getManufacturerSpecificData(0x0006);
+        if (ms != null && ms.length >= 2 && (ms[0] & 0xff) == 0x01) {
+            int dt = ms[1] & 0x1f;
+            if (dt == 9 || dt == 15 || dt == 16 || dt == 13 || dt == 14) setType(d, "노트북·PC", "윈도우 노트북·PC (마이크로소프트 연결 신호)", 0);
+            else if (dt == 8) setType(d, "휴대폰", "안드로이드 휴대폰 (윈도우 '휴대폰과 연결' 신호)", 3);
+            else if (dt == 6) setType(d, "휴대폰", "아이폰 (윈도우 연결 신호)", 3);
+            else if (dt == 7) setType(d, "애플 기기", "아이패드 (윈도우 연결 신호)", 2);
+            else if (dt == 1) setType(d, "TV·스피커", "엑스박스 (마이크로소프트)", 0);
+            else if (dt == 11) setType(d, "휴대폰", "윈도우 폰", 3);
+            else if (dt == 12) setType(d, "노트북·PC", "리눅스 PC (마이크로소프트 연결 신호)", 0);
+        }
         // 4) 서비스 번호
         List<android.os.ParcelUuid> us = new ArrayList<>();
         if (rec.getServiceUuids() != null) us.addAll(rec.getServiceUuids());
@@ -783,7 +800,7 @@ public class MainActivity extends Activity {
         // 5) 제조사만 있을 때의 대략
         int m = d.manu;
         if (d.typeShort == null) {
-            if (m == 0x0006) setType(d, "태블릿·PC", "윈도우 PC·마우스 등 (마이크로소프트 신호)", 0);
+            if (m == 0x0006) setType(d, "노트북·PC", "윈도우 PC·마우스 등 (마이크로소프트 신호, 종류 모름)", 0);
             else if (m == 0x00C4) setType(d, "TV·스피커", "LG 기기 (TV 등 추정)", 0);
             else if (m == 0x0075) setType(d, "삼성 기기", "삼성 기기 (휴대폰·이어폰·워치·TV 중, 종류 모름)", 1);
             else if (m == 0x004C) setType(d, "애플 기기", "애플 기기 (종류 모름)", 1);
@@ -1029,6 +1046,7 @@ public class MainActivity extends Activity {
         // 임의 주소인데 이름이 영상 공유기(NEXI)면 경고 대신 확인 필요(이름 흉내 가능성을 남겨 둠)
         if (isDisplaySharer(d)) return "무선 영상 공유기(NEXI)로 보임";
         if (d.wifi && d.direct && !d.phoneLike) return "와이파이 다이렉트 · 프린터·TV·화면 공유기일 가능성";
+        if (d.wifi && d.laptop) return "노트북 핫스팟(윈도우 기본 이름) · 교사 노트북일 가능성";
         if (d.wifi && isRandomMac(d) && baseline.contains(d.key)) return "기준 때 있던 핫스팟(개인 기기일 수 있음)";
         String nk = nameKey(d);
         if (nk != null && baseline.contains(nk)) return "이름만 기준과 같음 · 주소는 처음 봄";
