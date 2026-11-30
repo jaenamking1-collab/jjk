@@ -225,6 +225,7 @@ public class MainActivity extends Activity {
     TextView status, statusSub, baseInfo, tip, findName, findDist, findTrend, findRaw;
     View findBarFill;
     LinearLayout list;
+    Button btnStopW;
     Button btnBase, btnWatch, btnRange, btnSound, btnAck, btnPatrol, btnUpdate, btnClearAll;
     LinearLayout patrolBox;
     final Button[] gradeBtns = new Button[4];
@@ -2061,9 +2062,15 @@ public class MainActivity extends Activity {
             btnBase.setEnabled(mode != MODE_BASELINE);
             styleBtn(btnBase, NAVY2, WHITE);
         }
-        btnWatch.setText(mode == MODE_WATCH ? "감시 멈춤" : "감시 시작");
-        styleBtn(btnWatch, mode == MODE_WATCH ? NAVY2 : LIME, mode == MODE_WATCH ? WHITE : NAVY);
-        if (mode == MODE_WATCH) { btnWatch.setBackground(round(NAVY2, 14, WHITE)); btnWatch.setText("■ 감시 멈춤"); }
+        // 감시 중이면 시작 칸은 '감시 중'으로 흐리게, 멈춤 칸은 진하게. 멈춰 있으면 반대.
+        boolean watching = mode == MODE_WATCH;
+        btnWatch.setText(watching ? "●\n감시 중" : "▶\n감시 시작");
+        styleBtn(btnWatch, watching ? NAVY2 : LIME, watching ? LIME : NAVY);
+        if (watching) btnWatch.setBackground(round(NAVY2, 14, LIME));
+        styleBtn(btnStopW, watching ? ORANGE : NAVY2, watching ? WHITE : DIM);
+        if (!watching) btnStopW.setBackground(round(NAVY2, 14, ORANGE));
+        btnStopW.setEnabled(watching);
+        btnWatch.setEnabled(!watching);
         btnRange.setText(wide ? "경고 범위: 넓게" : "경고 범위: 교실 안");
         btnSound.setText(sound ? "소리: 켬" : "소리: 끔 (진동만)");
         btnPatrol.setText(patrol ? "복도 순회 모드 켜짐 (누르면 교실 고정으로)" : "복도 순회 모드로 바꾸기");
@@ -2121,7 +2128,15 @@ public class MainActivity extends Activity {
         if (!restT.isEmpty()) {
             list.addView(foldHeader("그 밖의 새 신호 " + restT.size() + "개", "멀거나 잠깐 잡힌 것 · 가까이 오래 머물면 위로 올라옵니다", showRest, WHITE,
                     v -> { showRest = !showRest; render(System.currentTimeMillis()); }));
-            if (showRest) for (Dev d : restT) list.addView(row(d, now, gCount.get(groupKey(d))));
+            if (showRest) {
+                ArrayList<View> ts = new ArrayList<>();
+                List<Dev> ord = new ArrayList<>(restT);
+                ord.sort((x, y) -> Boolean.compare(!x.wifi, !y.wifi)); // 와이파이 먼저(같은 종류 안 순서는 그대로)
+                for (Dev d : ord) ts.add(restTile(d, now, gCount.get(groupKey(d))));
+                LinearLayout gb = new LinearLayout(this); gb.setOrientation(LinearLayout.VERTICAL);
+                layGrid(gb, ts);
+                list.addView(gb);
+            }
         }
         // ── 확인 필요(경고 아님): 접어 두고 한 줄로 ──
         List<Dev> checks = new ArrayList<>();
@@ -2134,7 +2149,12 @@ public class MainActivity extends Activity {
                     "경고 아님 · ★ 붙은 것(가까이 오래 있음)만 먼저 보세요", showUnknown, SKY,
                     v -> { showUnknown = !showUnknown; render(System.currentTimeMillis()); }));
             // 접혀 있어도 ★ 붙은 것은 보여 준다(놓치지 않게)
-            for (Dev d : checks) if (showUnknown || nearStay(d, now)) list.addView(row(d, now, 1));
+            ArrayList<View> cts = new ArrayList<>();
+            List<Dev> cord = new ArrayList<>();
+            for (Dev d : checks) if (showUnknown || nearStay(d, now)) cord.add(d);
+            cord.sort((x, y) -> Boolean.compare(!x.wifi, !y.wifi));
+            for (Dev d : cord) cts.add(restTile(d, now, 1));
+            if (!cts.isEmpty()) { LinearLayout cb = new LinearLayout(this); cb.setOrientation(LinearLayout.VERTICAL); layGrid(cb, cts); list.addView(cb); }
         }
         // ── 사라진 신호: 감시 중 잡혔다가 끊긴 새 신호(감독관이 다가가자 끈 경우 등) ──
         List<Rec> goneList = new ArrayList<>();
@@ -2354,7 +2374,7 @@ public class MainActivity extends Activity {
     final java.util.LinkedHashMap<String, CardH> cards = new java.util.LinkedHashMap<>();
 
     static class CardH {
-        LinearLayout root; TextView title, big, small, verdict, todo; Dev cur;
+        LinearLayout root; TextView badge, title, big, small, verdict, todo; Dev cur;
     }
 
     /** 카드 목록 맞추기: 없어진 것만 빼고, 새것은 아래에 붙이고, 나머지는 숫자만 바꾼다 */
@@ -2366,21 +2386,77 @@ public class MainActivity extends Activity {
     /** 화면이 막 움직였으면(0.7초 안) 누름을 무시한다 — 밀린 자리의 다른 버튼이 눌리지 않게 */
     boolean justMoved() { return System.currentTimeMillis() - cardsMovedAt < 700; }
 
+    // ── 기기 칸(네모): 한 줄에 4~5개, 와이파이(파랑)가 항상 왼쪽 먼저, 블루투스(초록)는 그 뒤 (2026-11-30 사용자) ──
+    static final int WIFI_BG = 0xFF13294B, BLE_BG = 0xFF1C3312; // 칸 바탕(와이파이 짙은 파랑, 블루투스 짙은 초록)
+    final HashMap<String, Integer> cardSeq = new HashMap<>();   // 칸이 처음 생긴 순서(같은 종류 안에서 자리 고정)
+    int cardSeqNext = 0;
+    String gridSig = "";
+
+    /** 화면 너비에 맞춘 한 줄 칸 수: 태블릿 4~5개, 휴대폰 2~3개 */
+    int gridCols() {
+        int w = getResources().getConfiguration().screenWidthDp;
+        return Math.max(2, Math.min(5, w / 160));
+    }
+
+    /** 정사각형에 가깝게: (화면 너비 - 여백) / 칸 수 */
+    int tileSidePx() {
+        int w = getResources().getDisplayMetrics().widthPixels - dp(32);
+        int c = gridCols();
+        return (w - dp(8) * (c - 1)) / c;
+    }
+
+    /** 칸들을 줄(가로 LinearLayout)로 나눠 넣는다. 빈자리는 빈 칸으로 채워 크기를 맞춘다. */
+    void layGrid(LinearLayout box, List<View> tiles) {
+        int cols = gridCols(), side = tileSidePx();
+        box.removeAllViews();
+        for (int i = 0; i < tiles.size(); i += cols) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, side);
+            rlp.bottomMargin = dp(8);
+            for (int j = 0; j < cols; j++) {
+                View t = i + j < tiles.size() ? tiles.get(i + j) : new View(this);
+                if (t.getParent() != null) ((ViewGroup) t.getParent()).removeView(t);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+                if (j > 0) lp.leftMargin = dp(8);
+                row.addView(t, lp);
+            }
+            box.addView(row, rlp);
+        }
+    }
+
     void syncCards(List<Dev> imp, long now) {
         HashMap<String, Dev> want = new java.util.LinkedHashMap<>();
         for (Dev d : imp) want.put(groupKey(d), d);
         java.util.Iterator<Map.Entry<String, CardH>> it = cards.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, CardH> e = it.next();
-            if (!want.containsKey(e.getKey())) { cardBox.removeView(e.getValue().root); it.remove(); cardsMovedAt = now; }
+            if (!want.containsKey(e.getKey())) { it.remove(); cardSeq.remove(e.getKey()); cardsMovedAt = now; }
         }
         for (Map.Entry<String, Dev> e : want.entrySet()) {
             CardH h = cards.get(e.getKey());
-            if (h == null) { h = makeCard(e.getKey()); cards.put(e.getKey(), h); cardBox.addView(h.root); cardsMovedAt = now; }
+            if (h == null) { h = makeCard(e.getKey()); cards.put(e.getKey(), h); cardSeq.put(e.getKey(), cardSeqNext++); cardsMovedAt = now; }
             h.cur = e.getValue();
-            boolean vis = tab == 0 || (tab == 1) == h.cur.wifi;
-            h.root.setVisibility(vis ? View.VISIBLE : View.GONE);
             updateCard(h, e.getKey(), now);
+        }
+        // 순서: 와이파이 먼저, 같은 종류 안에서는 처음 생긴 순서(자리가 바뀌지 않게)
+        ArrayList<String> order = new ArrayList<>();
+        for (String g : cards.keySet()) {
+            CardH h = cards.get(g);
+            if (tab == 0 || (tab == 1) == h.cur.wifi) order.add(g);
+        }
+        order.sort((a, b) -> {
+            boolean wa = cards.get(a).cur.wifi, wb = cards.get(b).cur.wifi;
+            if (wa != wb) return wa ? -1 : 1;
+            return Integer.compare(cardSeq.get(a), cardSeq.get(b));
+        });
+        String sig = gridCols() + ":" + String.join(",", order);
+        if (!sig.equals(gridSig)) {
+            gridSig = sig;
+            ArrayList<View> tiles = new ArrayList<>();
+            for (String g : order) tiles.add(cards.get(g).root);
+            layGrid(cardBox, tiles);
+            cardsMovedAt = now;
         }
     }
 
@@ -2388,49 +2464,45 @@ public class MainActivity extends Activity {
         CardH h = new CardH();
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(12);
-        c.setLayoutParams(lp);
-        h.title = label("", 20, WHITE, true);
+        c.setPadding(dp(10), dp(8), dp(10), dp(8));
+        h.badge = label("", 12, WHITE, true);
+        c.addView(h.badge);
+        h.title = label("", 14, WHITE, true);
+        h.title.setMaxLines(2);
+        h.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(h.title);
-        LinearLayout dl = new LinearLayout(this);
-        dl.setGravity(Gravity.BOTTOM);
-        h.big = label("", 34, WHITE, true);
-        dl.addView(h.big);
-        h.small = label("", 15, DIM, false);
-        h.small.setPadding(dp(10), 0, 0, dp(6));
-        dl.addView(h.small);
-        c.addView(dl);
-        h.verdict = label("", 15, SKY, true);
+        h.big = label("", 30, WHITE, true);
+        c.addView(h.big, new LinearLayout.LayoutParams(-1, 0, 1));
+        h.small = label("", 12, DIM, false);
+        h.small.setMaxLines(1);
+        h.small.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(h.small);
+        h.verdict = label("", 12, SKY, true);
+        h.verdict.setMaxLines(1);
+        h.verdict.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(h.verdict);
-        h.todo = label("", 15, WHITE, false);
-        h.todo.setPadding(0, dp(6), 0, dp(10));
-        c.addView(h.todo);
         LinearLayout bs = new LinearLayout(this);
-        Button find = btn("찾기", LIME, NAVY);
-        find.setTextSize(17);
-        find.setOnClickListener(v -> { if (h.cur != null && !justMoved()) openFinder(h.cur.key); });
-        Button ack = btn("확인함", NAVY, WHITE);
-        ack.setTextSize(15);
+        Button ack = btn("확인", NAVY, WHITE);
+        ack.setTextSize(13);
+        ack.setPadding(0, 0, 0, 0);
         ack.setOnClickListener(v -> {
             if (justMoved()) return;
-            // 깜빡임만 끄고 계속 지켜본다(목록에서 빼지 않음)
-            // 지금 이 묶음에 잡혀 있는 기기만 확인 처리. 나중에 같은 종류의 새 기기가 오면 다시 알린다.
+            // 깜빡임만 끄고 계속 지켜본다(목록에서 빼지 않음). 지금 이 묶음에 잡혀 있는 기기만 확인 처리.
             long tn = System.currentTimeMillis();
             for (Dev o : devs.values()) if (groupKey(o).equals(gk) && isAlert(o, tn)) acked.add(o.key);
             stopFlash();
             render(System.currentTimeMillis());
         });
         Button more = btn("⋯", NAVY, SKY);
-        more.setTextSize(18);
+        more.setTextSize(16);
+        more.setPadding(0, 0, 0, 0);
         more.setOnClickListener(v -> { if (h.cur != null && !justMoved()) handle(h.cur); });
-        bs.addView(find, weighted(dp(52), 0));
-        bs.addView(ack, weighted(dp(52), dp(8)));
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(56), dp(52));
-        mlp.leftMargin = dp(8);
-        bs.addView(more, mlp);
+        bs.addView(ack, weighted(dp(34), 0));
+        bs.addView(more, weighted(dp(34), dp(6)));
         c.addView(bs);
+        // 칸 아무 데나 누르면 찾기, 길게 누르면 처리(괜찮음·무시)
+        c.setOnClickListener(v -> { if (h.cur != null && !justMoved()) openFinder(h.cur.key); });
+        c.setOnLongClickListener(v -> { if (h.cur != null && !justMoved()) handle(h.cur); return true; });
         h.root = c;
         return h;
     }
@@ -2440,21 +2512,45 @@ public class MainActivity extends Activity {
         double rssi = recentMed(d, now);
         double m = metersOf(d, rssi);
         int sc = score(rssi);
-        h.root.setBackground(round(NAVY2, 16, unackedG.contains(gk) ? ORANGE : SKY));
+        boolean unacked = unackedG.contains(gk);
+        h.root.setBackground(round(d.wifi ? WIFI_BG : BLE_BG, 14, unacked ? ORANGE : d.wifi ? SKY : LIME));
         Integer gn = groupN.get(gk);
         boolean held = !important(d, now);
-        h.root.setAlpha(held ? 0.55f : 1f);
-        h.title.setText(plainTitle(d) + (gn != null && gn > 1 ? "  · 같은 종류 " + gn + "대" : "")
-                + (held ? "\n(잠시 약해짐·안 잡힘 · 마지막 " + Math.max(0, (now - d.lastSeen) / 1000) + "초 전 · 1분 안에 다시 안 잡히면 내려갑니다)" : ""));
+        h.root.setAlpha(held ? 0.5f : 1f);
+        h.badge.setText((d.wifi ? "와이파이" : "블루투스") + (d.wifi ? (d.phoneLike ? " · 핫스팟" : "") : d.typeShort != null ? " · " + d.typeShort : "")
+                + (unacked ? " · 새로" : ""));
+        h.badge.setTextColor(d.wifi ? SKY : LIME);
+        h.title.setText(plainTitle(d));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
-        // 큰 숫자는 신호 세기 점수(보정 안 된 거리는 작게, 참고용)
-        h.big.setText("신호 " + sc);
-        h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? LIME : WHITE);
-        h.small.setText("거리 대략 " + fineDist(m) + (nearStay(d, now) ? " · ★ 최근 1분 중 " + secsIn(d, now, 60) + "초 잡힘" : ""));
+        h.big.setText(String.valueOf(sc));
+        h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? (d.wifi ? SKY : LIME) : WHITE);
+        h.small.setText(held ? "잠시 안 잡힘 · " + Math.max(0, (now - d.lastSeen) / 1000) + "초 전"
+                : "신호 점수 · " + fineDist(m) + (gn != null && gn > 1 ? " · 같은 종류 " + gn + "대" : "") + (nearStay(d, now) ? " · ★오래 머묾" : ""));
         String vd = patrol ? verdict(d) : null;
         h.verdict.setVisibility(vd == null ? View.GONE : View.VISIBLE);
         if (vd != null) { h.verdict.setText(vd); h.verdict.setTextColor(vd.contains("뚜렷") ? ORANGE : SKY); }
-        h.todo.setText(todo(d, m));
+    }
+
+    /** '그 밖의 새 신호' 칸(작은 네모, 누르면 찾기·길게 누르면 처리) */
+    View restTile(Dev d, long now, Integer cnt) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(10), dp(8), dp(10), dp(8));
+        c.setBackground(round(d.wifi ? WIFI_BG : BLE_BG, 14, d.wifi ? SKY : LIME));
+        c.setAlpha(0.85f);
+        c.addView(label((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, d.wifi ? SKY : LIME, true));
+        TextView t = label(plainTitle(d), 13, WHITE, true);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(t);
+        double rssi = recentMed(d, now);
+        c.addView(label(String.valueOf(score(rssi)), 26, WHITE, true), new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView s = label(fineDist(metersOf(d, rssi)) + (cnt != null && cnt > 1 ? " · " + cnt + "대" : ""), 12, DIM, false);
+        s.setMaxLines(2);
+        c.addView(s);
+        c.setOnClickListener(v -> { if (!justMoved()) openFinder(d.key); });
+        c.setOnLongClickListener(v -> { if (!justMoved()) handle(d); return true; });
+        return c;
     }
 
     /** '확인할 신호' 카드: 무엇 / 얼마나 가까이 / 할 일 / [찾기] [괜찮음] */
@@ -3660,9 +3756,19 @@ public class MainActivity extends Activity {
 
         LinearLayout r1 = hrow(dp(12));
         btnBase = btn("", NAVY2, WHITE); // (예전 '기준 잡기' 버튼: 이제 기준 탭으로 옮김, 화면에는 안 붙임)
-        btnWatch = btn("감시 시작", LIME, NAVY);
-        btnWatch.setOnClickListener(v -> toggleWatch());
-        r1.addView(btnWatch, weighted(dp(60), 0));
+        // 감시 시작(초록)·멈춤(주황) 같은 크기 정사각형 두 개(2026-11-30 사용자)
+        btnWatch = btn("▶\n감시 시작", LIME, NAVY);
+        btnWatch.setTextSize(20);
+        btnWatch.setOnClickListener(v -> { if (mode != MODE_WATCH) toggleWatch(); });
+        btnStopW = btn("■\n멈춤", ORANGE, WHITE);
+        btnStopW.setTextSize(20);
+        btnStopW.setOnClickListener(v -> { if (mode == MODE_WATCH) toggleWatch(); });
+        r1.setGravity(Gravity.CENTER_HORIZONTAL);
+        int sq = dp(132);
+        r1.addView(btnWatch, new LinearLayout.LayoutParams(sq, sq));
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(sq, sq);
+        stlp.leftMargin = dp(16);
+        r1.addView(btnStopW, stlp);
         main.addView(r1);
 
         // ── 기준 화면 ──
