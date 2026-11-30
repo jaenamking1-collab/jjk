@@ -3995,6 +3995,24 @@ public class MainActivity extends Activity {
                 .setPositiveButton("비우기", (d, w) -> { log.clear(); watchStart = mode == MODE_WATCH ? System.currentTimeMillis() : 0; saveLog(); render(System.currentTimeMillis()); })
                 .setNegativeButton("취소", null).show());
         logPane.addView(newLog, new LinearLayout.LayoutParams(-1, dp(46)));
+        // 기기 기록장(주소·횟수 30일치)까지 비우기 — 기준을 새로 잡을 때 시험 삼아 쌓인 기록을 지우려고(2026-11-30 사용자)
+        Button clrLedger = btn("기기 기록장(30일치)까지 모두 비우기", NAVY2, ORANGE);
+        clrLedger.setTextSize(14);
+        clrLedger.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("기기 기록장 비우기")
+                .setMessage("지금까지 쌓인 주소·기기 정보·위치·잡힌 횟수(최대 30일치)와 감시 기록을 모두 지웁니다. 되돌릴 수 없으니 필요하면 먼저 '엑셀 파일 보내기'로 저장하세요.")
+                .setPositiveButton("모두 비우기", (d, w) -> {
+                    ledger.clear(); roomMax.clear(); minuteSet.clear();
+                    ledgerFile().delete();
+                    ledgerDirty = false;
+                    log.clear(); watchStart = mode == MODE_WATCH ? System.currentTimeMillis() : 0; saveLog();
+                    toast("기기 기록장과 감시 기록을 비웠습니다.");
+                    render(System.currentTimeMillis());
+                })
+                .setNegativeButton("취소", null).show());
+        LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(-1, dp(46));
+        cllp.topMargin = dp(8);
+        logPane.addView(clrLedger, cllp);
 
         tip = label("", 14, NAVY, false);
         tip.setBackground(round(LIME, 12));
