@@ -4605,13 +4605,13 @@ const SCORECARD_ASOF = '2026-09-28';
 // 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙 9/30, 재남 키움 일반 SCHD 9/29 입금).
 const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09', '1780296953100|2026-09']);
 // 외부 입금·출금(getExtDeposits, 비공개 시트 '외부입금') → [{acc, date, amt}]. 기준일 뒤 것만. 계좌는 이름으로 맞춘다(띄어쓰기 무시).
-function extDepEvents(deps) {
+function extDepEvents(deps, allDates) {   // allDates: 기준일 전 것도(계좌요약에 없는 새 계좌의 납입 내역 — 2026-11-30 은경 IRP)
   // 정확히 같은 이름이 먼저, 없으면 앞부분이 맞는 계좌가 **하나뿐일 때만**('재남 키움 일반' → '재남 키움 일반계좌')
   const key = s => String(s || '').replace(/\s/g, ''), accs = (state.accounts || []).map(a => ({ k: key(a.name), id: a.id.toString() }));
   const idOf = nm => { const k = key(nm), hit = accs.find(a => a.k === k); if (hit) return hit.id;
     const pre = accs.filter(a => a.k.startsWith(k)); return pre.length === 1 ? pre[0].id : null; };
   return (Array.isArray(deps) ? deps : []).map(d => ({ acc: idOf(d.account), date: String(d.date).slice(0, 10), amt: +d.amount || 0 }))
-    .filter(d => d.acc && d.amt && d.date > SCORECARD_ASOF);
+    .filter(d => d.acc && d.amt && (allDates || d.date > SCORECARD_ASOF));
 }
 // opt.dayPx = getPriceDaily 응답({티커: {날짜: 종가}}).
 function rollScorecard(log, divs, priceMap, er, lateTk, opt) {
@@ -4783,17 +4783,27 @@ async function loadScorecard() {
     // 단, 계좌요약에 없는 새 계좌(9/29 연 IRP)는 거래내역 잔고가 없어 분배금으로 샀다고 볼 수 없다 — 옮겨 온 돈이다.
     // 이 계좌의 현금은 종목 CASH-*(평가금 안)로 적혀 있으니 예수금을 따로 굴리지 않고(0), 투자원금 = 총매입 − 받은 분배금 − 실현.
     // (2026-11-28: 10-13 규칙을 새 계좌에도 적용해 IRP 투자원금 0·예수금 −2천만대·총자산 마이너스로 나왔다)
-    const freshFlows = [];
+    let freshFlows = [], preGain = 0, known = [];
     if (s.fresh) {
-      deposit = invest - (ad.div || 0) - (ad.realized || 0);   // 외부입금 기록이 있어도 이미 총매입 안에 들어 있다
       cash = 0; added = 0;
-      if (myEv.length) freshFlows.push({ account_id: id, date: myEv[0].date, amount: -deposit });
+      // 증권사 납입 내역(외부입금 시트, 날짜 무관)이 있으면 그게 투자원금이고 XIRR 도 그 날짜로(2026-11-30: 은경 IRP 9건 합 = 누적수익률 역산값과 일치).
+      // 그 계좌는 앱 기록(9/29~) 전 손익을 모르니 '앱 기록 전 손익' = 총자산 − 납입원금 − (평가손익 + 기록 뒤 배당·실현)으로 실현손익에 넣는다.
+      known = extDepEvents(extDeps, true).filter(d => d.acc === id);
+      if (known.length) {
+        deposit = known.reduce((t, d) => t + d.amt, 0);
+        freshFlows = known.map(d => ({ account_id: id, date: d.date, amount: -d.amt }));
+        preGain = invest - deposit - (ad.div || 0) - (ad.realized || 0);
+      } else {
+        deposit = invest - (ad.div || 0) - (ad.realized || 0);   // 납입 내역이 없으면 총매입에서 거꾸로 짐작(추정)
+        if (myEv.length) freshFlows.push({ account_id: id, date: myEv[0].date, amount: -deposit });
+      }
     }
     const div = (+s.div || 0) + (+s.interest || 0) + (ad.div || 0);
-    const unreal = value - invest, realized = (+s.realized || 0) + (ad.realized || 0);
+    const unreal = value - invest, realized = (+s.realized || 0) + (ad.realized || 0) + preGain;
     return { name: s.name, id: s.account_id, deposit, inkind, cash, asset: value + cash,
              value, invest, unreal, realized, profit: unreal + realized, div, div12: +s.div12 || 0,
              tax: +s.tax || 0, total: unreal + realized + div, added,
+             depGuess: !!s.fresh && !known.length, preGain,
              buys: ad.buys || 0, sells: ad.sells || 0, ndiv: ad.ndiv || 0,
              unpriced: ad.unpriced || 0, futDiv: ad.futDiv || 0, fixAvg: ad.fixAvg || 0, nNoPrice: (noPrice || []).length, noPriceNames: (noPrice || []).join(', '),
              flows: s.fresh ? freshFlows : (flows || []).filter(f => f.account_id.toString() === id)
@@ -4826,14 +4836,14 @@ async function loadScorecard() {
     return '<tr class="' + (cls || '') + '"' + (bg ? ' style="background:' + bg + '"' : '') + '>' +
       td('', '', r.name) +
       td('', '외부입금 − 출금 + 계좌간이체' + (r.inkind ? ' + 현물이관 ' + n(r.inkind) + '원(다른 증권사에서 주식째로 옮겨온 것)' : ''),
-         n(r.deposit) + (r.inkind ? ' *' : '')) +
+         n(r.deposit) + (r.inkind ? ' *' : '') + (r.depGuess ? '<sup style="color:#b45309" title="증권사 납입 내역이 없어 총매입 − 받은 분배금으로 짐작한 값">추정</sup>' : '')) +
       td('g', '보유 종목 현재가 × 수량 (포트폴리오 탭의 총 평가금과 같은 값)', n(r.value) + npMark(r)) +
       td('', '계좌에 남은 현금. 거래내역(' + SCORECARD_ASOF + ') 잔고에서 그 뒤 매수 ' + r.buys + '건·매도 ' +
            r.sells + '건·분배금 ' + r.ndiv + '건으로 굴린 값' + (r.added ? '. 한때 ' + n(r.added) +
            '원 모자랐다 — 따로 넣은 돈은 없다고 보므로(말씀하신 것만 외부입금) 분배금 입력이 빠졌거나 지급 전에 산 것' : ''), n(r.cash)) +
       td('', '주식 + 예수금', n(r.asset)) +
       td('g', '평가금 − 총매입. 아직 안 판 것의 손익 (포트폴리오 탭의 수익금과 같은 값)', sgn(r.unreal)) +
-      td('', '이미 판 것에서 실제로 남긴 차익' + (r.sells ? '. 기준일 뒤 매도 ' + r.sells +
+      td('', '이미 판 것에서 실제로 남긴 차익' + (r.preGain ? '. 앱 기록 전 손익(총자산 − 납입원금으로 역산) ' + n(r.preGain) + '원 포함' : '') + (r.sells ? '. 기준일 뒤 매도 ' + r.sells +
            '건은 지금 현재가로 추정했다' : ''), sgn(r.realized) + (r.sells ? '<sup style="color:#b45309">추정</sup>' : '')) +
       td('', '평가손익 + 실현손익 (배당 제외)', sgn(r.profit)) +
       td('g', '지금까지 받은 배당·분배금 + 이자. 세금 떼고 실제로 들어온 금액(세후)', n(r.div)) +
@@ -4868,7 +4878,7 @@ async function loadScorecard() {
     const rate = xirr(r.flows.map(f => ({ date: f.date, amount: +f.amount })), r.asset, today);
     return '<tr class="' + (cls || '') + '"' + (bg ? ' style="background:' + bg + '"' : '') + '>' +
       td('', '', r.name) +
-      td('', '이 계좌에 실제로 들어온 돈', n(r.deposit)) +
+      td('', '이 계좌에 실제로 들어온 돈', n(r.deposit) + (r.depGuess ? '<sup style="color:#b45309" title="증권사 납입 내역이 없어 총매입 − 받은 분배금으로 짐작한 값">추정</sup>' : '')) +
       td('', '주식 + 예수금', n(r.asset)) +
       td('', '평가손익 ' + n(r.unreal) + ' + 실현손익 ' + n(r.realized) + ' + 배당누적 ' + n(r.div) +
            '. 평가손익은 포트폴리오 탭의 수익금과 같은 값', sgn(r.total) + gapMark(r)) +
