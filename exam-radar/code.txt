@@ -1014,7 +1014,8 @@ public class MainActivity extends Activity {
     boolean schoolSsid(String name) {
         if (name == null) return false;
         // 기본: 'G + 숫자' 또는 'G + 숫자 + _ + 숫자' (G18_003, G58_012 스쿨넷, 옆 학교 G003). Galaxy 처럼 뒤에 글자가 붙으면 안 맞는다.
-        if (name.matches("G[0-9]+(_[0-9]+)?")) return true;
+        // 실측(2026-11-30 교무실 기록): G18-058, G18-058_IoT 처럼 '-' 와 '_IoT' 꼴도 스쿨넷이라 함께 뺀다
+        if (name.matches("(?i)G[0-9]+([_-][0-9]+)?([_-]?(IoT|5G|2G|Guest))?")) return true;
         RoomBase sc = rooms.get(ROOM_SCHOOL);
         if (sc == null) return false;
         if (sc.keys.contains("SN:" + name)) return true;
@@ -1611,7 +1612,9 @@ public class MainActivity extends Activity {
             p[1] = Math.max(p[1], at);
             if (rssi > p[3]) p[3] = rssi;
         }
-        if (!d.wifi && !"기준·학교 장비".equals(sg.cls)) {
+        // 반별 대략 대수는 개인 기기로 보이는 신호만 센다. 구글 서비스·애플 '나의 찾기'·윈도우 PC·비콘·TV 는
+        // 한 기기가 주소를 여러 개 뿌려 숫자를 크게 부풀렸다(2026-11-30 교무실 15분 기록: 123대로 나옴).
+        if (!d.wifi && !"기준·학교 장비".equals(sg.cls) && countsAsPersonal(d)) {
             long mn = at / 60_000;
             String mk = l + "|" + mn;
             HashSet<String> ms = minuteSet.get(mk);
@@ -1627,6 +1630,12 @@ public class MainActivity extends Activity {
             roomMax.merge(day + "|" + l, ms.size(), Math::max);
         }
         ledgerDirty = true;
+    }
+
+    static boolean countsAsPersonal(Dev d) {
+        String t = d.typeShort;
+        if (t == null) return false;
+        return t.equals("휴대폰") || t.equals("애플 기기") || t.equals("삼성 기기") || t.equals("이어폰") || t.equals("시계·밴드") || t.equals("태블릿");
     }
 
     java.io.File ledgerFile() { return new java.io.File(getFilesDir(), "ledger.json"); }
@@ -1746,7 +1755,7 @@ public class MainActivity extends Activity {
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA);
         StringBuilder s = new StringBuilder();
         s.append("① 날짜·위치별 켜진 기기 (대략)\n");
-        s.append("날짜,위치,블루투스 대략 대수(1분 안에 함께 잡힌 주소 최대),와이파이 주소 수(새 기기)\n");
+        s.append("날짜,위치,블루투스 개인 기기 대략 대수(휴대폰·이어폰·워치·태블릿으로 보이는 주소가 1분 안에 함께 잡힌 최대),와이파이 주소 수(새 기기)\n");
         for (Map.Entry<String, int[]> e : roomCounts().entrySet()) {
             int lc = Integer.parseInt(e.getKey().substring(11));
             s.append(e.getKey(), 0, 10).append(',').append(q(roomName(lc))).append(',').append(e.getValue()[0]).append(',').append(e.getValue()[1]).append('\n');
