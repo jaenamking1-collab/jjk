@@ -31,7 +31,10 @@ public class FileShare extends ContentProvider {
         return ParcelFileDescriptor.open(fileOf(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
-    @Override public String getType(Uri uri) { return "application/json"; }
+    @Override public String getType(Uri uri) {
+        String n = uri.getLastPathSegment();
+        return n != null && n.endsWith(".csv") ? "text/csv" : "application/json";
+    }
 
     @Override public Cursor query(Uri uri, String[] proj, String sel, String[] args, String sort) {
         try {
