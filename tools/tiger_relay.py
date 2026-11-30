@@ -198,6 +198,56 @@ def relay_plus(force=False):
     log('PLUS 사본 올림 %d개, 최신 %s · commit %s · push %s' % (len(files), rows[0][1][:40], r.returncode, p.returncode or 'ok'))
 
 
+KODEX_DIR = os.path.join(REPO, 'kodex_relay')
+
+
+def relay_kodex():
+    """삼성(KODEX) 공지 그림 사본 — samsungfund.com 이 2026-12-01 부터 공지 그림(/upload/kodex/…)을 구글·GitHub 서버에
+    403 으로 막는다. 그림 속 일정(분배락일·지급일)을 못 읽어 지급일이 '기준일 다음 영업일' 어림값(12/1, 실제 12/2)으로
+    들어갔고 IRP 자동 입력이 하루 일찍 돌았다. 국내 탭이 최신 월중·월말 분배 공지의 그림을 kodex_relay/upload/ 에 올리면
+    서버(Code.gs ocrImageText)가 직접 받기 실패 때 같은 파일 이름으로 읽는다. 이미 올린 그림은 다시 받지 않는다."""
+    get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read()
+    base = 'https://www.samsungfund.com'
+    html = get(base + '/etf/lounge/notice.do?category=DIVIDEND').decode('utf-8', 'ignore')
+    links = [(m.group(1), m.start()) for m in re.finditer(r'notice-view\.do\?no=(\d+)', html)]
+    picks = {}
+    for m in re.finditer(r"\(\s*(?:'|&#39;|&apos;)?\s*\d{2}\.\d{1,2}월_(월중배당|월말배당)\s*\)", html):   # 서버 fetchDist_kodex 와 같은 고르기
+        if m.group(1) in picks or not links:
+            continue
+        no, pos = min(links, key=lambda l: abs(l[1] - m.start()))
+        if abs(pos - m.start()) <= 400:
+            picks[m.group(1)] = no
+    if not picks:
+        log('KODEX 목록에서 분배 공지 0건 — 올리지 않음')
+        return
+    want = set()
+    os.makedirs(os.path.join(KODEX_DIR, 'upload'), exist_ok=True)
+    added = 0
+    for no in picks.values():
+        d = get(base + '/etf/lounge/notice-view.do?no=' + no).decode('utf-8', 'ignore')
+        for src in re.findall(r'''<img[^>]+src=["']([^"']*/upload/[^"']+\.(?:png|jpe?g|gif))["']''', d, re.I):
+            name = re.sub(r'[^A-Za-z0-9._-]', '', src.rsplit('/', 1)[1])
+            want.add(name)
+            p = os.path.join(KODEX_DIR, 'upload', name)
+            if os.path.exists(p):
+                continue
+            open(p, 'wb').write(get(src if src.startswith('http') else base + src))
+            added += 1
+    removed = 0
+    for nm in os.listdir(os.path.join(KODEX_DIR, 'upload')):   # 지난 회차 그림은 지운다
+        if nm not in want:
+            os.remove(os.path.join(KODEX_DIR, 'upload', nm))
+            removed += 1
+    if not added and not removed:
+        return
+    g = lambda *a: subprocess.run(['git', '-C', REPO] + list(a), capture_output=True, text=True)
+    g('pull', '-q', '--rebase', '--autostash')
+    g('add', '-A', 'kodex_relay')
+    r = g('commit', '-qm', 'KODEX 공지 그림 사본(%s) — %d장 추가 · 공지 %s' % (WHO, added, ','.join(sorted(picks.values()))))
+    p = g('push', '-q')
+    log('KODEX 그림 사본 %d장 추가 %d장 삭제 · commit %s · push %s' % (added, removed, r.returncode, p.returncode or 'ok'))
+
+
 RISE_DIR = os.path.join(REPO, 'rise_relay')
 
 
@@ -295,6 +345,10 @@ def main():
         relay_plus('--force' in sys.argv)
     except Exception as e:
         log('PLUS 사본 실패: %s' % e)
+    try:
+        relay_kodex()
+    except Exception as e:
+        log('KODEX 그림 사본 실패: %s' % e)
     try:
         st = os.path.expanduser('~/.fundnav_last')   # 펀드 기준가는 하루 한 번 바뀐다 — 10분마다 돌아도 50분에 한 번만
         if time.time() - (os.path.getmtime(st) if os.path.exists(st) else 0) > 3000:

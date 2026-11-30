@@ -1875,13 +1875,38 @@ function ocrImageText(imgUrl) {
     const _ock = 'ocr_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, imgUrl));
     const _hit = _oc.get(_ock);
     if (_hit !== null) { _ocrDbg = 'cache hit len=' + _hit.length; return _hit; }
+    const _kept = _ocrKept(_ock);
+    if (_kept) { _oc.put(_ock, _kept, 21600); _ocrDbg = 'kept len=' + _kept.length; return _kept; }
     const resp = UrlFetchApp.fetch(imgUrl, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
     const code = resp.getResponseCode();
     const bytes = resp.getBlob().getBytes();
-    if (code !== 200 || !bytes.length) { _ocrDbg = 'img fetch code=' + code + ' bytes=' + bytes.length + ' url=' + imgUrl; return ''; }
+    if (code !== 200 || !bytes.length) {
+      // 운용사가 그림 받기를 막으면 집 탭이 올린 같은 이름의 사본을 읽는다(2026-12-01~ 삼성 403, tools/tiger_relay.py relay_kodex).
+      const rel = /samsungfund\.com/.test(imgUrl)
+        ? 'https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/kodex_relay/upload/' + String(imgUrl).split('/').pop().replace(/[^A-Za-z0-9._-]/g, '') : '';
+      if (rel) {
+        const r2 = UrlFetchApp.fetch(rel, { muteHttpExceptions: true });
+        if (r2.getResponseCode() === 200 && r2.getBlob().getBytes().length) { const t = _ocrBytes(r2.getBlob().getBytes(), _ock); _ocrDbg = 'relay ' + _ocrDbg; return t; }
+      }
+      _ocrDbg = 'img fetch code=' + code + ' bytes=' + bytes.length + (rel ? ' · 탭 사본 없음' : '') + ' url=' + imgUrl; return '';
+    }
     return _ocrBytes(bytes, _ock);
   } catch(e) { _ocrDbg = 'ocr exception ' + e; return ''; }
 }
+// 읽은 그림 글자를 스크립트 속성에 최근 40장까지 보관한다. CacheService 는 6시간이 최대라, 2026-11-26 에 읽었던
+// KODEX 그림이 12-01 에 다시 필요할 때 삼성이 그림을 막아(403) 일정이 어림값(지급일 12/1, 실제 12/2)으로 떨어졌다.
+function _ocrKeep(k, text) {
+  try {
+    if (!text || text.length > 8500) return;
+    const p = PropertiesService.getScriptProperties();
+    let idx = []; try { idx = JSON.parse(p.getProperty('ocrP_idx') || '[]'); } catch (e) {}
+    idx = [k].concat(idx.filter(x => x !== k));
+    idx.slice(40).forEach(x => p.deleteProperty('ocrP_' + x));
+    p.setProperty('ocrP_' + k, text);
+    p.setProperty('ocrP_idx', JSON.stringify(idx.slice(0, 40)));
+  } catch (e) {}
+}
+function _ocrKept(k) { try { return PropertiesService.getScriptProperties().getProperty('ocrP_' + k); } catch (e) { return null; } }
 // 이미지 바이트 → Vision 글자. 무료 한도 보호·장애 표시·캐시는 여기 한 곳에서 한다(KIWOOM 공지처럼 본문에 박힌 그림도 쓴다).
 function _ocrBytes(bytes, _ock) {
   try {
@@ -1920,6 +1945,7 @@ function _ocrBytes(bytes, _ock) {
     const text = r0 && r0.fullTextAnnotation ? r0.fullTextAnnotation.text : '';
     _ocrDbg = 'ok textLen=' + (text ? text.length : 0);
     _oc.put(_ock, text, 21600); // 6시간(CacheService 최대 TTL) 동안 같은 이미지 재사용
+    _ocrKeep(_ock, text);       // 6시간 뒤 운용사가 그림을 막아도 어림값으로 떨어지지 않게 오래 보관
     return text;
   } catch(e) { _ocrDbg = 'ocr exception ' + e; return ''; }
 }
@@ -9248,7 +9274,18 @@ function autoFillIrpDivs() {
   const qtyBefore = (accId, t, day) => { let q = null; log.forEach(r => { if (String(r.account_id) === String(accId) && String(r.ticker).toUpperCase() === t && r.day < day) q = +r.quantity; }); return q; };
   const sh = SpreadsheetApp.openById(ASSET_SHEET_ID).getSheetByName('분배금');
   const v = sh.getDataRange().getValues();
-  let block = '', filled = 0, skipped = 0, noQty = 0;
+  let block = '', filled = 0, skipped = 0, noQty = 0, appFilled = 0;
+  // 앱(dividends)에도 같은 칸이 비어 있으면 같은 값을 넣는다(2026-12-01 사용자: "그렇게 해") — 시트만 채우면
+  // _divSheetVsApp 이 '앱에 없음' 알림을 보냈다(은경 IRP 0005A0 11월). 앱에 값이 있으면 건드리지 않는다.
+  const holds = getHoldings(), appHas = {};
+  getDividends().forEach(d => { if (parseFloat(d.amount)) appHas[d.holding_id + '|' + d.year + '|' + d.month] = 1; });
+  const toApp = (accId, t, yy, mon, amt) => {
+    const h = holds.find(x => String(x.account_id) === String(accId) && String(x.ticker || '').trim().toUpperCase() === t);
+    if (!h || !(amt > 0) || appHas[h.id + '|' + yy + '|' + mon]) return;
+    saveDividend({ holding_id: h.id, year: yy, month: mon, amount: amt, currency: 'KRW' });
+    appHas[h.id + '|' + yy + '|' + mon] = 1; appFilled++;
+    console.log('앱 분배금 자동 입력 (' + block + ' ' + t + ' ' + yy + '-' + mon + ')');
+  };
   for (let i = 4; i < v.length; i++) {
     if (String(v[i][0] || '').trim()) block = String(v[i][0]).trim();
     if (!/IRP/i.test(block)) continue;
@@ -9261,16 +9298,18 @@ function autoFillIrpDivs() {
       const cyc = String(v[i][3] || '').replace(/\s/g, ''), mon = (cyc === '월말' || cyc === '월중') ? r.bm : +r.pay.slice(5, 7);
       const st2 = (cyc === '월말' || cyc === '월중') ? st : _yearBlockStart(false, v, +r.pay.slice(0, 4)); if (st2 < 0) return;
       const col = st2 + mon - 1;
-      if (String(v[i][col] == null ? '' : v[i][col]).trim() !== '') { skipped++; return; }   // 이미 값 있음
+      const yy = (cyc === '월말' || cyc === '월중') ? r.by : +r.pay.slice(0, 4);
+      if (String(v[i][col] == null ? '' : v[i][col]).trim() !== '') { toApp(acc.id, t, yy, mon, parseFloat(String(v[i][col]).replace(/,/g, ''))); skipped++; return; }   // 시트엔 이미 값 있음 → 앱만 빈 칸이면 채움
       const q = qtyBefore(acc.id, t, r.rakil || r.base);
       if (!q) { noQty++; return; }
       const amt = Math.round(q * r.amt);
       sh.getRange(i + 1, col + 1).setValue(amt).setNote('자동: ' + q + '주 × ' + r.amt + '원 (' + r.base + ' 기준, ' + r.pay + ' 지급)');
       v[i][col] = amt; filled++;
+      toApp(acc.id, t, yy, mon, amt);
       console.log(sh.getRange(i + 1, col + 1).getA1Notation() + ' 자동 입력 (' + block + ' ' + t + ' ' + mon + '월 칸)');
     });
   }
-  console.log('IRP 자동 입력 ' + filled + '칸 · 이미 값 있음 ' + skipped + ' · 수량 기록 없음 ' + noQty);
+  console.log('IRP 자동 입력 ' + filled + '칸 · 이미 값 있음 ' + skipped + ' · 수량 기록 없음 ' + noQty + ' · 앱에도 넣음 ' + appFilled);
 }
 
 // 앱 종목에 **배당주기가 비어 있으면** 분배금 탭 D열(같은 티커)에서 채운다. 비어 있으면 환산분배율이
