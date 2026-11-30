@@ -1016,6 +1016,8 @@ public class MainActivity extends Activity {
         // 기본: 'G + 숫자' 또는 'G + 숫자 + _ + 숫자' (G18_003, G58_012 스쿨넷, 옆 학교 G003). Galaxy 처럼 뒤에 글자가 붙으면 안 맞는다.
         // 실측(2026-11-30 교무실 기록): G18-058, G18-058_IoT 처럼 '-' 와 '_IoT' 꼴도 스쿨넷이라 함께 뺀다
         if (name.matches("(?i)G[0-9]+([_-][0-9]+)?([_-]?(IoT|5G|2G|Guest))?")) return true;
+        // 학교 IoT 공유기(층-번호 꼴, 예: AP-1-04-IoT, 2026-11-30 사용자 확인)
+        if (name.matches("(?i)AP-[0-9]+-[0-9]+([_-]?(IoT|5G|2G|Guest))?")) return true;
         RoomBase sc = rooms.get(ROOM_SCHOOL);
         if (sc == null) return false;
         if (sc.keys.contains("SN:" + name)) return true;
