@@ -5978,7 +5978,7 @@ function renderNoticeBoard() {
   // 'A 분배금 지급기준일 변경 → 12월부터 … 15일로 변경됩니다.' → 'A: 12월부터 … 15일로 변경' (칸이 좁아 핵심이 잘리지 않게)
   const chgShort = t => String(t || '').replace(/^(.*?)\s*(?:분배금\s*)?(?:지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기)\s*변경\s*→\s*/, '$1: ')
     .replace(/(\d{4})년\s*/, '').replace(/\s*변경됩니다\.?$/, ' 변경');
-  (_noticeChanges || []).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
+  (_bodyChanges || []).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
     name: ((NOTICE_SOURCES.find(s => s.id === c.src) || {}).name) || String(c.src || '').toUpperCase() }));
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const top = rows.slice(0, 5);
@@ -5986,7 +5986,7 @@ function renderNoticeBoard() {
   const line = (badge, color, text, date, url, last) => `
     <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px${last ? '' : ';border-bottom:1px solid #64748b'}">
       <span style="flex-shrink:0;background:${color}1a;color:${color};font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px">${badge}</span>
-      ${safeUrl(url) ? `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${text.replace(/"/g,'&quot;')}">${text}</a>`
+      ${safeUrl(url) ? `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text);text-decoration:none;overflow-wrap:anywhere" title="${text.replace(/"/g,'&quot;')}">${text}</a>`
             : `<span style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text3)">${text}</span>`}
       <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">${date}</span>
     </div>`;
@@ -6973,7 +6973,7 @@ function normalizeNoticeTitle(title, source) {
 }
 
 let _noticeData = null;    // 공지 원본 (월 이동 시 재사용)
-let _noticeChanges = [];   // 공지 본문 속 '지급기준일·주기 변경' 안내(서버 _noteChange, 공지일부터 30일) — 📌 공지사항에 띄운다
+let _bodyChanges = [];     // 공지 본문 속 '지급기준일·주기 변경' 안내(서버 _noteChange, 공지일부터 30일) — 📌 공지사항에 띄운다
 function noticeShiftMonth(dir) { shiftMonth(dir); }
 
 // 공지를 GAS 프록시로 받는 운용사 = 6개사 전부. 공개 페이지(dist_notice.html:230)와 같은 방식으로 통일했다.
@@ -6998,7 +6998,7 @@ async function loadAllNotices() {
   // 캐시에 없는 곳(stale)만 기존대로 개별 병렬 요청 — 재배포 전이면 벌크가 비어 전부 이 경로로 간다.
   const bulk = await api({ action: 'getEtfNoticesAll' }).catch(() => null);
   const cached = (bulk && bulk.sources) || {};
-  if (bulk && Array.isArray(bulk.changes)) _noticeChanges = bulk.changes;
+  if (bulk && Array.isArray(bulk.changes)) _bodyChanges = bulk.changes;
   const results = await Promise.allSettled(NOTICE_SOURCES.map(s => {
     const hit = NOTICE_VIA_GAS.includes(s.id) ? cached[s.id] : null;
     if (hit && !hit.stale) return Promise.resolve({ ...s, items: hit.items || [], ok: true, fallback: hit.fallback, savedAt: hit.savedAt });
