@@ -141,6 +141,7 @@ There is **no build system, package manager, test suite, or lint config**. The f
 - The backend URL is the `API` constant at the top of `portfolio.html`'s `<script>` (`https://script.google.com/macros/s/.../exec`). All persistence lives in Google Sheets behind it — this repo has no database.
 - **배포·실행·진단(clasp, deploy.yml, maint/runMaint, 버전 상한, /exec 403)** → `.claude/rules/deploy.md` (Code.gs·워크플로를 만지면 자동으로 읽힌다).
 - **시트 ID·액션 목록·공개 액션·탭 구성** → `.claude/rules/backend.md`.
+- **한도**(무료 Apps Script 외부 요청 하루 2만·실행 6분): 시세 자동 새로고침 15분(`DASH_AUTO_MS`·`PRICE_AUTO_MS`, 2026-11-30 사용자 결정). 한도 쓰는 기능을 늘리면 `~/claude-memory/jjk-quota-budget.md` 표부터 갱신(`quota-watch` 훅이 알림).
 
 ### Conventions to preserve
 
