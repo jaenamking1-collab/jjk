@@ -4101,7 +4101,10 @@ function checkAndLogAlerts() {
         // 알림에 **실제 공지 내용**을 담는다. 예전엔 '공시일 9월 10일' 한 줄뿐이라, 알림을 봐도
         // 뭐가 얼마나 언제 들어오는지 알 수 없어 결국 앱을 열어야 했다(2026-09-12 사용자 지적).
         // 회차가 섞이지 않게 이번 회차 항목만 센다(fp.itemCount 는 직전 회차까지 병합된 수다).
-        const cycItems = ((result && result.items) || []).filter(it => it.cycle === fp.cycles);
+        // 회차 이름만 보면 지난달 같은 회차(hist)까지 세어 HANARO 3→19·KIWOOM 14→61 로 나갔다(2026-11-27 발견).
+        // 그래서 지난 회차 이력은 빼고, 이번 공지의 공시일과 같은 것만 센다(2026-11-30, 예비본 실데이터로 8곳 확인).
+        const cycItems = ((result && result.items) || []).filter(it => it.cycle === fp.cycles && !it.hist
+          && _normPubDate((it.sched || {})['공시일']) === fp.pubDate);
         const sc = (cycItems[0] && cycItems[0].sched) || (result && result.schedule) || {};
         const detail = [
           cycItems.length ? cycItems.length + '종목' : '',
