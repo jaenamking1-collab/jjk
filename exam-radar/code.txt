@@ -2226,6 +2226,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 큰 숫자 + 작은 '신호 세기' 글자(숫자가 거리로 오해되지 않게, 2026-11-30 사용자) */
+    static CharSequence sigText(int sc) {
+        android.text.SpannableString t = new android.text.SpannableString(sc + " 신호 세기");
+        int n = String.valueOf(sc).length();
+        t.setSpan(new android.text.style.RelativeSizeSpan(0.42f), n, t.length(), 0);
+        return t;
+    }
+
     /** 칸 안의 한 줄(넘치면 … 으로 줄임) */
     TextView tileLine(String t, int sp, int color, boolean bold, int lines) {
         TextView v = label(t, sp, color, bold);
@@ -2563,7 +2571,7 @@ public class MainActivity extends Activity {
         h.badge.setTextColor(d.wifi ? SKY : LIME);
         h.title.setText(tileTitle(d));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
-        h.big.setText(String.valueOf(sc));
+        h.big.setText(sigText(sc));
         h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? (d.wifi ? SKY : LIME) : WHITE);
         long ago = Math.max(0, (now - d.lastSeen) / 1000);
         h.small.setText(held ? (ago < 5 ? "신호 약해짐 · 1분 지켜봄" : "안 잡힘 · " + ago + "초 전")
@@ -2583,7 +2591,8 @@ public class MainActivity extends Activity {
         c.addView(tileLine((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, d.wifi ? SKY : LIME, true, 1));
         c.addView(tileLine(tileTitle(d), 13, WHITE, true, 2));
         double rssi = recentMed(d, now);
-        TextView bn = label(String.valueOf(score(rssi)), 26, WHITE, true);
+        TextView bn = label("", 26, WHITE, true);
+        bn.setText(sigText(score(rssi)));
         bn.setGravity(Gravity.CENTER_VERTICAL);
         bn.setIncludeFontPadding(false);
         c.addView(bn, new LinearLayout.LayoutParams(-1, 0, 1));
