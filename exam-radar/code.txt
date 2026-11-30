@@ -1702,6 +1702,25 @@ public class MainActivity extends Activity {
         // 나머지 새 신호(멀거나 잠깐 스친 것)는 '그 밖의 새 신호'로 접는다.
         List<Dev> imp = new ArrayList<>(), rest = new ArrayList<>();
         for (Dev d : shown) (important(d, now) ? imp : rest).add(d);
+        // 카드는 한 번 뜨면 1분 동안 자리를 지킨다(신호가 문턱을 넘나들 때마다 카드가 사라졌다 생기며 화면이 밀려
+        // 다른 버튼을 누르게 되던 문제, 2026-11-30 사용자). 그동안 안 잡히면 '잠시 안 잡힘'으로 흐리게 보인다.
+        // 괜찮음·이번만 무시로 뺀 것(면제)은 바로 내린다.
+        HashSet<String> impGk = new HashSet<>();
+        for (Dev d : imp) { impGk.add(groupKey(d)); cardHold.put(groupKey(d), now); }
+        if (mode == MODE_WATCH) {
+            java.util.Iterator<Map.Entry<String, Long>> hi = cardHold.entrySet().iterator();
+            while (hi.hasNext()) {
+                Map.Entry<String, Long> e = hi.next();
+                if (impGk.contains(e.getKey())) continue;
+                CardH ch = cards.get(e.getKey());
+                Dev hd = ch == null ? null : ch.cur;
+                if (now - e.getValue() > CARD_HOLD_MS || hd == null || devs.get(hd.key) != hd || exempt(hd)) { hi.remove(); continue; }
+                imp.add(hd);
+                impGk.add(e.getKey());
+            }
+        } else cardHold.clear();
+        // 카드로 떠 있는 묶음은 아래 '그 밖의 새 신호'에 또 보이지 않게
+        for (java.util.Iterator<Dev> ri = rest.iterator(); ri.hasNext(); ) if (impGk.contains(groupKey(ri.next()))) ri.remove();
         // 확인 안 한 '확인할 신호' 기기(묶음 대표가 아니어도 센다)
         List<Dev> impAll = new ArrayList<>();
         unackedG.clear();
@@ -1824,6 +1843,10 @@ public class MainActivity extends Activity {
         // 그 밖의 새 신호: 멀거나 잠깐 잡힌 것(접어 둠)
         List<Dev> restT = new ArrayList<>();
         for (Dev d : rest) if (tab == 0 || (tab == 1) == d.wifi) restT.add(d);
+        // 펼친 목록의 줄이 늘거나 줄면 화면이 밀리니, 그 순간의 누름도 잠깐 막는다
+        StringBuilder sig = new StringBuilder();
+        if (showRest) for (Dev d : restT) sig.append(d.key).append(',');
+        if (!sig.toString().equals(restSig)) { restSig = sig.toString(); cardsMovedAt = now; }
         if (!restT.isEmpty()) {
             list.addView(foldHeader("그 밖의 새 신호 " + restT.size() + "개", "멀거나 잠깐 잡힌 것 · 가까이 오래 머물면 위로 올라옵니다", showRest, WHITE,
                     v -> { showRest = !showRest; render(System.currentTimeMillis()); }));
@@ -2064,17 +2087,25 @@ public class MainActivity extends Activity {
     }
 
     /** 카드 목록 맞추기: 없어진 것만 빼고, 새것은 아래에 붙이고, 나머지는 숫자만 바꾼다 */
+    static final long CARD_HOLD_MS = 60_000;
+    final HashMap<String, Long> cardHold = new HashMap<>(); // 묶음 → 마지막으로 '확인할 신호'였던 때
+    long cardsMovedAt = 0;
+    String restSig = "";                                  // 카드가 생기거나 빠져 화면이 움직인 때
+
+    /** 화면이 막 움직였으면(0.7초 안) 누름을 무시한다 — 밀린 자리의 다른 버튼이 눌리지 않게 */
+    boolean justMoved() { return System.currentTimeMillis() - cardsMovedAt < 700; }
+
     void syncCards(List<Dev> imp, long now) {
         HashMap<String, Dev> want = new java.util.LinkedHashMap<>();
         for (Dev d : imp) want.put(groupKey(d), d);
         java.util.Iterator<Map.Entry<String, CardH>> it = cards.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, CardH> e = it.next();
-            if (!want.containsKey(e.getKey())) { cardBox.removeView(e.getValue().root); it.remove(); }
+            if (!want.containsKey(e.getKey())) { cardBox.removeView(e.getValue().root); it.remove(); cardsMovedAt = now; }
         }
         for (Map.Entry<String, Dev> e : want.entrySet()) {
             CardH h = cards.get(e.getKey());
-            if (h == null) { h = makeCard(e.getKey()); cards.put(e.getKey(), h); cardBox.addView(h.root); }
+            if (h == null) { h = makeCard(e.getKey()); cards.put(e.getKey(), h); cardBox.addView(h.root); cardsMovedAt = now; }
             h.cur = e.getValue();
             boolean vis = tab == 0 || (tab == 1) == h.cur.wifi;
             h.root.setVisibility(vis ? View.VISIBLE : View.GONE);
@@ -2108,10 +2139,11 @@ public class MainActivity extends Activity {
         LinearLayout bs = new LinearLayout(this);
         Button find = btn("찾기", LIME, NAVY);
         find.setTextSize(17);
-        find.setOnClickListener(v -> { if (h.cur != null) openFinder(h.cur.key); });
+        find.setOnClickListener(v -> { if (h.cur != null && !justMoved()) openFinder(h.cur.key); });
         Button ack = btn("확인함", NAVY, WHITE);
         ack.setTextSize(15);
         ack.setOnClickListener(v -> {
+            if (justMoved()) return;
             // 깜빡임만 끄고 계속 지켜본다(목록에서 빼지 않음)
             // 지금 이 묶음에 잡혀 있는 기기만 확인 처리. 나중에 같은 종류의 새 기기가 오면 다시 알린다.
             long tn = System.currentTimeMillis();
@@ -2121,7 +2153,7 @@ public class MainActivity extends Activity {
         });
         Button more = btn("⋯", NAVY, SKY);
         more.setTextSize(18);
-        more.setOnClickListener(v -> { if (h.cur != null) handle(h.cur); });
+        more.setOnClickListener(v -> { if (h.cur != null && !justMoved()) handle(h.cur); });
         bs.addView(find, weighted(dp(52), 0));
         bs.addView(ack, weighted(dp(52), dp(8)));
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(56), dp(52));
@@ -2139,7 +2171,10 @@ public class MainActivity extends Activity {
         int sc = score(rssi);
         h.root.setBackground(round(NAVY2, 16, unackedG.contains(gk) ? ORANGE : SKY));
         Integer gn = groupN.get(gk);
-        h.title.setText(plainTitle(d) + (gn != null && gn > 1 ? "  · 같은 종류 " + gn + "대" : ""));
+        boolean held = !important(d, now);
+        h.root.setAlpha(held ? 0.55f : 1f);
+        h.title.setText(plainTitle(d) + (gn != null && gn > 1 ? "  · 같은 종류 " + gn + "대" : "")
+                + (held ? "\n(잠시 약해짐·안 잡힘 · 마지막 " + Math.max(0, (now - d.lastSeen) / 1000) + "초 전 · 1분 안에 다시 안 잡히면 내려갑니다)" : ""));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
         // 큰 숫자는 신호 세기 점수(보정 안 된 거리는 작게, 참고용)
         h.big.setText("신호 " + sc);
@@ -2235,10 +2270,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, dp(44));
         ilp.leftMargin = dp(10);
         ig.setLayoutParams(ilp);
-        ig.setOnClickListener(v -> handle(d));
+        ig.setOnClickListener(v -> { if (!justMoved()) handle(d); });
         r.addView(ig);
 
-        r.setOnClickListener(v -> openFinder(d.key));
+        r.setOnClickListener(v -> { if (!justMoved()) openFinder(d.key); });
         return r;
     }
 
