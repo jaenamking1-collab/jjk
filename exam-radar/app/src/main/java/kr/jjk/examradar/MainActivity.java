@@ -1737,7 +1737,7 @@ public class MainActivity extends Activity {
             int lc = Integer.parseInt(e.getKey().substring(11));
             s.append(" · ").append(roomName(lc)).append(": 블루투스 약 ").append(e.getValue()[0]).append("대 · 와이파이 ").append(e.getValue()[1]).append("개\n");
         }
-        s.append("'파일로 저장'을 누르면 주소·기기 정보·시간·위치·잡힌 횟수가 모두 엑셀 파일로 나옵니다.\n");
+        s.append("'엑셀 파일 보내기'를 누르고 '드라이브에 저장'을 고르면 주소·기기 정보·시간·위치·잡힌 횟수가 모두 엑셀 파일로 드라이브에 들어갑니다.\n");
         return s.toString();
     }
 
@@ -1829,13 +1829,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("감시 기록")
                 .setMessage(summary())
-                .setPositiveButton("파일로 저장", (d, w) -> {
-                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("text/csv");
-                    i.putExtra(Intent.EXTRA_TITLE, "시험감독기록_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmm", Locale.KOREA).format(new java.util.Date()) + ".csv");
-                    try { startActivityForResult(i, REQ_SAVE); } catch (Exception e) { toast("파일 저장 화면을 열 수 없습니다."); }
-                })
+                .setPositiveButton("엑셀 파일 보내기", (d, w) -> saveCsv())
                 .setNeutralButton("공유", (d, w) -> {
                     Intent i = new Intent(Intent.ACTION_SEND);
                     i.setType("text/plain");
@@ -3508,13 +3502,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 엑셀 파일을 만들어 '공유'로 넘긴다 → 드라이브(드라이브에 저장)·카톡·메일 등 고르기.
+     * 예전 '저장 위치 고르기' 창으로 구글 드라이브를 고르면 파일이 안 올라가는 일이 있었다(2026-11-30 사용자, 공유는 됨).
+     */
     void saveCsv() {
         saveLog();
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("text/csv");
-        i.putExtra(Intent.EXTRA_TITLE, "시험감독기록_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmm", Locale.KOREA).format(new java.util.Date()) + ".csv");
-        try { startActivityForResult(i, REQ_SAVE); } catch (Exception e) { toast("파일 저장 화면을 열 수 없습니다."); }
+        if (ledgerDirty) saveLedger();
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "share");
+            dir.mkdirs();
+            String name = "시험감독기록_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmm", Locale.KOREA).format(new java.util.Date()) + ".csv";
+            java.io.File f = new java.io.File(dir, name);
+            try (OutputStream o = new java.io.FileOutputStream(f)) { o.write(csv().getBytes("UTF-8")); }
+            android.net.Uri u = android.net.Uri.parse("content://" + FileShare.AUTH + "/" + android.net.Uri.encode(name));
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/csv");
+            i.putExtra(Intent.EXTRA_STREAM, u);
+            i.putExtra(Intent.EXTRA_SUBJECT, name);
+            i.setClipData(android.content.ClipData.newRawUri(name, u));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "엑셀 파일 보내기 (드라이브에 저장 추천)"));
+        } catch (Exception e) { toast("파일을 만들지 못했습니다."); }
     }
 
     void shareSummary() {
@@ -3955,7 +3964,7 @@ public class MainActivity extends Activity {
         logPane = new LinearLayout(this);
         logPane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout lb = hrow(dp(14));
-        Button saveB = btn("파일로 저장 (엑셀)", LIME, NAVY);
+        Button saveB = btn("엑셀 파일 보내기 (드라이브 저장)", LIME, NAVY);
         saveB.setTextSize(15);
         saveB.setOnClickListener(v -> saveCsv());
         Button shareB = btn("공유", NAVY2, WHITE);
