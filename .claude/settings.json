@@ -157,6 +157,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "g=\"${USERPROFILE:-$HOME}/.claude/settings.json\"; grep -q korean_only \"$g\" 2>/dev/null && exit 0; printf '%s' '⛔ 사용자에게 보이는 글은 전부 한국어 존댓말로 쓴다 — 진행 알림·질문·요약·최종 보고 모두. 영어 문장 금지(이름·명령어·코드만 예외).'; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "node .claude/hooks/design-skill.js",
             "timeout": 10
           },
