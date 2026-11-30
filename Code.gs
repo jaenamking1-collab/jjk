@@ -57,7 +57,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
-  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail'
 ];
 
@@ -5125,6 +5125,7 @@ function markInputCells() {
     try { hideSoldDivRows(); } catch (e) { console.log('판 종목 숨김 실패 — ' + e); }
     try { _syncDivRates(); } catch (e) { console.log('받은 달 환율 갱신 실패 — ' + e); }
     try { _divSheetVsApp(true); } catch (e) { console.log('시트↔앱 분배금 대조 실패 — ' + e); }
+  try { _divAmountCheck(true); } catch (e) { console.log('분배금 입력 검사 실패 — ' + e); }
     try { refreshKodexTax(); } catch (e) { console.log('KODEX 세율 자동 실패 — ' + e); } return; }
 
   // 2) 지급이 임박한 회차의 달 칸만 칠한다.
@@ -5149,6 +5150,7 @@ function markInputCells() {
   try { hideSoldDivRows(); } catch (e) { console.log('판 종목 숨김 실패 — ' + e); }
   try { _syncDivRates(); } catch (e) { console.log('받은 달 환율 갱신 실패 — ' + e); }
   try { _divSheetVsApp(true); } catch (e) { console.log('시트↔앱 분배금 대조 실패 — ' + e); }
+  try { _divAmountCheck(true); } catch (e) { console.log('분배금 입력 검사 실패 — ' + e); }
   try { refreshKodexTax(); } catch (e) { console.log('KODEX 세율 자동 실패 — ' + e); }
 }
 
@@ -9384,6 +9386,70 @@ function _divSheetVsApp(notify) {
     }
   }
   return { bad };
+}
+
+// 분배금 입력값 자동 검사(2026-11-29 사용자 요청). 사람이 증권사 입금내역을 대조해서야 찾은 오타
+// (은경 키움 9월 RISE 200위클리 0 하나 빠짐, 11월 RISE 코리아밸류업 전달 값 복사, 11월 SPYI 빈 칸)를 스스로 잡는다.
+//   국내 ETF: 기대값 = 분배락 전 보유 수량(보유변동) × 좌당 분배금(운용사 일정). 입력값이 기대값의 80%~102% 밖이면 '금액 다름',
+//            지급일이 이틀 넘게 지났는데 칸이 비면 '빈 칸'. 80% 는 세금(15.4%)까지 들어가는 폭이다.
+//   해외(달러): 좌당 값이 없어 금액은 못 본다 — 전달 칸이 비었는데 그 앞 두 달은 있었고 지금도 보유 중이면 '빈 칸 의심'(매달 7일부터).
+// 칸의 달은 분배금 탭과 같다: 월중·월말 = 기준일의 달, 분기·반기 등 = 지급일의 달. 로그엔 금액을 안 찍는다(공개).
+function _divAmountCheck(notify) {
+  const tz = 'Asia/Seoul', now = new Date(), today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const cy = +today.slice(0, 4), cm = +today.slice(5, 7);
+  const md = s => { const m = /(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})\s*[\/.]\s*(\d{1,2})/.exec(String(s || ''));
+    return m ? { m: +(m[2] || m[4] || m[6]), d: +(m[3] || m[5] || m[7]) } : null; };
+  const ymd = (y, o) => y + '-' + ('0' + o.m).slice(-2) + '-' + ('0' + o.d).slice(-2);
+  const twoDaysAgo = Utilities.formatDate(new Date(now.getTime() - 2 * 86400000), tz, 'yyyy-MM-dd');
+  // 회차: 이번 달과 지난 두 달
+  const rounds = [], seenR = {};
+  [cm, cm - 1, cm - 2].map(m => m < 1 ? m + 12 : m).forEach(m => Object.values((getDistributionMonth(m) || {}).sources || {}).forEach(v => (v.items || []).forEach(it => {
+    const sc = it.sched || {}, b = md(sc['기준일']), p = md(sc['지급일']), per = parseFloat(String(it.amount || '').replace(/,/g, ''));
+    if (!b || !p || !(per > 0)) return;
+    const by = b.m > cm ? cy - 1 : cy, py = p.m < b.m ? by + 1 : by, rk = md(sc['분배락일']);
+    const r = { t: String(it.ticker || '').trim().toUpperCase(), per, bm: b.m, by, pay: ymd(py, p), base: ymd(by, b), rakil: rk ? ymd(by, rk) : null };
+    const k = r.t + '|' + r.base; if (seenR[k]) return; seenR[k] = 1; rounds.push(r);
+  })));
+  const accName = {}; getAccounts().forEach(a => accName[a.id] = a.name);
+  const hs = getHoldings();
+  const log = ((getHoldingLog() || {}).items || []).map(r => Object.assign({}, r, { day: r.date.slice(0, 10) })).sort((a, b) => a.date < b.date ? -1 : 1);
+  const qtyBefore = (hid, day) => { let q = null; log.forEach(r => { if (String(r.holding_id) === String(hid) && r.day < day) q = +r.quantity || 0; }); return q; };
+  const amt = {}; [cy, cy - 1].forEach(y => getDividends(y).forEach(d => { const k = d.holding_id + '|' + d.year + '|' + d.month; amt[k] = (amt[k] || 0) + (parseFloat(d.amount) || 0); }));
+  const bad = []; let ok = 0, noQty = 0;
+  hs.forEach(h => {
+    const t = String(h.ticker || '').trim().toUpperCase(), cyc = String(h.div_cycle || '').split('|')[0].trim();
+    const who = accName[h.account_id] + ' ' + (h.name || t);
+    if (h.currency === 'USD') {                                 // 해외: 빈 칸만
+      if (+now.getDate() < 7 || !(+h.quantity > 0)) return;
+      const ym = k => { let y = cy, m = cm - k; while (m < 1) { m += 12; y--; } return [y, m]; };
+      const [y1, m1] = ym(1), [y2, m2] = ym(2), [y3, m3] = ym(3);
+      if (!amt[h.id + '|' + y1 + '|' + m1] && amt[h.id + '|' + y2 + '|' + m2] && amt[h.id + '|' + y3 + '|' + m3]) bad.push(who + ' ' + m1 + '월 빈 칸 의심');
+      return;
+    }
+    rounds.filter(r => r.t === t && r.pay <= twoDaysAgo).forEach(r => {
+      const mon = (cyc === '월말' || cyc === '월중') ? r.bm : +r.pay.slice(5, 7), y = (cyc === '월말' || cyc === '월중') ? r.by : +r.pay.slice(0, 4);
+      const q = qtyBefore(h.id, r.rakil || r.base);
+      if (q == null) { noQty++; return; }
+      if (!q) return;
+      // 분기·반기는 칸이 사람마다 다르다(IRP 는 지급월, 은경 연금저축 RISE 미국나스닥100 은 기준월) → 둘 중 값 있는 쪽
+      const exp = q * r.per, got = amt[h.id + '|' + y + '|' + mon] || amt[h.id + '|' + r.by + '|' + r.bm] || 0;
+      if (!got) { bad.push(who + ' ' + mon + '월 빈 칸'); return; }
+      const ratio = got / exp;
+      if (ratio < 0.8 || ratio > 1.02) bad.push(who + ' ' + mon + '월 금액 다름(기대값의 ' + Math.round(ratio * 100) + '%)');
+      else ok++;
+    });
+  });
+  console.log('분배금 입력 검사: 맞음 ' + ok + ' · 이상 ' + bad.length + ' · 수량 기록 없음 ' + noQty + (bad.length ? ' — ' + bad.slice(0, 10).join(', ') : ''));
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('DAC_LAST', Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') + ' · 맞음 ' + ok + ' · 이상 ' + bad.length);
+  if (notify) {
+    const sig = bad.join(';');
+    if (sig !== (props.getProperty('DAC_SIG') || '')) {
+      props.setProperty('DAC_SIG', sig);
+      if (bad.length) try { sendKakaoMemo('[분배금 입력 검사] ' + bad.length + '곳 확인 필요: ' + bad.slice(0, 3).join(', ')); } catch (e) { console.log('카톡 실패 — ' + e); }
+    }
+  }
+  return { ok, bad, noQty };
 }
 
 // 4행 = 그 달 달러 배당의 '받은 달 환율'(2026-10-19 사용자: *"한달전 환율은 한달전 환율로 계산해야"*).
