@@ -10,6 +10,7 @@ on:
       - tiger_notices.json
       - 'plus_relay/**'
       - 'rise_relay/**'
+      - 'kodex_relay/**'
 
 concurrency:
   group: relay-push
@@ -30,6 +31,7 @@ jobs:
           src=""
           echo "$files" | grep -q '^tiger_notices.json$' && src="$src tiger"
           echo "$files" | grep -q '^plus_relay/' && src="$src plus"
+          echo "$files" | grep -q '^kodex_relay/' && src="$src kodex"
           # RISE 는 saved.txt(생존 시각)만 바뀐 푸시는 건너뛴다
           echo "$files" | grep '^rise_relay/' | grep -vq '^rise_relay/saved.txt$' && src="$src rise"
           echo "src=$src" >> "$GITHUB_OUTPUT"
