@@ -57,7 +57,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
-  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail'
 ];
 
@@ -9416,6 +9416,8 @@ function _divAmountCheck(notify) {
   const qtyBefore = (hid, day) => { let q = null; log.forEach(r => { if (String(r.holding_id) === String(hid) && r.day < day) q = +r.quantity || 0; }); return q; };
   const amt = {}; [cy, cy - 1].forEach(y => getDividends(y).forEach(d => { const k = d.holding_id + '|' + d.year + '|' + d.month; amt[k] = (amt[k] || 0) + (parseFloat(d.amount) || 0); }));
   const bad = []; let ok = 0, noQty = 0;
+  // 사람이 증권사와 대조해 맞다고 확인한 칸(보유id|연|월) — 보유변동에 수량 변화가 늦게 찍혀 기대값이 틀린 경우(_divCheckOk 로 추가)
+  const okSet = new Set((PropertiesService.getScriptProperties().getProperty('DAC_OK') || '').split(',').filter(Boolean));
   hs.forEach(h => {
     const t = String(h.ticker || '').trim().toUpperCase(), cyc = String(h.div_cycle || '').split('|')[0].trim();
     const who = accName[h.account_id] + ' ' + (h.name || t);
@@ -9428,6 +9430,7 @@ function _divAmountCheck(notify) {
     }
     rounds.filter(r => r.t === t && r.pay <= twoDaysAgo).forEach(r => {
       const mon = (cyc === '월말' || cyc === '월중') ? r.bm : +r.pay.slice(5, 7), y = (cyc === '월말' || cyc === '월중') ? r.by : +r.pay.slice(0, 4);
+      if (okSet.has(h.id + '|' + y + '|' + mon)) { ok++; return; }
       const q = qtyBefore(h.id, r.rakil || r.base);
       if (q == null) { noQty++; return; }
       if (!q) return;
@@ -9450,6 +9453,15 @@ function _divAmountCheck(notify) {
     }
   }
   return { ok, bad, noQty };
+}
+
+// 검사에서 '확인함'으로 뺄 칸 추가(maint). arg = '보유id|연|월'(여러 개는 쉼표). 금액이 없으니 공개 로그에 남아도 된다.
+function _divCheckOk(arg) {
+  const p = PropertiesService.getScriptProperties();
+  const s = new Set((p.getProperty('DAC_OK') || '').split(',').filter(Boolean));
+  String(arg || '').split(',').map(x => x.trim()).filter(x => /^\d+\|\d{4}\|\d{1,2}$/.test(x)).forEach(x => s.add(x));
+  p.setProperty('DAC_OK', Array.from(s).join(','));
+  console.log('확인함 칸 ' + s.size + '개');
 }
 
 // 4행 = 그 달 달러 배당의 '받은 달 환율'(2026-10-19 사용자: *"한달전 환율은 한달전 환율로 계산해야"*).
