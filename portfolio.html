@@ -5975,7 +5975,10 @@ function renderNoticeBoard() {
   });
   // 공지 **본문** 속 변경 안내도 같은 30일 동안 띄운다 — 제목만 봐서는 놓친다(2026-11-30: PLUS 11월 공지 그림 띠의
   // '200커버드콜액티브 12월부터 지급기준일 매월 15일'). 서버가 공지일부터 30일 지난 건 빼서 보낸다.
-  (_noticeChanges || []).forEach(c => rows.push({ title: c.text, date: c.date, url: c.url, src: c.src,
+  // 'A 분배금 지급기준일 변경 → 12월부터 … 15일로 변경됩니다.' → 'A: 12월부터 … 15일로 변경' (칸이 좁아 핵심이 잘리지 않게)
+  const chgShort = t => String(t || '').replace(/^(.*?)\s*(?:분배금\s*)?(?:지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기)\s*변경\s*→\s*/, '$1: ')
+    .replace(/(\d{4})년\s*/, '').replace(/\s*변경됩니다\.?$/, ' 변경');
+  (_noticeChanges || []).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
     name: ((NOTICE_SOURCES.find(s => s.id === c.src) || {}).name) || String(c.src || '').toUpperCase() }));
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const top = rows.slice(0, 5);
