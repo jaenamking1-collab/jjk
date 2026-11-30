@@ -844,9 +844,10 @@ public class MainActivity extends Activity {
             Double p = d.roomPeak.get(loc());
             if (p == null || d.ema > p) d.roomPeak.put(loc(), d.ema);
         }
-        if (dirScanning && (d.key.equals(findKey) || (findGroup != null && groupKey(d).equals(findGroup)))) {
-            int b = ((int) (azimuth / 45)) % 8;
-            binSum[b] += rssi; binN[b]++;
+        // 방향 칸·자리 재기에는 찾는 주소 하나의 원본 값만 넣는다(같은 묶음의 다른 기기 값이 섞이면 엉뚱한 쪽을 가리킨다)
+        if (findKey != null && d.key.equals(findKey)) {
+            if (dirScanning) binVals.get(((int) (azimuth / 45)) % 8).add(rssi);
+            if (spotting && at >= spotStart) spotBuf.add(rssi);
         }
         if (d.wifi) lastWifiFresh = Math.max(lastWifiFresh, at);
         // 재기 시작 전에 관측된 값(검색 실패 때 다시 오는 옛 결과 등)은 이 곳 값으로 세지 않는다
@@ -2248,8 +2249,15 @@ public class MainActivity extends Activity {
     float azimuth = 0;
     boolean dirScanning = false;
     long dirEnd = 0;
-    final double[] binSum = new double[8];
-    final int[] binN = new int[8];
+    final ArrayList<ArrayList<Integer>> binVals = new ArrayList<>();
+    { for (int i = 0; i < 8; i++) binVals.add(new ArrayList<>()); }
+
+    static double medianOf(List<Integer> v) {
+        ArrayList<Integer> c = new ArrayList<>(v);
+        Collections.sort(c);
+        int n = c.size();
+        return n % 2 == 1 ? c.get(n / 2) : (c.get(n / 2 - 1) + c.get(n / 2)) / 2.0;
+    }
     double bestAz = Double.NaN;
     TextView arrow, dirText;
     Button btnDir;
@@ -2277,32 +2285,48 @@ public class MainActivity extends Activity {
     boolean spotting = false;
     long spotStart = 0, spotEnd = 0;
     final ArrayList<Double> spots = new ArrayList<>();
+    final ArrayList<Integer> spotBuf = new ArrayList<>(); // 이번 자리에서 받은 찾는 주소의 원본 값
+    boolean spotExtended = false;
 
     void startSpot() {
         if (spotting) return;
         Dev t = devs.get(findKey);
         if (t != null && t.wifi && wifiGap() >= 30_000) { toast("이 기기는 와이파이 갱신이 30초라 자리 비교가 어렵습니다."); return; }
         spotting = true;
+        spotExtended = false;
+        spotBuf.clear();
         spotStart = System.currentTimeMillis();
         spotEnd = spotStart + (t != null && t.wifi ? 9000 : 3000);
     }
 
-    void finishSpot(Dev d, long now) {
+    /** 자리 재기를 끝낸다. 값이 모자라면 한 번 더 기다리고 false 를 돌려준다. */
+    boolean finishSpot(Dev d, long now) {
+        // 재기 시작한 뒤 받은 찾는 주소의 원본 값만 쓴다(와이파이는 새 검색 결과 2개, 블루투스는 5개 이상)
+        int need = d.wifi ? 2 : 5;
+        if (spotBuf.size() < need && !spotExtended) {
+            spotExtended = true;
+            spotEnd = now + (d.wifi ? 9000 : 3000);
+            return false;
+        }
         spotting = false;
-        ArrayList<Integer> v = new ArrayList<>();
-        if (d.wifi) { for (double[] p : d.hist) if (p[0] >= spotStart - 4000) v.add((int) Math.round(p[1])); }
-        else for (long[] r0 : d.raw) if (r0[0] >= spotStart && r0[0] <= now) v.add((int) r0[1]);
-        if (v.isEmpty()) { spotText.setText("이 자리에서 신호를 못 받았습니다. 다시 재 주세요."); return; }
-        Collections.sort(v);
-        double med = v.get(v.size() / 2);
+        if (spotBuf.size() < need) {
+            spotText.setText("이 자리에서 받은 값이 적습니다(" + spotBuf.size() + "개). 판정하지 않았습니다. 가만히 들고 다시 재 주세요.");
+            spotText.setTextColor(WHITE);
+            return true;
+        }
+        double med = medianOf(spotBuf);
         spots.add(med);
-        int n = spots.size();
-        if (n == 1) { spotText.setText("1번 자리: 신호 " + score(med) + "\n한두 걸음 옮겨서 다시 재세요."); return; }
+        int n = spots.size(), bi = 0;
+        for (int i = 1; i < n; i++) if (spots.get(i) > spots.get(bi)) bi = i;
+        String bestLine = n >= 2 ? "\n지금까지 가장 센 자리: " + (bi + 1) + "번 (신호 " + score(spots.get(bi)) + ")" : "";
+        if (n == 1) { spotText.setText("1번 자리: 신호 " + score(med) + "\n1~2m(두세 걸음) 옮겨서 다시 재세요. 3~4자리를 ㄱ자로 재면 좋습니다."); spotText.setTextColor(WHITE); return true; }
         double prev = spots.get(n - 2), diff = med - prev;
-        String verdict = diff >= 3 ? "▲ 이쪽이 더 가깝습니다" : diff <= -3 ? "▼ 앞 자리가 더 가까웠습니다. 되돌아가 다른 방향으로" : "● 비슷합니다(차이 3 미만). 더 크게 옮겨 보세요";
-        spotText.setText(n + "번 자리: 신호 " + score(med) + " (앞 자리 " + score(prev) + ", " + (diff >= 0 ? "+" : "") + Math.round(diff) + "dB)\n" + verdict);
+        String verdict = diff >= 6 ? "▲ 이쪽이 뚜렷하게 셉니다" : diff >= 3 ? "▲ 이쪽이 조금 셉니다" : diff <= -3 ? "▼ 앞 자리가 더 셌습니다" : "● 비슷합니다(차이 3 미만). 더 크게 옮겨 보세요";
+        spotText.setText(n + "번 자리: 신호 " + score(med) + " (앞 자리 " + score(prev) + ", " + (diff >= 0 ? "+" : "") + Math.round(diff) + "dB)\n" + verdict + bestLine
+                + (n >= 3 ? "\n가장 센 자리로 돌아가 한 번 더 재서 확인하세요(반사로 옆자리가 셀 수 있음)." : ""));
         spotText.setTextColor(diff >= 3 ? LIME : diff <= -3 ? ORANGE : WHITE);
         buzz(new long[]{0, 60});
+        return true;
     }
 
     double prevAz = Double.NaN; // 첫 바퀴 결과(두 번 같아야 화살표를 보여 준다)
@@ -2311,7 +2335,7 @@ public class MainActivity extends Activity {
         if (rotSensor() == null) { toast("이 기기는 나침반 센서가 없어 방향 찾기를 할 수 없습니다."); return; }
         Dev fd = devs.get(findKey);
         if (fd != null && fd.wifi) { toast("와이파이는 갱신이 느려 방향 찾기가 안 됩니다. 신호 점수가 커지는 쪽으로 걸어 보세요."); return; }
-        java.util.Arrays.fill(binSum, 0); java.util.Arrays.fill(binN, 0);
+        for (ArrayList<Integer> b : binVals) b.clear();
         bestAz = Double.NaN;
         arrow.setVisibility(View.INVISIBLE);
         dirScanning = true;
@@ -2322,15 +2346,27 @@ public class MainActivity extends Activity {
     void finishDir() {
         dirScanning = false;
         // 폰은 1초에 1번 안팎만 신호를 내서, 20초 한 바퀴에 8칸(45도) 중 6칸 이상·칸마다 2번이면 통과
+        // 칸마다 중앙값(순간 튄 값·표본 수에 덜 흔들림). 1등 칸이 나머지 칸들의 중앙값보다 3dB 넘게 세야 방향으로 본다.
         int covered = 0, best = -1; double bv = -999;
+        ArrayList<Integer> meds = new ArrayList<>();
+        double[] med = new double[8];
         for (int i = 0; i < 8; i++) {
-            if (binN[i] < 2) continue;
+            if (binVals.get(i).size() < 2) continue;
             covered++;
-            double avg = binSum[i] / binN[i];
-            if (avg > bv) { bv = avg; best = i; }
+            med[i] = medianOf(binVals.get(i));
+            meds.add((int) Math.round(med[i]));
+            if (med[i] > bv) { bv = med[i]; best = i; }
         }
         if (covered < 6 || best < 0) {
             dirText.setText("신호가 적었습니다(" + covered + "/8칸). 조금 더 천천히, 20초 동안 한 바퀴 돌아 주세요.");
+            return;
+        }
+        meds.remove(Integer.valueOf((int) Math.round(bv)));
+        double margin = bv - medianOf(meds);
+        if (margin < 3) {
+            prevAz = Double.NaN;
+            arrow.setVisibility(View.INVISIBLE);
+            dirText.setText("어느 쪽이든 신호가 비슷했습니다(차이 " + Math.round(margin) + "dB). 방향은 보류하고, 아래 '이 자리 재기'로 자리를 옮겨 비교하세요.");
             return;
         }
         double az = best * 45 + 22.5;
@@ -2363,8 +2399,8 @@ public class MainActivity extends Activity {
 
     /** 가까이에서는 0.5m 단위로 보여 준다(그래도 신호 세기 기반이라 대략값) */
     static String fineDist(double m) {
-        if (m < 0.2) return "약 20cm 안";
-        if (m < 1) return "약 " + Math.round(m * 10) * 10 + "cm";
+        // 신호 세기로 잰 거리는 보정이 안 돼 cm 단위는 근거가 없다: 1m 안 / 0.5m 단위까지만
+        if (m < 1) return "약 1m 안";
         if (m < 3) return String.format(Locale.KOREA, "약 %.1fm", Math.round(m * 2) / 2.0);
         return distText(m);
     }
@@ -2374,7 +2410,7 @@ public class MainActivity extends Activity {
         if (cur > findPeak) findPeak = cur;
         double gap = findPeak - cur;
         return "최고 " + Math.round(findPeak) + " · 지금 " + Math.round(cur) + " dBm  →  "
-                + (gap <= 2 ? "가장 가까웠던 지점 근처입니다" : "최고점보다 " + Math.round(gap) + "dB 약함, 왔던 쪽으로 돌아가 보세요") + "\n";
+                + (gap <= 2 ? "가장 셌던 지점 근처입니다" : "최고점보다 " + Math.round(gap) + "dB 약함, 왔던 쪽으로 돌아가 보세요") + "\n";
     }
 
     final Runnable fastFind = new Runnable() {
@@ -2387,23 +2423,30 @@ public class MainActivity extends Activity {
         }
     };
 
+    /** 찾는 대상이 바뀌면 앞 대상의 최고점·자리 비교·방향 기록을 모두 지운다(다른 기기 값과 비교하지 않게) */
+    void resetFindMeasure() {
+        findPeak = -999;
+        findShow = Double.NaN;
+        spots.clear(); spotBuf.clear(); spotting = false;
+        if (spotText != null) { spotText.setText("멈춰서 3초 재고, 한두 걸음 옮겨서 또 재면 어느 쪽이 센지 알려 드립니다."); spotText.setTextColor(DIM); }
+        if (btnSpot != null) { btnSpot.setEnabled(true); btnSpot.setText("이 자리에서 3초 재기 (앞 자리와 비교)"); }
+        if (arrow != null) arrow.setAlpha(1f);
+        findTrack.clear();
+        findBucket = 0; findLastWifi = 0;
+        bestAz = Double.NaN;
+        prevAz = Double.NaN;
+        dirScanning = false;
+        for (ArrayList<Integer> b : binVals) b.clear();
+        if (arrow != null) arrow.setVisibility(View.INVISIBLE);
+        if (dirText != null) dirText.setText("의심 기기 쪽을 모르면: 태블릿을 화면이 위를 보게 가슴 앞에 평평하게 들고 '방향 찾기'를 누른 뒤 제자리에서 천천히 한 바퀴 도세요.");
+    }
+
     void openFinder(String key) {
         findKey = key;
         Dev fd0 = devs.get(key);
         findGroup = fd0 == null ? null : groupKey(fd0);
-        findPeak = -999;
-        findShow = Double.NaN;
-        spots.clear(); spotting = false;
-        if (spotText != null) { spotText.setText("멈춰서 3초 재고, 한두 걸음 옮겨서 또 재면 어느 쪽이 가까운지 알려 드립니다."); spotText.setTextColor(DIM); }
-        if (btnSpot != null) { btnSpot.setEnabled(true); btnSpot.setText("이 자리에서 3초 재기 (앞 자리와 비교)"); }
-        if (arrow != null) arrow.setAlpha(1f);
-        findTrack.clear();
-        findBucket = 0; findLastWifi = 0; findNote = "";
-        bestAz = Double.NaN;
-        prevAz = Double.NaN;
-        dirScanning = false;
-        if (arrow != null) arrow.setVisibility(View.INVISIBLE);
-        if (dirText != null) dirText.setText("의심 기기 쪽을 모르면: 태블릿을 화면이 위를 보게 가슴 앞에 평평하게 들고 '방향 찾기'를 누른 뒤 제자리에서 천천히 한 바퀴 도세요.");
+        findNote = "";
+        resetFindMeasure();
         android.hardware.Sensor rs = rotSensor();
         if (rs != null) sm.registerListener(rotL, rs, android.hardware.SensorManager.SENSOR_DELAY_UI);
         h.removeCallbacks(fastFind);
@@ -3085,17 +3128,25 @@ public class MainActivity extends Activity {
         if (now - t.lastSeen <= 3000 && findNote.startsWith("신호가 끊겼")) findNote = "";
         if (now - t.lastSeen > 3000) {
             Dev next = null;
+            int cands = 0;
             for (Dev o : devs.values()) {
                 if (o == t || !groupKey(o).equals(findGroup)) continue;
                 long gap = o.firstSeen - t.lastSeen;
                 if (gap < 0 || gap > 8000 || now - o.lastSeen > 3000) continue;
                 if (!Double.isNaN(findShow) && Math.abs(recentMed(o, now) - findShow) > 8) continue;
+                cands++;
                 if (next == null || o.firstSeen < next.firstSeen) next = o;
+            }
+            if (cands > 1) {
+                // 비슷한 새 주소가 여럿이면 어느 것인지 모른다: 따라가지 않고 알린다(새 기기는 감시 화면 카드로 다시 뜬다)
+                findNote = "신호가 끊겼고, 비슷한 새 주소가 " + cands + "개 생겼습니다. 어느 것인지 몰라 따라가지 않았습니다. 뒤로 가서 카드에서 다시 고르세요.";
+                return t;
             }
             if (next != null) {
                 findKey = next.key;
-                findBucket = 0;
-                findNote = "주소가 바뀐 것 같아 따라갔습니다 (같은 기기인지는 추정)";
+                acked.add(next.key);
+                resetFindMeasure();
+                findNote = "주소가 바뀐 것 같아 따라갔습니다 (같은 기기인지는 추정). 최고점·자리 비교·방향은 새로 잽니다.";
                 return next;
             }
             findNote = "신호가 끊겼습니다. 다시 잡히면 이어서 보여 드립니다.";
@@ -3147,7 +3198,7 @@ public class MainActivity extends Activity {
         if (spotting) {
             btnSpot.setText("재는 중… 가만히 계세요");
             btnSpot.setEnabled(false);
-            if (now >= spotEnd) { finishSpot(d, now); btnSpot.setEnabled(true); btnSpot.setText("다음 자리에서 3초 재기 (앞 자리와 비교)"); }
+            if (now >= spotEnd && finishSpot(d, now)) { btnSpot.setEnabled(true); btnSpot.setText("다음 자리에서 3초 재기 (앞 자리와 비교)"); }
         }
         if (isGone(d, now)) {
             findDist.setText("—");
