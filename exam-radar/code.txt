@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     static class Dev {
         String key, name, kind;   // kind: 기기 종류 설명
         boolean wifi, phoneLike, named, direct;
+        boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
         boolean gone;             // 와이파이: 최근 검색에 두 번 연속 안 나옴(꺼짐)
         int miss;
         int lastLoc;              // 마지막으로 잡혔을 때 감독관이 서 있던 곳(순회)
@@ -241,6 +242,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(NAVY);
         prefs = getSharedPreferences("radar", MODE_PRIVATE);
         baseline.addAll(prefs.getStringSet("baseline", Collections.emptySet()));
+        schoolMid.addAll(prefs.getStringSet("schoolMid", Collections.emptySet()));
         wide = prefs.getBoolean("wide", false);
         sound = prefs.getBoolean("sound", false);
         patrol = prefs.getBoolean("patrol", true); // 주로 복도 순회로 쓴다(사용자)
@@ -546,6 +548,14 @@ public class MainActivity extends Activity {
                 if (newest - d.lastSeen > 5000) { d.miss++; if (d.miss >= 2) d.gone = true; }
             }
         }
+        // 스쿨넷 공유기 한 대는 이름 숨김·다른 이름 주소를 여러 개 같이 낸다(첫 바이트에 '임의 주소' 표시를 켜고 가운데는 같게).
+        // 이름이 스쿨넷인 주소의 가운데 4바이트를 기억해 두고, 같은 가운데를 가진 주소는 이름이 달라도 학교 와이파이로 본다.
+        boolean midAdded = false;
+        for (android.net.wifi.ScanResult r : rs) {
+            String mid = macMid(r.BSSID);
+            if (mid != null && schoolSsid(ssidOf(r)) && schoolMid.add(mid)) midAdded = true;
+        }
+        if (midAdded) prefs.edit().putStringSet("schoolMid", new HashSet<>(schoolMid)).apply();
         for (android.net.wifi.ScanResult r : rs) {
             if (nowUs - r.timestamp > 40_000_000L) continue; // 40초보다 오래된 결과는 버림
             String key = "W:" + r.BSSID;
@@ -559,7 +569,9 @@ public class MainActivity extends Activity {
             d.name = ssid.isEmpty() ? "(이름 숨김)" : ssid;
             // 와이파이 다이렉트(DIRECT-…)는 프린터·TV·화면 공유기가 대부분. 이름에 휴대폰 단서가 있을 때만 휴대폰으로 본다.
             d.direct = ssid.startsWith("DIRECT-");
-            boolean school = schoolSsid(ssid);
+            String mid = macMid(r.BSSID);
+            boolean school = schoolSsid(ssid) || (mid != null && schoolMid.contains(mid));
+            d.school = school;
             d.phoneLike = !school && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
                     : looksLikePhone(ssid, r));
             d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
@@ -569,6 +581,14 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
+    final HashSet<String> schoolMid = new HashSet<>(); // 스쿨넷 공유기 주소의 가운데 4바이트(bb:cc:dd:ee)
+
+    /** 'aa:bb:cc:dd:ee:ff' → 'bb:cc:dd:ee'. 같은 공유기의 여러 주소는 보통 첫 바이트·끝자리만 다르다. */
+    static String macMid(String bssid) {
+        if (bssid == null || bssid.length() < 17) return null;
+        return bssid.substring(3, 14).toLowerCase(Locale.ROOT);
+    }
+
     static String ssidOf(android.net.wifi.ScanResult r) {
         if (Build.VERSION.SDK_INT >= 33 && r.getWifiSsid() != null) {
             String s = r.getWifiSsid().toString();
@@ -578,10 +598,15 @@ public class MainActivity extends Activity {
         return r.SSID == null ? "" : r.SSID;
     }
 
-    static boolean looksLikePhone(String ssid, android.net.wifi.ScanResult r) {
+    static boolean nameHintsPhone(String ssid) {
         String s = ssid.toLowerCase(Locale.ROOT);
         String[] hints = {"iphone", "galaxy", "androidap", "android", "redmi", "xiaomi", "pixel", "note", "의 ", "hotspot", "핫스팟", "phone", "sm-"};
         for (String k : hints) if (s.contains(k)) return true;
+        return false;
+    }
+
+    static boolean looksLikePhone(String ssid, android.net.wifi.ScanResult r) {
+        if (nameHintsPhone(ssid)) return true;
         // 휴대폰 핫스팟은 보통 '임의 주소'(두 번째 자리 비트가 켜짐)를 쓴다
         try {
             int b0 = Integer.parseInt(r.BSSID.substring(0, 2), 16);
@@ -975,7 +1000,7 @@ public class MainActivity extends Activity {
         if (d.wifi) {
             // 학교 와이파이 이름 규칙(스쿨넷 G18_+번호 기본, 직접 등록한 G003 등).
             // 학교 공유기도 이름을 여러 개 낼 때 '임의 주소' 표시를 쓰므로 주소 종류와 상관없이 적용한다(2026-11-27 실측: G18_003)
-            if (schoolSsid(d.name)) return true;
+            if (d.school || schoolSsid(d.name)) return true;
             // 교실 무선 영상 공유기(NEXI)는 기본으로 뺀다(고유 주소일 때)
             if (!isRandomMac(d) && isDisplaySharer(d)) return true;
         }
@@ -1463,7 +1488,7 @@ public class MainActivity extends Activity {
                 .append(" (").append((end - watchStart) / 60000).append("분)\n");
         s.append("기준 기기: ").append(baseCount()).append("개\n\n");
         s.append("새로 나타난 기기: ").append(log.size()).append("개\n");
-        s.append(" · 와이파이 핫스팟 ").append(w).append("개\n");
+        s.append(" · 와이파이 ").append(w).append("개\n");
         s.append(" · 블루투스 ").append(b).append("개\n");
         s.append(" · 휴대폰 의심 ").append(ph).append("개\n");
         s.append(" · '무시' 처리 ").append(ig).append("개\n");
@@ -2579,7 +2604,7 @@ public class MainActivity extends Activity {
         boolean pre = kind.equals("SP:") || kind.equals("SD:");
         labels.put(kind + text, pre ? "학교 와이파이 '" + text + "' + 번호 (" + text + "001, " + text + "003 …) 전부" : "학교 와이파이 '" + text + "' (모든 공유기)");
         rebuildBaseline(); saveRooms(); saveLabels();
-        toast("공유기 '" + text + (pre ? "+번호'" : "'") + "를 모두 뺐습니다. 흉내 낸 휴대폰 핫스팟은 계속 잡힙니다.");
+        toast("공유기 '" + text + (pre ? "+번호'" : "'") + "를 모두 목록에서 뺐습니다(같은 공유기의 이름 숨김 주소도 함께).");
         render(System.currentTimeMillis());
     }
 
@@ -2602,8 +2627,9 @@ public class MainActivity extends Activity {
         List<Dev> grp = new ArrayList<>();
         for (Dev o : devs.values()) if (groupKey(o).equals(g)) grp.add(o);
         if (!grp.contains(d)) grp.add(d);
-        // 고유 주소 와이파이(학교 공유기)는 '같은 이름 전부'를 한 번에 등록할 수 있게 맨 위에 둔다
-        final boolean ssidOpt = d.wifi && !isRandomMac(d) && !d.name.equals("(이름 숨김)");
+        // 이름 있는 와이파이(학교 공유기·옆 학교 공유기)는 '같은 이름 전부'를 한 번에 뺄 수 있게 맨 위에 둔다.
+        // 학교 공유기도 '임의 주소' 표시를 쓰므로 주소 종류는 보지 않고, 휴대폰 이름(iPhone·Galaxy 등)만 막는다.
+        final boolean ssidOpt = d.wifi && !d.name.equals("(이름 숨김)") && !nameHintsPhone(d.name);
         final String pf = ssidOpt ? prefixOf(d.name) : null;
         List<String> items = new ArrayList<>();
         if (ssidOpt) items.add(pf != null ? "'" + pf + "' + 번호인 공유기 전부 학교 장비로 (" + d.name + " 등, 우리·옆 학교)"
