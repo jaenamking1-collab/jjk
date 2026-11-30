@@ -715,7 +715,8 @@ public class MainActivity extends Activity {
             else if (n.matches(".*(watch|band|fit|워치|밴드|garmin|amazfit).*")) setType(d, "시계·밴드", "스마트워치·밴드 (이름)", 2);
             else if (n.matches(".*(iphone|galaxy [asmz]|galaxy note|phone|폰|redmi|pixel|sm-[agsnf]).*")) setType(d, "휴대폰", "휴대폰 (이름)", 3);
             else if (n.matches(".*(macbook|laptop|desktop|-pc|노트북|book).*")) setType(d, "노트북·PC", "노트북·PC (이름)", 0);
-            else if (n.matches(".*(ipad|tab).*")) setType(d, "태블릿", "태블릿 (이름)", 0);
+            // 태블릿은 학생 개인 기기일 수 있어 노트북·PC 와 달리 경고 쪽으로 둔다('portable' 같은 단어에 걸리지 않게 tab 은 낱말로만)
+            else if (n.matches(".*(ipad|tablet|galaxy tab|(^|[^a-z])tab([^a-z]|$)).*")) setType(d, "태블릿", "태블릿 (이름)", 2);
             else if (n.matches(".*(tv|\\[tv\\]|speaker|soundbar|스피커|jbl|projector|프로젝터|printer|프린터|chromecast).*")) setType(d, "TV·스피커", "TV·스피커·프린터 등 (이름)", 0);
         }
         curCert = 3;
@@ -734,6 +735,8 @@ public class MainActivity extends Activity {
                     else if (cat == 3) setType(d, "시계·밴드", "시계 (기기 표시)", 2);
                     else if (cat == 37) setType(d, "이어폰", "이어폰·헤드셋 (기기 표시)", 2);
                     else if (cat == 33) setType(d, "오디오 기기", "오디오 기기 (스피커·수신기 등, 기기 표시)", 1);
+                    else if (cat == 2 && (ap & 0x3f) == 7) setType(d, "태블릿", "태블릿 (기기 표시)", 2);
+                    else if (cat == 2 && (ap & 0x3f) == 3) setType(d, "노트북·PC", "노트북 (기기 표시)", 0);
                     else if (cat == 2) setType(d, "노트북·PC", "컴퓨터 (기기 표시)", 0);
                     else if (cat == 5 || cat == 10) setType(d, "TV·스피커", "화면·미디어 기기 (기기 표시)", 0);
                     else if (cat == 8 || cat == 9) setType(d, "태그", "분실방지 태그 (기기 표시)", 1);
@@ -767,7 +770,7 @@ public class MainActivity extends Activity {
             if (dt == 9 || dt == 15 || dt == 16 || dt == 13 || dt == 14) setType(d, "노트북·PC", "윈도우 노트북·PC (마이크로소프트 연결 신호)", 0);
             else if (dt == 8) setType(d, "휴대폰", "안드로이드 휴대폰 (윈도우 '휴대폰과 연결' 신호)", 3);
             else if (dt == 6) setType(d, "휴대폰", "아이폰 (윈도우 연결 신호)", 3);
-            else if (dt == 7) setType(d, "애플 기기", "아이패드 (윈도우 연결 신호)", 2);
+            else if (dt == 7) setType(d, "태블릿", "아이패드 (윈도우 연결 신호)", 2);
             else if (dt == 1) setType(d, "TV·스피커", "엑스박스 (마이크로소프트)", 0);
             else if (dt == 11) setType(d, "휴대폰", "윈도우 폰", 3);
             else if (dt == 12) setType(d, "노트북·PC", "리눅스 PC (마이크로소프트 연결 신호)", 0);
@@ -2189,31 +2192,47 @@ public class MainActivity extends Activity {
                     "잡혔다가 끊김 · 끊긴 모양으로 '끈 듯/멀어진 듯'을 구분", showGone || off > 0, ORANGE,
                     v -> { showGone = !showGone; render(System.currentTimeMillis()); }));
             // '끈 것 같음'이 있으면 펼쳐서 보여 준다(놓치지 않게)
-            if (showGone || off > 0) for (Rec r : goneList) {
-                if (!showGone && !(r.goneKind == 1 && r.flick < 2)) continue;
-                boolean likelyOff = r.goneKind == 1 && r.flick < 2;
-                LinearLayout g = new LinearLayout(this);
-                g.setOrientation(LinearLayout.VERTICAL);
-                g.setPadding(dp(14), dp(10), dp(14), dp(10));
-                g.setBackground(round(NAVY2, 12, likelyOff ? ORANGE : NAVY2));
-                g.addView(label(goneWord(r), 15, likelyOff ? ORANGE : SKY, true));
-                g.addView(label((r.wifi ? "와이파이 · " : "블루투스 · ") + r.name, 16, WHITE, true));
-                g.addView(label(hm(r.goneAt) + "에 끊김" + (r.room > 0 ? " · " + roomName(r.room) + " 쪽에서 강했음" : "")
-                        + (likelyOff ? "\n그 근처에 다시 가서 안 잡히면 끈 것, 다시 잡히면 거리 때문입니다." : ""), 13, DIM, false));
-                // 우리 학교·아래층 다른 학교 신호처럼 괜찮은 것은 여기서 바로 뺄 수 있게
-                Button okG = btn("괜찮음 (학교 장비 / 목록에서 빼기)", NAVY, WHITE);
-                okG.setTextSize(14);
-                final Rec rr = r;
-                final String rk = goneKey.get(r);
-                okG.setOnClickListener(v -> handleGone(rr, rk));
-                LinearLayout.LayoutParams oglp = new LinearLayout.LayoutParams(-1, dp(44));
-                oglp.topMargin = dp(8);
-                g.addView(okG, oglp);
-                LinearLayout.LayoutParams glp2 = new LinearLayout.LayoutParams(-1, -2);
-                glp2.bottomMargin = dp(8);
-                list.addView(g, glp2);
+            if (showGone || off > 0) {
+                ArrayList<View> gts = new ArrayList<>();
+                List<Rec> gord = new ArrayList<>();
+                for (Rec r : goneList) if (showGone || (r.goneKind == 1 && r.flick < 2)) gord.add(r);
+                gord.sort((x, y) -> Boolean.compare(!x.wifi, !y.wifi)); // 와이파이 먼저
+                for (Rec r : gord) {
+                    boolean likelyOff = r.goneKind == 1 && r.flick < 2;
+                    LinearLayout g = new LinearLayout(this);
+                    g.setOrientation(LinearLayout.VERTICAL);
+                    g.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    g.setBackground(round(r.wifi ? WIFI_BG : BLE_BG, 14, likelyOff ? ORANGE : r.wifi ? SKY : LIME));
+                    g.setAlpha(likelyOff ? 1f : 0.75f);
+                    g.addView(tileLine((r.wifi ? "와이파이" : "블루투스") + " · 사라짐", 12, r.wifi ? SKY : LIME, true, 1));
+                    g.addView(tileLine(likelyOff ? "끈 것 같음" : r.goneKind == 2 ? "멀어진 것 같음" : "끊김", 15, likelyOff ? ORANGE : WHITE, true, 1));
+                    g.addView(tileLine(r.name, 13, WHITE, true, 2), new LinearLayout.LayoutParams(-1, 0, 1));
+                    g.addView(tileLine(hm(r.goneAt) + "에 끊김" + (r.room > 0 ? " · " + roomName(r.room) : ""), 12, DIM, false, 1));
+                    g.addView(tileLine("누르면 괜찮음·빼기", 11, DIM, false, 1));
+                    final Rec rr = r;
+                    final String rk = goneKey.get(r);
+                    g.setOnClickListener(v -> { if (!justMoved()) handleGone(rr, rk); });
+                    gts.add(g);
+                }
+                LinearLayout gb = new LinearLayout(this); gb.setOrientation(LinearLayout.VERTICAL);
+                layGrid(gb, gts);
+                list.addView(gb);
             }
         }
+    }
+
+    /** 칸 안의 한 줄(넘치면 … 으로 줄임) */
+    TextView tileLine(String t, int sp, int color, boolean bold, int lines) {
+        TextView v = label(t, sp, color, bold);
+        v.setMaxLines(lines);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return v;
+    }
+
+    /** 칸 제목: 이름 있는 기기는 이름(예: Galaxy Buds2 Pro), 없으면 사람 말 종류 */
+    static String tileTitle(Dev d) {
+        if (d.wifi) return d.name;
+        return d.named ? d.name : plainTitle(d);
     }
 
     boolean showGone = false, showRest = false;
@@ -2413,7 +2432,7 @@ public class MainActivity extends Activity {
     /** 화면 너비에 맞춘 한 줄 칸 수: 태블릿 4~5개, 휴대폰 2~3개 */
     int gridCols() {
         int w = getResources().getConfiguration().screenWidthDp;
-        return Math.max(2, Math.min(5, w / 160));
+        return Math.max(2, Math.min(5, w / 180));
     }
 
     /** 정사각형에 가깝게: (화면 너비 - 여백) / 칸 수 */
@@ -2483,13 +2502,13 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(10), dp(8), dp(10), dp(8));
-        h.badge = label("", 12, WHITE, true);
+        h.badge = tileLine("", 12, WHITE, true, 1);
         c.addView(h.badge);
-        h.title = label("", 14, WHITE, true);
-        h.title.setMaxLines(2);
-        h.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.title = tileLine("", 14, WHITE, true, 2);
         c.addView(h.title);
-        h.big = label("", 30, WHITE, true);
+        h.big = label("", 28, WHITE, true);
+        h.big.setGravity(Gravity.CENTER_VERTICAL);
+        h.big.setIncludeFontPadding(false);
         c.addView(h.big, new LinearLayout.LayoutParams(-1, 0, 1));
         h.small = label("", 12, DIM, false);
         h.small.setMaxLines(1);
@@ -2535,15 +2554,15 @@ public class MainActivity extends Activity {
         Integer gn = groupN.get(gk);
         boolean held = !important(d, now);
         h.root.setAlpha(held ? 0.5f : 1f);
-        h.badge.setText((d.wifi ? "와이파이" : "블루투스") + (d.wifi ? (d.phoneLike ? " · 핫스팟" : "") : d.typeShort != null ? " · " + d.typeShort : "")
-                + (unacked ? " · 새로" : ""));
+        h.badge.setText((unacked ? "● " : "") + (d.wifi ? "와이파이" : "블루투스") + (d.wifi ? (d.phoneLike ? " · 핫스팟" : "") : d.typeShort != null ? " · " + d.typeShort : ""));
         h.badge.setTextColor(d.wifi ? SKY : LIME);
-        h.title.setText(plainTitle(d));
+        h.title.setText(tileTitle(d));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
         h.big.setText(String.valueOf(sc));
         h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? (d.wifi ? SKY : LIME) : WHITE);
-        h.small.setText(held ? "잠시 안 잡힘 · " + Math.max(0, (now - d.lastSeen) / 1000) + "초 전"
-                : "신호 점수 · " + fineDist(m) + (gn != null && gn > 1 ? " · 같은 종류 " + gn + "대" : "") + (nearStay(d, now) ? " · ★오래 머묾" : ""));
+        long ago = Math.max(0, (now - d.lastSeen) / 1000);
+        h.small.setText(held ? (ago < 5 ? "신호 약해짐 · 1분 지켜봄" : "안 잡힘 · " + ago + "초 전")
+                : fineDist(m) + (gn != null && gn > 1 ? " · 같은 종류 " + gn + "대" : "") + (nearStay(d, now) ? " · ★오래 머묾" : ""));
         String vd = patrol ? verdict(d) : null;
         h.verdict.setVisibility(vd == null ? View.GONE : View.VISIBLE);
         if (vd != null) { h.verdict.setText(vd); h.verdict.setTextColor(vd.contains("뚜렷") ? ORANGE : SKY); }
@@ -2556,16 +2575,14 @@ public class MainActivity extends Activity {
         c.setPadding(dp(10), dp(8), dp(10), dp(8));
         c.setBackground(round(d.wifi ? WIFI_BG : BLE_BG, 14, d.wifi ? SKY : LIME));
         c.setAlpha(0.85f);
-        c.addView(label((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, d.wifi ? SKY : LIME, true));
-        TextView t = label(plainTitle(d), 13, WHITE, true);
-        t.setMaxLines(2);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        c.addView(t);
+        c.addView(tileLine((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, d.wifi ? SKY : LIME, true, 1));
+        c.addView(tileLine(tileTitle(d), 13, WHITE, true, 2));
         double rssi = recentMed(d, now);
-        c.addView(label(String.valueOf(score(rssi)), 26, WHITE, true), new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView s = label(fineDist(metersOf(d, rssi)) + (cnt != null && cnt > 1 ? " · " + cnt + "대" : ""), 12, DIM, false);
-        s.setMaxLines(2);
-        c.addView(s);
+        TextView bn = label(String.valueOf(score(rssi)), 26, WHITE, true);
+        bn.setGravity(Gravity.CENTER_VERTICAL);
+        bn.setIncludeFontPadding(false);
+        c.addView(bn, new LinearLayout.LayoutParams(-1, 0, 1));
+        c.addView(tileLine(fineDist(metersOf(d, rssi)) + (cnt != null && cnt > 1 ? " · " + cnt + "대" : ""), 12, DIM, false, 1));
         c.setOnClickListener(v -> { if (!justMoved()) openFinder(d.key); });
         c.setOnLongClickListener(v -> { if (!justMoved()) handle(d); return true; });
         return c;
