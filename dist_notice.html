@@ -1010,6 +1010,7 @@ function normalizeNoticeTitle(title, source){
 }
 
 let _noticeData = null;    // 공지 원본 (월 이동 시 재사용)
+let _bodyChanges = [];     // 공지 본문 속 '지급기준일·주기 변경' 안내(서버 _noteChange, 공지일부터 30일) — 📌 공지사항에 띄운다
 function noticeShiftMonth(dir){ shiftMonth(dir); }
 
 // 공지 스냅샷: 백엔드 응답이 평소 1.6초인데 5회에 1번꼴로 6~19초까지 튄다. 이 패널은 6개사가
@@ -1039,6 +1040,7 @@ async function loadAllNotices(){
   let bulk = await within(api({ action: 'getEtfNoticesAll' }), 20000, null);
   if (!(bulk && bulk.sources)) bulk = await within(api({ action: 'getEtfNoticesAll', r: Date.now() }), 25000, null);
   const cached = (bulk && bulk.sources) || {};
+  if (bulk && Array.isArray(bulk.changes)) _bodyChanges = bulk.changes;
   const results = await Promise.allSettled(NOTICE_SOURCES.map(s => {
     const hit = cached[s.id];
     if (hit && !hit.stale) return Promise.resolve({ ...s, items: hit.items || [], ok: true, fallback: hit.fallback, savedAt: hit.savedAt });
@@ -1245,13 +1247,19 @@ function renderNoticeBoard() {
   (_noticeData || []).forEach(d => {
     distIssueNotices(d.items).forEach(n => rows.push({ ...n, src: d.id, name: d.name }));
   });
+  // 공지 **본문** 속 변경 안내도 같은 30일 동안 띄운다 — 제목만 봐서는 놓친다(2026-11-30: PLUS 11월 공지 그림 띠의
+  // '200커버드콜액티브 12월부터 지급기준일 매월 15일'). 서버가 공지일부터 30일 지난 건 빼서 보낸다. 앱(portfolio.html)과 같은 코드.
+  const chgShort = t => String(t || '').replace(/^(.*?)\s*(?:분배금\s*)?(?:지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기)\s*변경\s*→\s*/, '$1: ')
+    .replace(/(\d{4})년\s*/, '').replace(/\s*변경됩니다\.?$/, ' 변경');
+  (_bodyChanges || []).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
+    name: ((NOTICE_SOURCES.find(s => s.id === c.src) || {}).name) || String(c.src || '').toUpperCase() }));
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const top = rows.slice(0, 5);
   // 옆의 운용사별 일정 표와 같은 테두리·각진 모서리로 맞춘다(2px 바깥선 + 1px 행 구분선).
   const line = (badge, color, text, date, url, last) => `
     <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px${last ? '' : ';border-bottom:1px solid #64748b'}">
       <span style="flex-shrink:0;background:${color}1a;color:${color};font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px">${badge}</span>
-      ${safeUrl(url) ? `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${text.replace(/"/g,'&quot;')}">${text}</a>`
+      ${safeUrl(url) ? `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text);text-decoration:none;overflow-wrap:anywhere" title="${text.replace(/"/g,'&quot;')}">${text}</a>`
             : `<span style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text3)">${text}</span>`}
       <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">${date}</span>
     </div>`;
