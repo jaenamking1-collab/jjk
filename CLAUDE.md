@@ -98,13 +98,14 @@ Claude 앱은 긴 링크를 화면에 `앞부분…뒷부분` 으로 **줄여 �
 | `.claude/rules/screens.md` | `portfolio.html`·`m.html`·`calc.js` | PC↔모바일 동시·통화·회색·계좌 그래프·외부입금·숨김 |
 | `.claude/rules/public-page.md` | `dist_notice.html`·분배 파서 | 앱 먼저·실데이터로 이번 달+지난달 표·smoke 통과 |
 | `.claude/rules/widget.md` | `tools/ticker*`·`ticker.html` | PC 위젯↔폰 짝·공지 받는 순서·시험 방법 |
-| `watchdog/CLAUDE.md` · `mods/jjk-guard/CLAUDE.md` · `desktop-cat/CLAUDE.md` · `notch-cat/CLAUDE.md` | 그 폴더 | 각 별도 프로젝트 |
+| `.claude/rules/apt.md` | `apt.html` | 아파트 실거래·동 지도·말풍선 평형 |
+| `watchdog/CLAUDE.md` · `mods/jjk-guard/CLAUDE.md` · `desktop-cat/CLAUDE.md` · `notch-cat/CLAUDE.md` · `jupjup/CLAUDE.md` · `tools/tv-cast/AGENTS.md` | 그 폴더 | 각 별도 프로젝트 |
 
 ## What this is
 
 A single-file personal dividend-portfolio tracker (`portfolio.html`) for two people holding mostly monthly-distribution Korean ETFs across several brokerage accounts. It tracks holdings, valuations, and monthly dividend income, and visualizes progress toward a monthly-distribution goal. (이름·목표 금액·기한은 공개하지 않는다 — 비공개 메모 `~/claude-memory/jjk/개인맥락.md`.)
 
-There is **no build system, package manager, test suite, or lint config**. The frontend — HTML, CSS (`<style>`), and JS (`<script>`) — lives in `portfolio.html` (one large file). Open the file in a browser to run it; there is nothing to compile. The backend lives in `Code.gs` (Google Apps Script).
+There is **no build system, package manager, or lint config for the app**. 계산식만 시험이 있다: `node tools/calc_test.js`(Actions `calc-test.yml`), 공개 페이지는 `smoke-public.yml`. The frontend — HTML, CSS (`<style>`), and JS (`<script>`) — lives in `portfolio.html` (one large file). Open the file in a browser to run it; there is nothing to compile. The backend lives in `Code.gs` (Google Apps Script).
 
 ## Working in this repo
 
@@ -132,7 +133,7 @@ There is **no build system, package manager, test suite, or lint config**. The f
   - **부작용**: 저장소를 하나 더 붙이면 그 세션이 앱 목록에서 `jjk` 아래가 아니라 **'기타'로 잡힌다.** 기록을 남기는 값이 더 크므로 감수한다.
   - 반대 방향(읽기)은 이미 자동이다 — 집·학교 PC는 `SessionStart` 훅의 `index_transcripts.py brief`가 다른 PC 대화 목록을 세션 맥락에 넣어준다. 사용자가 명령어를 칠 필요 없다.
 - **세션 종료 시**: `WORKLOG.md` 맨 위에 새 항목(날짜, 장소(직장/집/원격), 한 일, 다음 할 일)을 추가한다. 과거 항목은 수정하지 않는다.
-- **갱신 후**: `git add .` → `git commit` → `git push`까지 자동으로 수행한다. 사용자가 "항상 커밋·푸시"를 요청했으므로 매번 확인하지 않는다.
+- **갱신 후**: WORKLOG 저장·푸시는 `claude-memory` 훅(Stop)이 한다. jjk 쪽 변경만 `git add .` → `git commit` → `git push` 를 자동으로 한다. 사용자가 "항상 커밋·푸시"를 요청했으므로 매번 확인하지 않는다.
 
 ## Architecture
 
@@ -168,12 +169,12 @@ There is **no build system, package manager, test suite, or lint config**. The f
 
 ## Working principles
 
-Adapted from the [Karpathy coding guidelines](https://x.com/karpathy/status/2015883857489522876) — they matter more than usual here because there is no test suite or type checker to catch mistakes, and the backend is deployed separately from the frontend. They bias toward caution over speed; for trivial edits, use judgment.
+Adapted from the [Karpathy coding guidelines](https://x.com/karpathy/status/2015883857489522876) — they matter more than usual here because only `calc.js` has a test and there is no type checker, and the backend is deployed separately from the frontend. They bias toward caution over speed; for trivial edits, use judgment.
 
 1. **Think before coding.** State assumptions out loud instead of hiding uncertainty. When a request has multiple valid readings (e.g. "remove the ₩" — every page, or just totals?), lay out the options and recommend the simpler one before editing. If something is genuinely ambiguous, stop and ask rather than guess — a wrong guess here ships to a live personal-finance app.
 2. **Simplicity first.** This is a personal two-user tool, not a framework. Write the minimal change that solves the actual request — no speculative features, config toggles, abstractions, or defensive handling for cases that can't occur. Match the existing plain-`function`, inline-style, `api()`/`apiPost()` idiom rather than introducing new patterns. *Self-check: "Would a senior engineer call this overcomplicated?" If 200 lines could be 50, rewrite it.*
 3. **Surgical changes.** Edit only what the task needs. Don't reformat, rename, or "improve" untouched code in the same file — diffs are reviewed by eye against a single large file, so noise hides real changes. Remove imports/variables/functions that *your* change orphaned, but flag pre-existing dead code (like the stray top-level debug lines that were in `Code.gs`) instead of silently deleting it unless asked. Preserve the documented **Conventions** above. *The test: every changed line should trace directly to the request.*
-4. **Goal-driven execution.** Define how you'll verify before you start, then loop until it holds. Reframe vague tasks as checkable goals: "fix the bug" → reproduce it first — there's no test runner, so reproduce in the browser console or a scratch fetch (e.g. dumping `_distData` to pin down a mis-render), then confirm the reproduction is gone. For multi-step work, state a brief plan with a verify step per line. Remember `Code.gs` changes take effect only after deploy (`deploy.yml` → `maint resetAllTriggers`), and state the concrete success criterion ("월합계 셀에 ₩가 사라지고 숫자 크기가 나머지와 같다") and confirm it's met.
+4. **Goal-driven execution.** Define how you'll verify before you start, then loop until it holds. Reframe vague tasks as checkable goals: "fix the bug" → reproduce it first — 계산식이면 `node tools/calc_test.js`, 그 밖은 browser console or a scratch fetch (e.g. dumping `_distData` to pin down a mis-render), then confirm the reproduction is gone. For multi-step work, state a brief plan with a verify step per line. Remember `Code.gs` changes take effect only after deploy (`deploy.yml` → `maint resetAllTriggers`), and state the concrete success criterion ("월합계 셀에 ₩가 사라지고 숫자 크기가 나머지와 같다") and confirm it's met.
 
 ## Files
 
@@ -181,7 +182,8 @@ Adapted from the [Karpathy coding guidelines](https://x.com/karpathy/status/2015
 - `dist_notice.html` — 공개 분배금공지 페이지(많은 사람이 본다). 상세는 `.claude/rules/public-page.md`. 주소 `https://jjk.distributionjn.workers.dev/`.
 - `Code.gs` — the Google Apps Script backend (mirror of the deployed script; not auto-deployed).
 - `okx_nft_alert.gs` — unrelated to the portfolio app: an OKX NFT (Kaia) Legendary/Mystic listing watcher that writes Google Calendar alerts. Mirror of a **separate** Apps Script project — do not merge it into `Code.gs` (its 30-min trigger would steal the portfolio backend's execution slots; see WORKLOG 85·86). Also not auto-deployed. Design: `docs/superpowers/specs/2026-08-08-okx-nft-legendary-alert-design.md`.
-- `watchdog/`·`mods/jjk-guard/`·`desktop-cat/` — 각 폴더의 `CLAUDE.md` 에 규칙(그 폴더 파일을 열면 자동).
+- `watchdog/`·`mods/jjk-guard/`·`desktop-cat/`·`notch-cat/`·`jupjup/` — 각 폴더의 `CLAUDE.md` 에 규칙(그 폴더 파일을 열면 자동).
+- `apt.html` — 아파트 실거래 공개 페이지. 상세는 `.claude/rules/apt.md`.
 - `tools/ticker.pyw`·`ticker.html` — 시세 위젯(PC·폰 짝). 상세는 `.claude/rules/widget.md`.
 - `WORKLOG.md` — running work log for syncing across the two PCs; append a dated entry each session. **Lives in the private `claude-memory` repo at `~/claude-memory/jjk/WORKLOG.md`**, not here.
 - `README.md` — one line (`# jjk`); no other docs.
