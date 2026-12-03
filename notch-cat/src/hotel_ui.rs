@@ -46,13 +46,20 @@ pub unsafe fn edit(shared: Shared, poke: Poke, id: Option<u64>) {
     open(shared, poke, Mode::Edit(old));
 }
 pub unsafe fn resolve(shared: Shared, poke: Poke, id: u64) {
-    let cs = shared
-        .lock()
-        .unwrap()
-        .reports
-        .get(&id)
-        .map(|r| r.candidates.clone())
-        .unwrap_or_default();
+    let cs = {
+        let state = shared.lock().unwrap();
+        state
+            .bookings
+            .iter()
+            .find(|b| b.id == id)
+            .and_then(|b| {
+                state
+                    .reports
+                    .get(&id)
+                    .map(|r| hotel::pending_candidates(b, r))
+            })
+            .unwrap_or_default()
+    };
     if !cs.is_empty() {
         open(shared, poke, Mode::Hotels(id, cs));
     }
@@ -386,6 +393,7 @@ unsafe fn read(f: &Form, old: &Option<Booking>) -> std::result::Result<Booking, 
             && old.domestic == b.domestic
         {
             b.trivago_id = old.trivago_id.clone();
+            b.trivago_query = old.trivago_query.clone();
             b.mrt_id = old.mrt_id;
             b.last_price = old.last_price;
             if b.paid == old.paid && b.min_drop == old.min_drop {

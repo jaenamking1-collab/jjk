@@ -133,6 +133,48 @@ fn hotel_panel_snapshot() {
         );
         gfx.capture_test_frame(&dir.join("providers.raw")).unwrap();
 
+        let b = &mut state.bookings[0];
+        b.trivago_id.clear();
+        let report = state.reports.get_mut(&b.id).unwrap();
+        report.offers.retain(|o| o.provider == "마이리얼트립");
+        report.candidates.push(hotel::Candidate {
+            provider: "trivago".into(),
+            id: "100-155465".into(),
+            name: "예시 호텔".into(),
+            detail: "서울".into(),
+        });
+        gfx.begin();
+        gfx.rrect(350.0, 0.0, 860.0, 420.0, 24.0, BG, 1.0);
+        let (partial, _) = draw_hotel_panel(
+            &gfx,
+            &state,
+            860.0,
+            420.0,
+            420.0,
+            1.0,
+            (-1.0, -1.0),
+            0,
+            Some(1),
+        );
+        assert_eq!(partial.len(), 5);
+        assert!(partial
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::HotelResolve(1))));
+        assert!(partial
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::HotelOffer(1, 0))));
+        gfx.text(
+            "시험용 예시 화면 · 실제 예약이 아닙니다",
+            &gfx.f_tiny,
+            350.0,
+            445.0,
+            860.0,
+            LIME,
+            1.0,
+            Align::Center,
+        );
+        gfx.capture_test_frame(&dir.join("partial.raw")).unwrap();
+
         assert!(dir.join("hotel.raw").metadata().unwrap().len() > 12);
         let raw = std::fs::read(dir.join("hotel.raw")).unwrap();
         assert!(
