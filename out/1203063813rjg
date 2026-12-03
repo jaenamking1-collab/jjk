@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=yes,minimum-scale=1.0" />
+	<meta name="Description" content="알리오, ALIO 공공기관 경영정보공개시스템"/>
+	<meta property="og:type" content="website">
+	<meta property="og:title" content="ALIO : 공공기관 경영정보 공개시스템">
+	<meta property="og:description" content="알리오, ALIO 공공기관 경영정보공개시스템">
+	<meta property="og:image" content="http://alio.go.kr/resources/portal/images/common/logo.png">
+	<meta property="og:url" content="http://alio.go.kr">
+	<meta property="og:site_name" content="공공기관 경영정보 공개시스템"/>
+	<meta name="Keywords" content="알리오, ALIO"/>
+	<meta name="Author" content="알리오"/>
+	<meta name="robots" content="all">
+	<meta name="format-detection" content="telephone=no">
+	
+    <title>ALIO : 공공기관 경영정보 공개시스템</title>
+	
+	<script>
+		//global 변수 정의
+        var GB_ctPath = "";			// 컨텍스트 경로
+        var GB_ctResPath = "/resources";		// 컨텍스트 + 리소스 경로
+        var GB_ctResMobilePath = "/resources/mobile";	// 모바일 컨텍스트 + 리소스 경로
+        var GB_resPath = "";
+        var GB_alioYear = "2026"; // 알리오년도
+	</script>
+	
+	<link rel="shortcut icon" href="/resources/portal/images/common/favicon.ico" type="image/x-icon">
+	<link type="text/css" rel="stylesheet" href="/resources/mobile/css/lib/jquery-ui.css" >
+	<link type="text/css" rel="stylesheet" href="/resources/mobile/css/lib/swiper.min.css" >
+	<link type="text/css" rel="stylesheet" href="/resources/mobile/css/lib/theme-basic.css" >
+	<link type="text/css" rel="stylesheet" href="/resources/mobile/css/common.css?ver=1.0" >
+	
+	<script src="/resources/js/jquery/jquery-1.11.1.min.js" ></script>
+	<script src="/resources/js/jquery/jquery-ui-1.10.4.custom.min.js" ></script>
+	<script src="/resources/js/jquery/jquery.serializeObject.min.js" ></script>
+	<script src="/resources/js/jquery/jquery-barcode.js" ></script>
+	<script src="/resources/js/jquery/jquery.cookie.js" ></script>
+	<script src="/resources/js/common/Map.js" ></script>
+	<script src="/resources/js/common/StringBuffer.js" ></script>
+	<script src="/resources/js/common/string.js" ></script>
+	<script src="/resources/js/common/number.js" ></script>
+	<script src="/resources/js/common/date.js" ></script>
+	<script src="/resources/js/common/validate.js" ></script>
+	<script src="/resources/js/common/common.js" ></script>
+	<script src="/resources/js/common/json2.js" ></script>
+	<script src="/resources/js/common/zoom.js" ></script>
+	<script src="/resources/js/design_common_m.js"></script>
+	<script src="/resources/js/lib/slick.js"></script>
+	<script src="/resources/js/lib/CSSPlugin.js"></script>
+	<script src="/resources/js/lib/TweenMax.min.js"></script>
+	<script src="/resources/js/lib/swiper.min.js"></script>
+
+
+	<!-- vue 관련 js -->
+	<script src="/resources/vue/manifest.js?v=202109131"></script>
+	<script src="/resources/vue/vendor.js?v=202109131"></script>
+	<script src="/resources/vue/app.js?v=20230811"></script>
+
+	<script src="/resources/js/page/portal/alioUtils.js?v=2026080601"></script>
+	<script src="/resources/js/page/portal/downloadUtils.js?v=202109131"></script>
+
+	<!--[if lt IE 9]>
+    <script src="/resources/js/design/html5shiv.min.js"></script>
+    <![endif]-->
+    <!--[if lt IE 10]>
+    <script src="/resources/js/design/placeholders.min.js"></script>
+    <![endif]-->
+	
+	<script>
+		Vue.config.devtools = true;
+		$(document).ready(function() {
+
+		});
+
+	</script>
+	
+</head>
+
+<body>
+	
+	<div id="wrap">
+
+		<div id="contentArea">
+			<!-- default body Start -->
+			<header id="header">
+    <div class="outer">
+        <div class="inner">
+            <a href="javascript:void(0);" class="prv-page-bt" onclick="historyBack()"><span>이전</span></a>
+            <a href="/mobile/main.do" class="logo">ALIO</a>
+            <p class="title">내부규정</p>
+            <button type="button" class="srch-bt">상세검색</button>
+            <button type="button" class="btn btn-menu"><i class="icon">전체메뉴보기</i></button>
+            <nav id="gnb">
+    <div class="gnb-outer">
+        <div class="gnb-inner">
+            <div class="util-bt-wrap">
+                <div class="util-bt-area">
+                    <ul>
+                        <li>
+                            <a href="/mobile/main.do" class="home-bt">홈</a>
+                        </li>
+                        <li>
+                            <button type="button" class="srch-bt">상세검색</button>
+                        </li>
+                        <li>
+                            <a href="#quickArea" class="quick-bt">바로가기</a>
+                        </li>
+                    </ul>
+                    <button type="button" class="close-bt">닫기</button>
+                </div>
+                <div class="quick-bt-area">
+                    <ul>
+                        <li>
+                            <a href="#gnbUnit1" class="scrollMove active">
+                                <span>알리오 안내</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#gnbUnit2" class="scrollMove">
+                                <span>경영공시</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#gnbUnit3" class="scrollMove">
+                                <span>통계</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#gnbUnit4" class="scrollMove">
+                                <span>소식·참여</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <p style="font-size:12px; padding:10px 0 0 20px; color:#303030;">모바일 기기의 디스플레이 설정에서 화면보기 모드 중<br>라이트 모드에 최적화되어 있습니다.</p>
+            <div class="menu-list-wrap">
+                <div class="menu-list-area">
+                    <dl id="gnbUnit1">
+                        <dt>알리오 안내</dt>
+                        <dd>
+                            <ul>
+                                <li>
+                                    <a href="/mobile/guide/alioGuide.do">알리오 소개</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/guide/managementDisclosure.do">경영공시 제도</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/guide/publicAgencyStatus.do">공공기관 현황 정보</a>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                    <dl id="gnbUnit2">
+                        <dt>경영공시</dt>
+                        <dd>
+                            <ul>
+                                <li>
+                                    <a href="/mobile/status/disclosureStatus.do">공시현황</a>
+                                    <div class="two-depth-list">
+                                        <p><a href="/mobile/status/recentDisclosureList.do">최근공시</a></p>
+                                        <p><a href="/mobile/status/organEvaluation.do">우수 공시기관</a></p>
+                                    </div>
+                                </li>
+                                <li>
+                                    <a href="/mobile/organ/organDisclosureList.do">기관별 공시</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/item/itemList.do">항목별 공시</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/information/informationMain.do">주요 수시공시</a>
+                                    <div class="two-depth-list">
+                                        <p><a href="/mobile/information/informationRecruitList.do">채용정보</a></p>
+                                        <p><a href="/mobile/occasional/officerList.do">임원모집공고</a></p>
+                                        <p><a href="/mobile/occasional/bidList.do">입찰공고</a></p>
+                                        <p><a href="/mobile/occasional/researchList.do">연구보고서</a></p>
+                                        <p><a href="/mobile/occasional/nationalAssemblyList.do">국회지적사항</a></p>
+                                        <p><a href="/mobile/occasional/auditPointList.do">감사원/주무부처 지적사항</a></p>
+                                        <p><a href="/mobile/occasional/boardDirectorsList.do?reportType=43005">이사회회의록</a></p>
+                                        <p><a href="/mobile/occasional/boardDirectorsList.do?reportType=43006">내부·외부감사결과</a></p>
+                                        <p><a href="/mobile/occasional/ruleList.do">내부규정</a></p>
+                                    </div>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                    <dl id="gnbUnit3">
+                        <dt>통계</dt>
+                        <dd>
+                            <ul>
+                                <li>
+                                    <a href="/mobile/statistics/statisticsHome.do">주요 통계</a>
+                                    <div class="two-depth-list">
+                                        <p><a href="/mobile/statistics/statisticsHome.do">개요</a></p>
+                                        <p><a href="/mobile/statistics/employeeStatues.do">임직원현황</a></p>
+                                        <p><a href="/mobile/statistics/newRecruit.do">신규채용현황</a></p>
+                                        <p><a href="/mobile/statistics/financialInfo.do">재무정보</a></p>
+                                         	<p><a href="/mobile/statistics/investmentList.do">투자집행내역</a></p>
+                                         	<p><a href="/mobile/statistics/ghgReduction.do">온실가스 감축실적</a></p>
+                                         	<p><a href="/mobile/statistics/greenProduct.do">녹색제품 구매실적</a></p>
+                                        </div>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                    <dl id="gnbUnit4">
+                        <dt>소식·참여</dt>
+                        <dd>
+                            <ul>
+                                <li>
+                                    <a href="/mobile/notice/noticeList.do">공지사항</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/notice/serviceGuide.do">이용안내</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/notice/copyright.do">저작권정책</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/notice/privacyPolicy.do">개인정보처리방침</a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/notice/managementJoin.do">경영개선제안센터</a>
+                                    <div class="two-depth-list">
+                                        <p><a href="/mobile/notice/suggestion.do">경영개선제안</a></p>
+                                        <p><a href="/mobile/notice/checkSuggestion.do">나의제안확인</a></p>
+                                        <p><a href="/mobile/notice/civilComplaint.do">민원신청</a></p>
+                                        <p><a href="/mobile/notice/checkCivilComplaint.do">나의민원확인</a></p>
+                                    </div>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                </div>
+                <div id="quickArea" class="quick-list-area">
+                    <dl>
+                        <dt>바로가기</dt>
+                        <dd>
+                            <ul>
+                                <li>
+                                    <a href="/mobile/item/itemList.do">
+                                        <span><em>항목별 공시</em></span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/organ/organDisclosureList.do">
+                                        <span><em>기관별 공시</em></span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/guide/alioGuide.do">
+                                        <span><em>알리오 소개</em></span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/guide/publicAgencyStatus.do">
+                                        <span><em>공공기관<br>지정현황</em></span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="http://www.alioplus.go.kr" target="_blank">
+                                        <span><em>알리오 플러스</em></span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/mobile/notice/serviceGuide.do">
+                                        <span><em>이용안내</em></span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav></div>
+    </div>
+</header>
+<div id="container">
+    <div id="content">
+        <div id="location">
+            <ul>
+                <li class="home"></li>
+                <li>경영공시</li>
+                <li>항목별공시</li>
+                <li>{{formInfo.reportFormNa}}</li>
+            </ul>
+        </div>
+<!-- 퇴직임원 재취업 현황 begin -->
+<template v-if="formInfo.reportFormRootNo == '31925'">    
+     <div class="view-type-outer">
+         <div class="view-type-inner">
+             <div class="title-wrap">
+                 	<p class="logo">
+                        <span>
+                            <img v-bind:src="getImgPath(organLogoPath, organLogo)" onerror="this.src='/resources/portal/images/common/no_image.jpg'" >
+                        </span>
+                    </p>
+                    <p class="label">
+                        {{organInfo.apbaNa}}</p>
+                    <p class="tit">
+                    퇴직임원 재취업 현황
+                    </p>
+                </div>   
+                <div class="list-unit-outer">
+                	<div class="list-unit-inner">
+                    	<div class="list2">
+                    		<ul>
+								<li>
+                                <span>내용</span>
+                                <div class="t-board">
+									<template v-for="item in retireList">
+                                    <table>
+                                        <colgroup>
+                                            <col style="width:25%">
+                                            <col style="width:25%">
+                                            <col style="width:25%">
+                                            <col style="width:25%">
+                                        </colgroup>
+                                        <tbody>
+                                        <tr>
+                                            <th><span>구분</span></th>
+                                            <td><span>{{item.tmi}}</span></td>
+                                            <th><span>기업명</span></th>
+                                            <td><span>{{item.epName}}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th><span>직위(급)</span></th>
+                                            <td><span>{{item.retireRank}}</span></td>
+                                            <th><span>성명</span></th>
+                                            <td><span>{{item.name}}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th><span>퇴직일</span></th>
+                                            <td><span>{{item.retireDate}}</span></td>
+                                            <th><span>재취업일</span></th>
+                                            <td><span>{{item.workDate}}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th><span>재취업회사명</span></th>
+                                            <td><span>{{item.cpName}}</span></td>
+                                            <th><span>관계</span></th>
+                                            <td><span>{{item.relation}}</span></td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                 	</template>
+
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+             </div>
+         </div>
+</template>
+<!-- 퇴직임원 재취업 현황 end -->
+<!-- Not 퇴직임원 재취업 현황 begin -->
+<template v-else>
+
+        <div class="list-type-outer">
+            <div class="list-type-inner">
+                <div class="title-area">
+                    <p class="logo">
+                        <span>
+                            <img v-bind:src="getImgPath(organLogoPath, organLogo)" onerror="this.src='/resources/portal/images/common/no_image.jpg'">
+                        </span>
+                    </p>
+                    <p class="title">
+                        {{organInfo.apbaNa}}
+                    </p>
+                </div>
+                <template v-if="formInfo.reportFormRootNo == '21110'">
+                <div class="slide-srch-outer">
+		           	<div class="slide-srch-inner">
+		           		<div class="set-list-area">
+		                    <div class="slide-area" style="border:none;">
+		                        <ul class="set-list">
+		                        	<li style="padding: 20px 0;">
+		                                <div class="select-wrap">
+		                                    <span class="tit">분류</span>
+		                                    <div class="select">
+		                                        <select v-model="searchBoard.bid_type" v-on:change="getReportList(1)">
+		                                            <option value="">전체</option>
+		                                            <option v-for="item in bidTypeList" :key="item.cdGroup" :value="item.cdGroup">{{item.cdNa}}</option>
+		                                        </select>
+		                                    </div>
+		                                </div>
+		                            </li>
+		                       	</ul>
+		                    </div>
+		               	</div>
+		            </div>
+		        </div>
+		        </template>	   
+                <div class="srch-area" style="margin-top: 20px;">
+                    <div class="select">
+						<select v-model="searchBoard.search_flag">
+							<option value="title">제목</option>
+						</select>
+                    </div>
+                    <div class="input">
+						<input type="text" v-model="searchBoard.search_word" v-on:keyup.enter="getReportList(1)">
+						<button type="button" v-on:click="getReportList(1)">조회</button>
+                    </div>
+                </div>
+                <div class="list">
+                    <ul>
+						<template v-if="reportList == null || reportList.length == 0">  
+							<li class="normal-nodata">
+								조회 결과가 없습니다.
+							</li>
+						</template>
+						<!-- 수시 보고서 begin -->
+						<template v-if="formInfo.reportYn == 'Y'">
+							<!-- begin for -->
+							<template v-for="item in reportList">
+								<li>
+									<a href="javascript:void(0);" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+										<div class="date">
+											<p>
+												<span>등록일</span>
+												<em>{{item.idate}}</em>
+											</p>
+											<p>
+												<span>사유발생일</span>
+												<em>{{item.stDate }}</em>
+											</p>
+										</div>
+									</a>
+								</li>
+							</template>
+							<!-- end for -->
+						</template>
+						<!-- 수시 보고서 end -->
+						<!-- 수시 게시판 begin -->
+						<template v-if="formInfo.reportYn == 'N'">						
+							<!-- 정관 및 내부규정 -->
+							<template v-if="formInfo.reportFormRootNo == '21110'">
+								<!-- begin for -->
+								<template v-for="item in reportList">
+		                        <li>
+		                            <a href="javascript:void(0)" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+										<div class="date">
+											<p>
+												<span>최종 수정일</span>
+												<em>{{item.idate}}</em>
+											</p>
+											<p>
+												<span>제·개정일</span>
+												<em>{{item.stDate }}</em>
+											</p>
+										</div>
+		                            </a>
+		                        </li>
+		                        </template>
+							</template>
+							
+							<!-- 자체내부규정 -->
+							<template v-else-if="formInfo.reportFormRootNo == 'B1040'">
+								<!-- begin for -->
+								<template v-for="item in reportList">
+		                        <li>
+		                            <a href="javascript:void(0)" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+		                                <p class="date"><span><em>원문공개</em>{{item.originalPrivateNm}}</span></p>
+										<p class="date"><span><em>등록일</em>{{item.idate}}</span></p>
+		                            </a>
+		                        </li>
+		                        </template>
+							</template>
+							
+							<!-- 외부용역 연구보고서 -->
+							<template v-else-if="formInfo.reportFormRootNo == 'B1260'">
+								<!-- begin for -->
+								<template v-for="item in reportList">
+		                        <li>
+		                            <a href="javascript:void(0)" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+										<div class="date">
+											<p>
+												<span><em>원문공개</em></span>
+												<em>{{item.originalPrivateNm}}</em>
+											</p>
+											<p>
+												<span><em>연구기관</em></span>
+												<em>{{item.researchAgensy}}</em>
+											</p>
+											<p>
+												<span><em>등록일</em></span>
+												<em>{{item.regiDt}}</em>
+											</p>
+											<p>
+												<span><em>계약금액</em></span>
+												<em>{{item.contractSum | number}}</em>
+											</p>
+											<p>
+												<span><em>계약방식</em></span>
+												<em>{{item.contractWay}}</em>
+											</p>
+										</div>
+		                            </a>
+		                        </li>
+		                        </template>
+							</template>
+							
+							<!-- 채용정보, 임원모집공고, 입찰정보 -->
+							<template v-else-if="formInfo.reportFormRootNo == 'B1020' || formInfo.reportFormRootNo == 'B1010' || formInfo.reportFormRootNo == 'B1030'">
+	
+								<!-- begin for -->
+								<template v-for="item in reportList">
+		                        <li>
+		                            <a href="javascript:void(0)" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+	                                <template v-if="item.openDate != null && item.openDate != ''">
+										<p class="date">{{item.openDate}}</p>
+									</template>
+									<template v-else>
+										<p class="date">{{item.idate}}</p>
+									</template>
+		                            </a>
+		                        </li>
+		                        </template>
+							</template>
+							
+							<!-- 경영실적 평가결과 기타공공기관은 제외 220721-->
+							<template v-else>
+								<!-- begin for -->
+								<template v-for="item in reportList">
+		                        <li>
+		                            <a href="javascript:void(0)" v-on:click="goItemReport(item)">
+		                                <p class="tit">{{item.title}}</p>
+		                                <p class="date">{{item.idate}}</p>
+		                            </a>
+		                        </li>	
+		                        </template>
+							</template>
+						</template>	
+						<!-- 수시 게시판 end -->											
+                    </ul>
+                    <p class="more-bt">
+                        <a href="javascript:void(0)" v-on:click="getReportList()"><span>더 보기</span></a>
+                    </p>
+                </div>
+               
+            </div>
+        </div>
+</template>
+<!-- Not 퇴직임원 재취업 현황 end -->
+        <p id="floatBtn">
+            <a href="" class="orga-select-bt">기관변경</a>
+        </p>
+        <div class="layer-popup orga-select-popup">
+            <div class="pop-head">
+                <p>기관 선택</p>
+                <button type="button" class="pop-close-bt">닫기</button>
+            </div>
+            <div class="pop-cont">
+                <div class="orga-select-area">
+                    <div class="input">
+                        <input type="text" v-model="searchBoard.apbaNa" v-on:keyup.enter="getApbaList()" placeholder="기관명 검색"/>
+                        <button type="button" v-on:click="getApbaList()">검색</button>
+                    </div>
+                    <dl>
+                        <dt><span>기관명</span></dt>
+                        <dd>
+                            <ul>
+                                <li v-for="(item, index) in apbaList">
+                                    <a href="javascript:void(0);" v-on:click="goItemReportList(item)">{{ item.apbaNa }}</a>
+                                </li>
+                            </ul>
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+         <input type="hidden" id="formInfo" value="{&#034;reportFormNo&#034;:&#034;21110&#034;,&#034;reportFormNa&#034;:&#034;내부규정&#034;,&#034;disclosureType&#034;:4,&#034;reportYn&#034;:&#034;N&#034;,&#034;quart&#034;:&#034;0&#034;,&#034;reportFormRootNo&#034;:&#034;21110&#034;}" />
+         <input type="hidden" id="organInfo" value="{&#034;apbaId&#034;:&#034;C0240&#034;,&#034;dcsrApbaNa&#034;:&#034;한국자산관리공사&#034;,&#034;apbaNa&#034;:&#034;한국자산관리공사&#034;,&#034;apbaType&#034;:&#034;A2003&#034;,&#034;logo&#034;:&#034;한국자산관리공사 ci.jpg&#034;,&#034;imgPathNo&#034;:&#034;2026090910471072&#034;}" />
+    </div>
+ </div>
+    <script>
+        var app = new Vue({
+            el: "#container",
+            data: function () {
+                return {
+                	search: {
+                    	apbaId: '',                    	
+                    	apbaNa: '',
+                    	nowcode: '',
+                    	reportFormRootNo: '',
+                    	search_word: '',
+                    	search_flag: 'title',
+                    	audit_code: '',
+                    	bid_type: '',
+                    	enfc_istt: '',
+                    	pageNo:1
+                    },
+                    searchBoard: {
+                    	apbaId: '',
+                    	apbaType: '',
+                    	apbaNa: '',
+                    	nowcode: '',
+                    	reportFormRootNo: '',
+                    	search_word: '',
+                    	search_flag: 'title',
+                    	audit_code: '',
+                    	bid_type: '',
+                    	enfc_istt: '',
+                    	pageNo:1
+                    },
+                    pageInfo: getDefaultPageInfo(),
+                    formInfo: JSON.parse($("#formInfo").val()),
+                    organInfo: JSON.parse($("#organInfo").val()),
+                    bidTypeList: [], //내부규정 분류 목록
+                    reportList: [],	//보고서 목록
+                    retireList: [],	//퇴직 임원 재취업 목록
+                    apbaList: [],
+                    organLogo: '',
+                    organLogoPath: ''
+                }
+            },
+            created: function () {
+            	this.searchBoard.reportFormRootNo = this.formInfo.reportFormRootNo;
+            	//reportFormRootNo 에 enfc_istt 값이 있는경우..
+            	if(this.formInfo.reportFormRootNo && this.formInfo.reportFormRootNo.indexOf('-') > 0){
+            		this.searchBoard.enfc_istt = this.formInfo.reportFormRootNo.split('-')[1];
+            	}
+
+            	this.organLogo = this.organInfo.logo;
+            	this.organLogoPath = this.organInfo.imgPathNo;
+            	this.searchBoard.apbaId = this.organInfo.apbaId;
+            	
+            	//내부규정 분류
+                var groupCdList = ["K1000"];
+                this.getCommCdList(groupCdList);
+
+            	this.getApbaList();
+            	this.getReportList(1);
+            },
+            methods: {
+            	getCommCdList: function (groupCdList) {
+                    this.axios.get("/item/findCommCdList.json", {params: {groupCdList: groupCdList.join(",")}})
+                        .then(function (res) {
+                            //console.log(res);
+                            this.bidTypeList = res.data.commCdList0;
+                        }.bind(this));
+                },
+                //기관 조회
+                getApbaList: function () {
+                    this.search.apbaNa = this.searchBoard.apbaNa.trim(); 
+                	//조회
+					var param = this.search;
+                	
+                    this.axios.post("/item/itemApbaList.json", param)
+                        .then(function (res) {
+                            this.apbaList = res.data;
+                        }.bind(this));
+                },
+                //기관선택후 보고서 목록 보기
+                goItemReportList: function(oItem){
+                    this.formLocation("/mobile/item/itemOrganListSusi.do?apbaId="+oItem.apbaId+"&reportFormRootNo="+this.searchBoard.reportFormRootNo);
+                },
+                //보고서 목록 조회
+                getReportList: function (pageNo) {
+                    if (pageNo) {
+                        this.searchBoard.pageNo = pageNo;
+                        this.reportList = [];
+                    }
+
+                    //기관id 가 없는경우 return;
+                    if(!this.organInfo.apbaId) return;
+                    this.searchBoard.apbaType = this.organInfo.apbaType;
+                    this.searchBoard.search_word = this.searchBoard.search_word.trim();
+                    this.searchBoard.bid_type = this.searchBoard.bid_type;
+                    
+                  //25.05.16 경영실적 평가결과[공기업,준정부] 기타공공기관인 경우 조회 x
+                   var reportFormRootNo = this.searchBoard.reportFormRootNo;
+                    if(reportFormRootNo == 'B1230' && this.searchBoard.apbaType == 'A2005'){
+                    	reportFormRootNo="";
+                    }
+                    
+
+                    //조회
+					var param = {
+                        pageNo: this.searchBoard.pageNo,
+                        apbaId: this.searchBoard.apbaId,
+                        apbaType: this.searchBoard.apbaType,
+                        reportFormRootNo: reportFormRootNo,
+                    	search_word: this.searchBoard.search_word,
+                    	search_flag: this.searchBoard.search_flag,
+                    	bid_type: this.searchBoard.bid_type,
+                    	enfc_istt: this.searchBoard.enfc_istt,
+                    }
+                    
+                    this.axios.post("/item/itemReportListSusi.json", param)
+                        .then(function (res) {
+                            //console.log(res);
+
+                            // 퇴직 임원 재취업 현황인 경우
+                            if (this.searchBoard.reportFormRootNo == '31925') {
+                                this.retireList = res.data.retireList;
+							}
+
+                            this.pageInfo = setPageInfo(res.data.page);
+                            
+                            if (this.searchBoard.pageNo==1 && this.pageInfo.pageNo == 1) {
+                                this.reportList = res.data.result;
+                            } else if (res.data.result && res.data.result.length > 0){
+                                this.reportList = this.reportList.concat(res.data.result);
+                            }
+                        	this.searchBoard.pageNo++;
+                            
+                        }.bind(this));
+                	
+                },
+
+                //항목 보고서 open
+                goItemReport : function(oItem){
+                	//게시판인경우..
+                	if(oItem.reportGbn == "N") {
+                		this.formLocation("/mobile/item/itemBoard"+oItem.reportFormNo+".do?disclosureNo=" + oItem.disclosureNo 
+								+ "&apbaId=" + oItem.apbaId
+								+ "&nowcode=" + oItem.reportFormNo
+								+ "&reportFormNo=" + oItem.reportFormNo
+								+ "&table_name=" + oItem.tableName
+								+ "&idx_name=" + oItem.idxName
+								+ "&idx=" + oItem.idx
+								+ "&reportGbn=" + this.formInfo.reportYn
+								+ "&bid_type=" + oItem.bidType
+								);
+                		
+                	} 
+                	//보고서인경우..
+                	else if (oItem.reportGbn == "Y") {
+    					
+                		window.open("/mobile/item/itemReport.do?seq=" + oItem.disclosureNo + "&disclosureNo=" + oItem.disclosureNo, "_blank", "frame=no, scrollbars=no, resizable=yes, width="+screen.width+", height="+screen.height);
+                	}
+                }
+            }
+        });
+    </script><!-- default body End -->
+		</div>
+		
+		<footer id="footer">
+			<!-- footer Start -->
+			<div class="flow-banner-wrap">
+	<div class="flow-banner-area">
+		<div onmouseover="movePause=true;" onmouseout="goMove();" onkeyup="movePause=true;" onfocusout="goMove();">
+            <a href="http://www.mofe.go.kr/" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_1.jpg" alt="재정경제부" /></a>
+            <a href="https://job.alio.go.kr/" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_2.jpg" alt="잡알리오" /></a>
+            <a href="http://www.work.go.kr" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_3.jpg" alt="워크넷" /></a>
+            <a href="http://www.openfiscaldata.go.kr/" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_4.jpg" alt="열린재정" /></a>
+            <a href="https://www.epeople.go.kr/" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_5.jpg" alt="국민신문고" /></a>
+            <a href="http://www.alioplus.go.kr" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_6.jpg" alt="알리오플러스" /></a>
+            <a href="https://www.gov.kr" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_7.jpg" alt="정부24" /></a>
+            <a href="https://opendata.alio.go.kr" target="_blank" title="새창"><img src="/resources/portal/images/common/f_banner_8.jpg" alt="청년일자리" /></a>
+		</div>
+	</div>
+</div>
+
+<div class="outer">
+    <div class="inner">
+        <div class="address">
+            <p>(우)30112 세종특별자치시 도움6로 42</p>
+            <p><span>정부세종청사 재정경제부</span></p>
+        </div>
+        <p class="copyright">
+            Copyright ⓒ 2011 Ministry of Finance and Economy. <br>
+            Republic of Korea. Some Rights Reserved.
+        </p>
+        <ul>
+            <li><a href="/mobile/notice/copyright.do">저작권정책</a></li>
+            <li><a href="/mobile/notice/privacyPolicy.do" class="private">개인정보처리방침</a></li>
+            <li><a href="/mobile/notice/managementJoin.do">경영개선제안센터</a></li>
+        </ul>
+    </div>
+</div>
+
+<div class="srch-outer">
+    <div class="srch-inner">
+        <div class="title-area">
+            <p>상세검색</p>
+            <button type="button" class="pop-close-bt">닫기</button>
+        </div>
+        <div class="total-srch-outer">
+            <div class="total-srch-inner">
+                <mobile-search-form v-bind:search-params.sync="searchForm"
+                                    v-bind:name="'headerSearchForm'"
+                                    v-bind:disable-target-fg="false"
+                                    v-bind:disable-file-fg="false"
+                                    v-on:total-search="totalSearch">
+                </mobile-search-form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form action="/mobile/search/searchTotal.do" id="totalSearchForm" method="post">
+    <input type="hidden" name="word" id="word">
+    <input type="hidden" name="apbaNm" id="apbaNm">
+    <input type="hidden" name="targetList" id="targetList">
+    <input type="hidden" name="attachFileYn" id="attachFileYn">
+    <input type="hidden" name="sortType" id="sortType">
+</form>
+
+<script src="/resources/js/lib/CSSPlugin.js"></script>
+<script src="/resources/js/lib/TweenMax.min.js"></script>
+<script src="/resources/js/lib/swiper.min.js"></script>
+<script src="/resources/js/design_common_m.js"></script>
+<script>
+
+    var searchForm = new Vue({
+        el: '#footer',
+        data: function () {
+            return {
+                searchForm: {
+                    word: '',
+                    apbaNm: '',
+                    sortType: '',
+                    attachFileYn: '',
+                    targetList: [],
+                },
+            }
+        },
+        created: function () {
+
+        },
+        methods: {
+            totalSearch: function () {
+                goTotalSearch(this.searchForm);
+            }
+        }
+    });
+</script><!-- footer End -->
+		</footer>
+
+	</div>
+	
+</body>
+</html>
