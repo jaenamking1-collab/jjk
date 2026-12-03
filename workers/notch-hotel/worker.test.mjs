@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active } from './worker.js';
+import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch } from './worker.js';
 const tv = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/trivago.json', import.meta.url)));
 const mrt = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/myrealtrip.json', import.meta.url)));
 const B = () => ({ id: 1, name: '롯데호텔 서울', arrival: '2027-01-20', departure: '2027-01-22', adults: 2, ages: [], rooms: 1, paid: 900000, currency: 'KRW', min_drop: 1000, trivago_id: '100-155465', mrt_id: 2680934, enabled: true });
@@ -60,4 +60,16 @@ test('응답 형식·입력 검사·감시 기간', () => {
   assert.throws(() => payload(rpcParse('{"id":2,"result":{"isError":true}}', 2))); assert.deepEqual(rpcParse('{"id":1,"result":{"protocolVersion":"x"}}', 1), { protocolVersion: 'x' });
   assert.ok(valid(B())); assert.ok(!valid({ ...B(), rooms: 3 })); assert.ok(!valid({ ...B(), original: 'http://x' })); assert.ok(!valid({ ...B(), ages: [18] }));
   assert.ok(active(B(), at(12, 0))); assert.ok(!active({ ...B(), stop: '2027-01-17 18:00' }, Date.UTC(2027, 0, 17, 9, 0)));
+});
+test('네이버 호텔: 업체별 세금 포함 총액, 원화·1객실만, 검색 후보', () => {
+  const nv = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/naver-rates.json', import.meta.url), 'utf8'));
+  const b = { ...B(), naver_id: '18822159' };
+  const os = parseNaver(nv, b);
+  assert.equal(os.length, 6); assert.equal(os[0].provider, '트립비토즈'); assert.equal(os[0].total, 1395774); assert.ok(os[0].confirmed);
+  assert.ok(os[0].url.includes('18822159') && os[0].detail.includes('무료 취소'));
+  assert.equal(parseNaver(nv, { ...b, currency: 'USD' }).length, 0); assert.equal(parseNaver(nv, { ...b, rooms: 2 }).length, 0);
+  assert.equal(prices([...os, { ...os[0], provider: 'Agoda', total: 1 }], 'KRW').filter(o => providerKey(o.provider) === 'agoda').length, 1);
+  const cs = parseNaverSearch('x"__typename":"TravelHotelDomesticSearchItem","id":"18822159","title":"더글라스 \\"하우스\\"","rank":1');
+  assert.deepEqual(cs.map(c => [c.id, c.name]), [['18822159', '더글라스 "하우스"']]);
+  assert.deepEqual(pending({}, cs).length, 1); assert.deepEqual(pending({ naver_id: '1' }, cs).length, 0);
 });
