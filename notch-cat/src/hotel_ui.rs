@@ -397,6 +397,9 @@ unsafe fn read(f: &Form, old: &Option<Booking>) -> std::result::Result<Booking, 
             b.mrt_id = old.mrt_id;
             b.last_price = old.last_price;
             b.paid_auto = old.paid_auto && b.paid == old.paid;
+            if b.paid_auto {
+                b.paid_by = old.paid_by.clone();
+            }
             if b.paid == old.paid && b.min_drop == old.min_drop {
                 b.alerted = old.alerted;
             }

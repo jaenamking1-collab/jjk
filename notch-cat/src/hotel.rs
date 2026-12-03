@@ -31,6 +31,7 @@ pub struct Booking {
     pub alerted: Option<u64>,
     pub last_price: Option<u64>,
     pub paid_auto: bool, // 기준가를 사용자가 넣지 않고 첫 조회 최저가로 채웠는가(조건이 바뀌면 버린다)
+    pub paid_by: String, // 그 자동 기준가를 준 업체
 }
 
 #[derive(Clone, Debug)]
@@ -197,7 +198,7 @@ pub fn safe_url(s: &str) -> bool {
 
 impl Booking {
     pub fn value(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price,"paid_auto":self.paid_auto})
+        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price,"paid_auto":self.paid_auto,"paid_by":self.paid_by})
     }
     pub fn parse(v: &Value) -> std::result::Result<Self, String> {
         let ages = v["ages"]
@@ -233,6 +234,7 @@ impl Booking {
             alerted: v["alerted"].as_u64(),
             last_price: v["last_price"].as_u64(),
             paid_auto: v["paid_auto"].as_bool().unwrap_or(false),
+            paid_by: text(v, "paid_by"),
         };
         if b.id == 0 || b.name.trim().is_empty() || b.name.len() > 500 || b.conditions.len() > 4000
         {
@@ -423,6 +425,7 @@ pub fn choose(shared: &Shared, id: u64, c: &Candidate) -> std::result::Result<()
         if b.paid_auto {
             b.paid = 0;
             b.paid_auto = false;
+            b.paid_by.clear();
         }
         b.bound = None;
         b.alerted = None;

@@ -98,7 +98,11 @@ unsafe fn draw_hotel_panel(
         let baseline = if b.paid == 0 {
             "첫 가격을 기다리는 중".into()
         } else {
-            format!("기준 {}", hotel::amount(b.paid, &b.currency))
+            format!(
+                "기준 {}{}",
+                hotel::amount(b.paid, &b.currency),
+                if b.paid_auto { format!(" (첫 조회 {})", if b.paid_by.is_empty() { "업체 미기록" } else { &b.paid_by }) } else { String::new() }
+            )
         };
         // 최근 조회 최저가 흐름(오래된 것 → 지금)과 그때 환율(원화가 환율 따라 움직이는지 보려고)
         let hist = state.hist.get(&b.id).map(|h| &h[h.len().saturating_sub(4)..]).unwrap_or(&[]);
@@ -136,6 +140,8 @@ unsafe fn draw_hotel_panel(
                 a * 0.85,
             );
         }
+        // 예약 사이트는 보통 1박 값을 보여 준다 → 총액과 함께 1박 값도 적어 같은 단위로 비교하게 한다
+        let nights = hotel::date(&b.departure).zip(hotel::date(&b.arrival)).map_or(1, |(d, a)| (d - a).max(1) as u64);
         for (k, o) in ranked.iter().enumerate().skip(page * 4).take(4) {
             let y = 90.0 + (k % 4) as f32 * 68.0;
             let rect = [l, y, r, y + 60.0];
@@ -181,11 +187,12 @@ unsafe fn draw_hotel_panel(
                 Align::Right,
             );
             g.text(
-                &if o.detail.is_empty() {
-                    format!("{} · 객실·취소·추가금 조건 확인 필요", o.room)
-                } else {
-                    format!("{} · {}", o.room, o.detail)
-                },
+                &format!(
+                    "{}박 총액 · 1박 {} · {}",
+                    nights,
+                    hotel::amount(o.total / nights, &o.currency).split(' ').next().unwrap_or(""),
+                    if o.detail.is_empty() { format!("{} · 객실·취소·추가금 조건 확인 필요", o.room) } else { format!("{} · {}", o.room, o.detail) }
+                ),
                 &g.f_tiny,
                 l + 14.0,
                 y + 35.0,
