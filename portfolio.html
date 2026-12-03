@@ -5725,13 +5725,14 @@ function renderMasterCalendar(allData) {
     if (!rk.length) return;
     const [mm, dd] = k.split('-').map(Number);
     const p = prevBizDay(mm, dd), key = `${p.m}-${p.d}`, pl = rk.every(x => x.uncertain);
-    buyCut[key] = { plan: buyCut[key] ? (buyCut[key].plan && pl) : pl };
+    // 회차 이름은 분배락일로 정한다 — 20일 이하면 그 달 월중, 아니면 월말(기준일 규칙과 같은 경계). 2026-12-03 사용자: '11월말 분배금'처럼
+    buyCut[key] = { plan: buyCut[key] ? (buyCut[key].plan && pl) : pl, cyc: `${mm}월${dd <= 20 ? '중' : '말'}` };
   });
   const buyHtml = b => !b ? '' : `<div class="cal-buy" style="margin-top:4px;padding:4px 3px;border-radius:6px;text-align:center;line-height:1.25;${b.plan
       ? 'background:#f8fafc;border:1px dashed #cbd5e1;color:#64748b'
       : 'background:linear-gradient(135deg,#fff7ed,#ffedd5);border:1px solid #fdba74;color:#c2410c'}">
-      <div class="cal-buy-main" style="font-size:12px;font-weight:800;white-space:nowrap"><span class="cal-buy-ic">🛒 </span>매수 마감${b.plan ? ' 예정' : ''}</div>
-      <div class="cal-buy-sub" style="font-size:10px;font-weight:600">이날까지 사야 받아요</div></div>`;
+      <div class="cal-buy-main" style="font-size:12px;font-weight:800;white-space:nowrap"><span class="cal-buy-ic">🛒 </span>매수마감일${b.plan ? ' (예정)' : ''}</div>
+      <div class="cal-buy-sub" style="font-size:10px;font-weight:600;word-break:keep-all">이날까지 사야<br><b>${b.cyc} 분배금</b>을 받아요</div></div>`;
 
   const cellHtml = (cell) => {
     if (!cell) return '<div style="min-height:95px"></div>';
@@ -7039,7 +7040,7 @@ function renderNoticeGuide() {
   const row = (ic, html) => `<div style="display:flex;gap:6px;align-items:baseline"><span style="flex-shrink:0;width:16px;text-align:center;font-size:12px">${ic}</span><span style="flex:1;min-width:0;font-size:11px;line-height:1.45;color:var(--text)">${html}</span></div>`;
   el.innerHTML = `<div style="font-size:11.5px;font-weight:800;color:#15803d;margin-bottom:4px">📘 이용 안내</div>
     <div style="display:flex;flex-direction:column;gap:3px">
-      ${row('🛒', '<b>분배락일 전날</b>까지 사야 받음 · 달력 <b style="color:#c2410c">매수 마감</b>')}
+      ${row('🛒', '<b>분배락일 전날</b>까지 사야 받음 · 달력 <b style="color:#c2410c">매수마감일</b>')}
       ${row('📆', sw)}
       ${row('❔', '<b>회색 점선 칸·?</b> 표시는 공시 전 <b>예정</b>')}
     </div>`;  fitNoticeToCal();   // 상자 높이가 바뀌었으니 표 높이를 다시 맞춘다
