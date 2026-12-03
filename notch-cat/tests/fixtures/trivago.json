@@ -1,0 +1,64 @@
+{
+  "accommodations": [
+    {
+      "accommodation_id": "100-155465",
+      "arrival": "2027-01-20",
+      "departure": "2027-01-22",
+      "accommodation_name": "롯데 호텔 서울",
+      "country_city": "서울, 한국",
+      "deals": [
+        {
+          "advertiser": "Trip.com",
+          "price_per_night": "411,400 원",
+          "price_per_stay": "822,800 원",
+          "currency": "KRW",
+          "deal_url": "https://www.trivago.co.kr/",
+          "price_attributes": [
+            {
+              "id": "roomOnly",
+              "name": "조식 불포함"
+            },
+            {
+              "id": "freeCancellation",
+              "name": "무료 취소"
+            }
+          ]
+        },
+        {
+          "advertiser": "roomsXXL",
+          "price_per_night": "360,077 원",
+          "price_per_stay": "720,154 원",
+          "currency": "KRW",
+          "deal_url": "https://www.trivago.co.kr/",
+          "price_attributes": [
+            {
+              "id": "roomOnly",
+              "name": "조식 불포함"
+            },
+            {
+              "id": "nonRefundable",
+              "name": "환불 불가"
+            }
+          ]
+        },
+        {
+          "advertiser": "Klook",
+          "price_per_night": "411,400 원",
+          "price_per_stay": "822,800 원",
+          "currency": "KRW",
+          "deal_url": "https://www.trivago.co.kr/",
+          "price_attributes": [
+            {
+              "id": "roomOnly",
+              "name": "조식 불포함"
+            },
+            {
+              "id": "freeCancellation",
+              "name": "무료 취소"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -31,6 +31,12 @@ mod weather;
 mod xfer;
 mod launch;
 mod update;
+mod hotel;
+mod hotel_ui;
+include!("hotel_draw.rs");
+#[cfg(test)]
+#[path = "hotel_preview.rs"]
+mod hotel_preview;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -73,6 +79,7 @@ const CLIP_SZ: (f32, f32) = (1100.0, 250.0); // 클립보드 쪽: 글자 목록(
 const ED_GAP: f32 = 22.0; // 노치 몸 아래 ~ 편집 창 위(물방울 목 길이)
 const SHELF_SZ: (f32, f32) = (780.0, 250.0); // 파일 선반 쪽
 const XFER_SZ: (f32, f32) = (780.0, 250.0); // 파일 전송 쪽
+const HOTEL_SZ: (f32, f32) = (860.0, 420.0);
 const LAUNCH_SZ: (f32, f32) = (780.0, 346.0); // 실행도구모음 쪽(3줄)
 const TRIM_SZ: (f32, f32) = (780.0, 300.0); // 영상 자르기 쪽
 const SET_W: f32 = 300.0; // 노치 옆으로 흘러나오는 설정 물방울 너비
@@ -926,6 +933,15 @@ enum Hit {
     XferMode(bool),   // 〃 QR 고르기(true 인터넷 중계, false 같은 와이파이)
     LaunchRun(usize), // 실행도구모음: 실행
     LaunchDel(usize), // 〃 목록에서 빼기(원본은 그대로)
+    HotelBack,
+    HotelEdit(u64),
+    HotelResolve(u64),
+    HotelOffer(u64, usize),
+    HotelToggle(u64),
+    HotelAdd,
+    HotelCheck,
+    HotelView(u64),
+    HotelPage(i32),
     LaunchAdd,        // 〃 ＋ 등록(파일 창)
     Shuffle,
     Repeat,
@@ -997,6 +1013,11 @@ struct App {
     clip_last: String, // 마지막으로 받아 적은 시각(살아 있다는 표시)
     clip_flash: Option<Instant>, // 눌러서 다시 복사한 때(잠깐 '복사했습니다')
     shelf: shelf::Shelf,         // 파일 선반(경로만)
+    hotels: hotel::Shared,
+    hotel_poke: Option<hotel::Poke>,
+    hotel_ver: u64,
+    hotel_page: usize,
+    hotel_selected: Option<u64>,
     launch: launch::Launch,      // 실행도구모음(경로만)
     shelf_bmp: HashMap<String, ID2D1Bitmap>, // 미리보기(경로별)
     drag_in: bool,               // 파일을 끌고 노치 위에 있다
@@ -1092,6 +1113,8 @@ impl App {
     /// 0.05초마다: 음악·가사 상태를 읽어 목표 크기와 보일 글자를 정한다.
     unsafe fn tick(&mut self) {
         self.ticks += 1;
+        let hotel_ver = self.hotels.lock().unwrap().version;
+        if hotel_ver != self.hotel_ver { self.hotel_ver = hotel_ver; self.dirty = true; }
         // 영상 자르기: 쪽을 벗어나거나 다 틀었으면 재생을 멈추고, 장면 찾기가 나아가면 다시 그린다
         let shown = self.page == 7 && self.hover;
         if let Some(done) = self.trim_play.as_ref().map(|p| p.out.lock().unwrap().done) {
@@ -1393,7 +1416,9 @@ impl App {
         } else if tiny {
             TINY
         } else if self.hover {
-            if self.page == 9 {
+            if self.page == 10 {
+                HOTEL_SZ
+            } else if self.page == 9 {
                 LAUNCH_SZ
             } else if self.page == 8 {
                 XFER_SZ
@@ -1431,7 +1456,7 @@ impl App {
         if th > BAR_H + 10.0 {
             // 시세 쪽은 작은 판 높이를 '다 펼친 높이'로 삼는다(큰 판으로 자라는 동안 내용이 흐려지지 않게)
             self.open_h = if self.page == 1 && !noting { q_layout(&self.q.iter().map(|q| q.group).collect::<Vec<_>>(), 1.0, self.cfg.cols()).2 .1 } else { th };
-            self.mode = if noting { 2 } else if self.page == 9 { 11 } else if self.page == 8 { 10 } else if self.page == 7 { 9 } else if self.page == 6 { 8 } else if self.page == 5 { 7 } else if self.page == 4 { 6 } else if self.page == 3 { 5 } else if self.page == 2 { 4 } else if self.page == 1 { 3 } else if self.n.has { 0 } else { 1 };
+            self.mode = if noting { 2 } else if self.page == 10 { 12 } else if self.page == 9 { 11 } else if self.page == 8 { 10 } else if self.page == 7 { 9 } else if self.page == 6 { 8 } else if self.page == 5 { 7 } else if self.page == 4 { 6 } else if self.page == 3 { 5 } else if self.page == 2 { 4 } else if self.page == 1 { 3 } else if self.n.has { 0 } else { 1 };
             self.w.tune(250.0, 0.62);
             self.h.tune(190.0, 0.68);
         } else {
@@ -2725,6 +2750,9 @@ impl App {
         }
         if h >= 0.5 && self.mode == 10 {
             self.draw_xfer(h);
+        }
+        if h >= 0.5 && self.mode == 12 {
+            self.draw_hotels(h);
         }
         if h >= 0.5 && self.mode == 11 {
             self.draw_launch(h);
@@ -4855,6 +4883,32 @@ impl App {
                 }
                 return self.tick();
             }
+            Hit::HotelAdd => {
+                if let Some(tx) = &self.hotel_poke { hotel_ui::edit(self.hotels.clone(), tx.clone(), None); }
+                return self.tick();
+            }
+            Hit::HotelCheck => {
+                if let Some(tx) = &self.hotel_poke { let _ = tx.send(()); }
+                return self.tick();
+            }
+            Hit::HotelView(id) => { self.hotel_selected = Some(id); self.hotel_page = 0; self.dirty = true; return self.tick(); }
+            Hit::HotelBack => { self.hotel_selected = None; self.hotel_page = 0; self.dirty = true; return self.tick(); }
+            Hit::HotelEdit(id) => { if let Some(tx) = &self.hotel_poke { hotel_ui::edit(self.hotels.clone(), tx.clone(), Some(id)); } return self.tick(); }
+            Hit::HotelResolve(id) => { if let Some(tx) = &self.hotel_poke { hotel_ui::resolve(self.hotels.clone(), tx.clone(), id); } return self.tick(); }
+            Hit::HotelOffer(id, k) => {
+                let url = { let s = self.hotels.lock().unwrap(); s.bookings.iter().find(|b| b.id == id).and_then(|b| s.reports.get(&id).and_then(|r| hotel::prices(r, &b.currency).get(k).map(|o| o.url.clone()))) };
+                if let Some(url) = url.filter(|u| hotel::safe_url(u)) { shelf::open(&url); }
+                return self.tick();
+            }
+            Hit::HotelToggle(id) => {
+                let _ = hotel::change(&self.hotels, |s| { let b = s.bookings.iter_mut().find(|b| b.id == id).ok_or("등록된 호텔이 없습니다")?; b.enabled = !b.enabled; Ok(()) });
+                return self.tick();
+            }
+            Hit::HotelPage(d) => {
+                self.hotel_page = (self.hotel_page as i32 + d).max(0) as usize;
+                self.dirty = true;
+                return self.tick();
+            }
             Hit::LaunchAdd => {
                 self.launch_pick();
                 return self.tick();
@@ -5062,7 +5116,7 @@ impl App {
             Hit::Line(t) => Cmd::Seek(t as i64),
             Hit::Shuffle => Cmd::Shuffle,
             Hit::Repeat => Cmd::Repeat,
-            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
+            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelToggle(_) | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
         };
         let _ = self.tx.send(cmd);
     }
@@ -5346,6 +5400,11 @@ unsafe fn run() -> Result<()> {
         clip_last: String::new(),
         clip_flash: None,
         shelf: shelf::Shelf::load(),
+        hotels: hotel::shared(),
+        hotel_poke: None,
+        hotel_ver: 0,
+        hotel_page: 0,
+        hotel_selected: None,
         launch: launch::Launch::load(),
         shelf_bmp: HashMap::new(),
         drag_in: false,
@@ -5453,6 +5512,7 @@ unsafe fn run() -> Result<()> {
         settings::open(app.quotes.clone(), cat_icon()); // 시험용: 켜자마자 설정창
     }
     ai::spawn(app.ai.clone(), app.ai_poke.clone(), app.notes.clone()); // AI 사용량(5분마다, 50·70·90% 알림)
+    app.hotel_poke = Some(hotel::spawn(app.hotels.clone(), app.notes.clone()));
     update::spawn(app.notes.clone()); // 새 판 스스로 받기(6시간마다)
     if let Some(n) = std::env::var("NOTCH_CAT_PAGE").ok().and_then(|v| v.parse().ok()) {
         app.hover = true; // 시험용: 그 쪽을 펼친 채로 띄운다(NOTCH_CAT_SHOT 과 함께 쓰면 마우스 없이 찍힌다)
@@ -5583,6 +5643,7 @@ unsafe fn run() -> Result<()> {
                 return Ok(());
             }
             // 설정창이 열려 있으면 Tab·Esc 같은 자판을 그 창이 먼저 받는다
+            if hotel_ui::hwnd().is_some_and(|h| IsDialogMessageW(h, &msg).as_bool()) { continue; }
             if settings::hwnd().is_some_and(|h| IsDialogMessageW(h, &msg).as_bool()) {
                 continue;
             }
@@ -5969,6 +6030,12 @@ unsafe fn run() -> Result<()> {
 }
 
 fn main() {
+    // 시험판을 직접 켜서 기존 설정·기록을 쓰지 않게 실행 도우미로 안내한다.
+    if std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n == "NotchHotelTest.exe")) == Some(true)
+        && std::env::var("NOTCH_CAT_TEST").ok().as_deref() != Some("1") {
+        unsafe { MessageBoxW(None, w!("같은 폴더의 ‘숙소가격_시험실행.bat’을 실행해 주세요. 기존 설정과 기록을 보호하고, 시험을 마치면 원래 노치를 다시 켭니다."), w!("노치 고양이 · 숙소 가격 시험판"), MB_OK | MB_ICONINFORMATION); }
+        return;
+    }
     std::panic::set_hook(Box::new(|i| log(&format!("ERR panic: {i}"))));
     if let Err(e) = unsafe { run() } {
         log(&format!("ERR {e:?}"));
