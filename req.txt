@@ -1,6 +1,5 @@
 # 집 탭에게 대신 열어 달라는 주소 목록 — tools/tabget.py 가 쓴다. 형식: 아이디 주소 [Referer]
 # 결과는 out/<아이디>, out/<아이디>.txt (tools/tab_fetch.py). 공개 브랜치다 — 개인 자료 주소 금지.
-1124222114zja https://kbam.co.kr/support/notice/category/1
 1124223142jpg https://kbam.co.kr/support/notice/category/1
 1124233329bsv https://kbam.co.kr/support/notice/category/1
 1127013104mgm https://kbam.co.kr/support/notice/category/1
@@ -20,3 +19,4 @@
 1203062928tou https://www.alio.go.kr/upload/disclosure/2026/04/13/2026041303149126/doc.html
 1203063130hud https://kamco.saramin.co.kr/service/kamco/4040/applicant/apply/recruit_default.asp
 1203063720jjb https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file3_261124.pdf
+1203063813rjg https://www.alio.go.kr/item/itemOrganList.do?apbaId=C0240&reportFormRootNo=21110
