@@ -382,3 +382,112 @@ unsafe fn draw_hotel_panel(
     }
     (hits, page)
 }
+impl App {
+    unsafe fn draw_hotel_form(&mut self, h: f32) {
+        let t = self.drop.pos;
+        if self.hf.as_ref().is_some_and(|f| f.closing) && t < 0.02 && self.drop.target == 0.0 {
+            self.hf = None;
+            return;
+        }
+        let Some(f) = self.hf.as_ref() else { return };
+        let hits = draw_hotel_form(&self.g, f, h, t, self.mouse);
+        self.hits.extend(hits);
+    }
+}
+/// 숙소 등록·수정·호텔 고르기 칸: 일정 칸처럼 노치 아래로 물방울처럼 나온다.
+unsafe fn draw_hotel_form(g: &Gfx, f: &hotel_ui::Form, h: f32, t: f32, mouse: (f32, f32)) -> Vec<([f32; 4], Hit)> {
+    use hotel_ui::{Mode, DOMESTIC, LABELS};
+    let Some((top, _)) = drop_blob(g, h, t, HF_W, HF_H) else { return vec![] };
+    let a = ((t - 0.55) / 0.4).clamp(0.0, 1.0); // 칸이 거의 다 나온 뒤에 글자가 떠오른다
+    if a <= 0.0 || f.closing {
+        return vec![];
+    }
+    let cx = WIN_W / 2.0;
+    let (l, r) = (cx - HF_W / 2.0 + 22.0, cx + HF_W / 2.0 - 22.0);
+    let (mx, my) = mouse;
+    let over = |b: [f32; 4]| mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3];
+    let mut hits = vec![];
+    let edit = matches!(f.mode, Mode::Edit(_));
+    let title = match &f.mode {
+        Mode::Edit(Some(_)) => "등록한 호텔 수정",
+        Mode::Edit(None) => "가격을 볼 호텔 등록",
+        Mode::Hotels(..) => "예약한 호텔을 골라 주세요",
+    };
+    g.text(title, &g.f_sub, l, top + 13.0, 300.0, FG, a, Align::Left);
+    let note = if edit { "호텔명·날짜·인원을 가격 서비스에 보냅니다" } else { "이름이 겹칠 때만 한 번 고릅니다 · 지점·도시 확인" };
+    g.text(note, &g.f_tiny, l + 300.0, top + 19.0, r - l - 340.0, LIME, a * 0.8, Align::Right);
+    let xb = [r - 26.0, top + 14.0, r, top + 38.0];
+    g.ellipse(r - 13.0, top + 26.0, 12.0, 12.0, FG, a * if over(xb) { 0.18 } else { 0.07 });
+    ribbon(g, &[(r - 17.0, top + 22.0), (r - 9.0, top + 30.0)], |_| 1.5, FG, a * 0.8);
+    ribbon(g, &[(r - 9.0, top + 22.0), (r - 17.0, top + 30.0)], |_| 1.5, FG, a * 0.8);
+    hits.push((xb, Hit::HfClose));
+    let blink = f.focused && (f.caret.elapsed().as_millis() / 530) % 2 == 0;
+    match &f.mode {
+        Mode::Edit(_) => {
+            let cw = (r - l - 16.0) / 2.0;
+            for i in 0..DOMESTIC {
+                let x = l + (i % 2) as f32 * (cw + 16.0);
+                let y = top + 48.0 + (i / 2) as f32 * 48.0;
+                let on = f.focus == i;
+                g.text(LABELS[i], &g.f_tiny, x + 2.0, y, cw, LIME, a * if on { 1.0 } else { 0.75 }, Align::Left);
+                let b = [x, y + 16.0, x + cw, y + 44.0];
+                g.rrect(b[0], b[1], cw, 28.0, 9.0, FG, a * if on && f.focused { 0.13 } else if over(b) { 0.09 } else { 0.05 });
+                if on && f.focused {
+                    g.rrect(b[0], b[3] - 2.0, cw, 2.0, 1.0, LIME, a * 0.8); // 고른 칸 밑줄
+                }
+                // 칸보다 길면 끝(적는 자리)이 보이게 앞을 줄인다
+                let room = cw - 22.0;
+                let mut s = if on { format!("{}{}", f.vals[i], f.comp) } else { f.vals[i].clone() };
+                if g.measure(&s, &g.f_body) > room {
+                    while s.chars().count() > 1 && g.measure(&format!("…{s}"), &g.f_body) > room {
+                        s.remove(0);
+                    }
+                    s = format!("…{s}");
+                }
+                g.text(&s, &g.f_body, x + 10.0, y + 21.0, room, FG, a, Align::Left);
+                if on && blink {
+                    let cxp = x + 10.0 + if s.is_empty() { 0.0 } else { g.measure(&s, &g.f_body) + 1.0 };
+                    g.rrect(cxp.min(b[2] - 8.0), y + 22.0, 1.6, 16.0, 0.8, LIME, a);
+                }
+                hits.push((b, Hit::HfField(i)));
+            }
+            let by = top + HF_H - 40.0;
+            let db = [l, by, l + 132.0, by + 28.0];
+            let on = f.focus == DOMESTIC && f.focused;
+            g.rrect(db[0], db[1], 132.0, 28.0, 14.0, LIME, a * if f.domestic { 0.26 } else if over(db) || on { 0.14 } else { 0.07 });
+            if on {
+                g.rrect(db[0] + 14.0, db[3] - 2.0, 104.0, 2.0, 1.0, LIME, a * 0.8);
+            }
+            g.text(if f.domestic { "✓ 국내 숙소" } else { "국내 숙소 아님" }, &g.f_bar, db[0], by + 6.0, 132.0, LIME, a, Align::Center);
+            hits.push((db, Hit::HfField(DOMESTIC)));
+        }
+        Mode::Hotels(_, cs) => {
+            let first = f.focus.saturating_sub(6);
+            for (k, c) in cs.iter().enumerate().skip(first).take(7) {
+                let y = top + 50.0 + (k - first) as f32 * 32.0;
+                let b = [l, y, r, y + 28.0];
+                g.rrect(l, y, r - l, 28.0, 9.0, LIME, a * if k == f.focus { 0.22 } else if over(b) { 0.1 } else { 0.04 });
+                g.text(&format!("[{}] {} · {}", c.provider, c.name, c.detail), &g.f_body, l + 10.0, y + 4.0, r - l - 20.0, FG, a, Align::Left);
+                hits.push((b, Hit::HfField(k)));
+            }
+        }
+    }
+    // 아래 줄: 안내(안 되면 까닭을 주황으로) · 저장
+    let by = top + HF_H - 40.0;
+    let sb = [r - 170.0, by, r, by + 28.0];
+    g.rrect(sb[0], by, 170.0, 28.0, 14.0, LIME, a * if over(sb) { 0.34 } else { 0.22 });
+    g.text(if edit { "저장하고 감시 시작" } else { "선택한 호텔 연결" }, &g.f_bar, sb[0], by + 6.0, 170.0, LIME, a, Align::Center);
+    hits.push((sb, Hit::HfSave));
+    let ml = if edit { l + 144.0 } else { l };
+    let (msg, col, ma) = if !f.error.is_empty() {
+        (f.error.as_str(), WARN, 1.0)
+    } else if !edit {
+        ("↑↓ 고르기 · Enter 연결 · Esc 닫기", LIME, 0.8)
+    } else if f.focused {
+        ("Tab·↑↓ 칸 이동 · Enter 저장 · Esc 닫기", LIME, 0.8)
+    } else {
+        ("칸을 눌러 적어 주세요", LIME, 0.8)
+    };
+    g.text(msg, &g.f_tiny, ml, by + 8.0, sb[0] - ml - 10.0, col, a * ma, Align::Left);
+    hits
+}

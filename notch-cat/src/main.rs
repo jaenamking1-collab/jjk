@@ -75,6 +75,9 @@ const WIN_H: f32 = 800.0; // 큰 달력 + 일정 칸 + 알림 물방울까지
 const ENT_W: f32 = 560.0;
 const ENT_H: f32 = 112.0;
 const ENT_GAP: f32 = 18.0;
+// 숙소 등록 칸(같은 물방울, 더 크다)
+const HF_W: f32 = 660.0;
+const HF_H: f32 = 330.0;
 const CLIP_SZ: (f32, f32) = (1100.0, 250.0); // 클립보드 쪽: 글자 목록(366) | 그림 3×3 | 고정 2×3 (칸 120). 높이는 몸 138 기준
 const ED_GAP: f32 = 22.0; // 노치 몸 아래 ~ 편집 창 위(물방울 목 길이)
 const SHELF_SZ: (f32, f32) = (780.0, 250.0); // 파일 선반 쪽
@@ -831,6 +834,39 @@ fn nearest_chip(chips: &[[f32; 4]], x: f32, y: f32) -> Option<usize> {
     }).map(|(k, _)| k)
 }
 
+/// 노치 몸통 아래로 물방울처럼 나오는 칸(목 + 둥근 판)을 그린다. t 는 나온 정도. 판의 (위 y, 높이), 너무 작으면 None.
+unsafe fn drop_blob(g: &Gfx, h: f32, t: f32, w: f32, hh: f32) -> Option<(f32, f32)> {
+    let cx = WIN_W / 2.0;
+    let tt = t.clamp(0.0, 1.3);
+    // 칸: 몸통 아래에서 작게 맺혔다가 커지며 내려온다(스프링이라 끝에서 살짝 '뾱' 튕긴다)
+    let bw = w * (0.3 + 0.7 * tt.min(1.15));
+    let bh = hh * tt;
+    let top = h + ENT_GAP * tt.min(1.0);
+    if bh < 2.0 {
+        return None;
+    }
+    // 목: 몸통 바닥과 칸 위를 잇는 오목한 다리. 붙는 곳은 넓고 가운데는 잘록하다.
+    let edge = 96.0 * tt.min(1.0);
+    let waist = 22.0 * tt.min(1.0) + 6.0;
+    let (y0, y1) = (h - 6.0, top + 6.0);
+    let n = 14;
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 2);
+    for k in 0..=n {
+        let u = k as f32 / n as f32;
+        let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
+        pts.push((cx - half, y0 + (y1 - y0) * u));
+    }
+    for k in (0..=n).rev() {
+        let u = k as f32 / n as f32;
+        let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
+        pts.push((cx + half, y0 + (y1 - y0) * u));
+    }
+    g.rrect(cx - bw / 2.0 - 1.0, top + 4.0, bw + 2.0, bh, 22.0_f32.min(bh / 2.0), (0.0, 0.0, 0.0), 0.35 * tt.min(1.0)); // 그림자
+    g.poly(&pts, BG, 1.0);
+    g.rrect(cx - bw / 2.0, top, bw, bh, 22.0_f32.min(bh / 2.0), BG, 1.0);
+    Some((top, bh))
+}
+
 unsafe fn ribbon(g: &Gfx, p: &[(f32, f32)], wf: impl Fn(f32) -> f32, c: Rgb, a: f32) {
     if a <= 0.01 || p.len() < 2 {
         return;
@@ -942,6 +978,9 @@ enum Hit {
     HotelCheck,
     HotelView(u64),
     HotelPage(i32),
+    HfField(usize), // 숙소 칸: 글자 칸 하나(국내 숙소 칸은 켜고 끄기, 호텔 고르기에선 그 호텔)
+    HfSave,         // 숙소 칸: 저장·연결
+    HfClose,        // 숙소 칸: 닫기
     LaunchAdd,        // 〃 ＋ 등록(파일 창)
     Shuffle,
     Repeat,
@@ -993,6 +1032,7 @@ struct App {
     arr: [Spring; 2],  // 좌우 손잡이에 마우스가 올라간 정도 0…1(살짝 튕긴다)
     ent: Option<Ent>,  // 노치에서 튀어나온 일정 넣기 칸
     drop: Spring,      // 그 칸이 물방울처럼 나오는 정도 0…1
+    hf: Option<hotel_ui::Form>, // 노치에서 튀어나온 숙소 등록 칸(drop 을 일정 칸과 같이 쓴다, 한 번에 하나)
     set: Option<usize>, // 열린 설정 물방울(쪽 번호, SET_COMMON = 공통)
     sd: Spring,        // 설정 물방울이 나온 정도 0…1
     ssx: Spring,       // 〃 가로 배율(%) — 덜 감쇠해 출렁인다
@@ -1404,8 +1444,8 @@ impl App {
         }
         let noting = Instant::now() < self.note_until;
         // 일정을 적는 동안엔 몸통을 그대로 두고(칸 자리가 틀어지지 않게) 알림은 칸 아래로 볼록 나와 알린다
-        let up = self.ent_up();
-        self.nb.target = if noting && up { 1.0 } else { 0.0 };
+        let up = self.drop_up();
+        self.nb.target = if noting && self.ent_up() { 1.0 } else { 0.0 };
         let noting = noting && !up;
 
         let bump = if Instant::now() < self.bump_until { (6.0, 2.0) } else { (0.0, 0.0) };
@@ -1497,10 +1537,11 @@ impl App {
         }
         let (rw, rh) = (w.max(self.hold.0), h.max(self.hold.1));
         let neck = self.ed_neck(h);
-        let (rw, rh) = if self.ent_up() || (self.ent.is_some() && self.drop.pos > 0.02) {
-            let d = if self.ent_up() { self.drop.pos.max(1.0) } else { self.drop.pos };
+        let (rw, rh) = if self.drop_up() || ((self.ent.is_some() || self.hf.is_some()) && self.drop.pos > 0.02) {
+            let d = if self.drop_up() { self.drop.pos.max(1.0) } else { self.drop.pos };
             let nb = (ENT_GAP + NOTE_H) * self.nb.pos.max(0.0);
-            (rw.max(ENT_W + 4.0), rh.max(h + ENT_GAP + ENT_H * d + nb + 6.0))
+            let (dw, dh) = if self.hf.is_some() { (HF_W, HF_H) } else { (ENT_W, ENT_H) };
+            (rw.max(dw + 4.0), rh.max(h + ENT_GAP + dh * d + nb + 6.0))
         } else {
             (rw, rh)
         };
@@ -2736,8 +2777,11 @@ impl App {
             }
             g.unclip();
         }
-        if self.ent.is_some() && h >= 0.5 {
+        if self.ent.is_some() && self.hf.is_none() && h >= 0.5 {
             self.draw_entry(h);
+        }
+        if self.hf.is_some() && h >= 0.5 {
+            self.draw_hotel_form(h);
         }
         if h >= 0.5 && self.mode == 7 {
             self.draw_clip(h);
@@ -2949,6 +2993,7 @@ impl App {
         // 처음 고르는 캘린더: 계정의 기본 캘린더(아이디가 메일 주소), 없으면 쓸 수 있는 첫 캘린더
         let cals = &self.caln.cals;
         let cal = cals.iter().position(|c| c.writable && self.caln.accounts.iter().any(|a| *a == c.id)).or_else(|| cals.iter().position(|c| c.writable)).unwrap_or(0);
+        self.hf = None; // ponytail: 물방울 칸은 한 번에 하나 — 적던 숙소 칸은 버린다
         self.ent = Some(Ent { text: String::new(), comp: String::new(), day, min, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, cur: 0, school: false });
         self.drop.target = 1.0;
         self.ent_focus();
@@ -2957,6 +3002,102 @@ impl App {
     /// 일정 칸이 지금 노치 아래에 나와 있다(접어 두거나 닫는 중이 아니다)
     fn ent_up(&self) -> bool {
         self.ent.as_ref().is_some_and(|e| !e.closing && !e.parked)
+    }
+
+    /// 일정 칸이든 숙소 칸이든 물방울 칸이 나와 있다
+    fn drop_up(&self) -> bool {
+        self.ent_up() || self.hf.as_ref().is_some_and(|f| !f.closing && !f.parked)
+    }
+
+    /// 숙소 칸을 연다(일정 칸과 같은 물방울). 적던 일정 칸이 있으면 버린다.
+    unsafe fn hf_open(&mut self, mut f: hotel_ui::Form) {
+        self.ent = None; // ponytail: 물방울 칸은 한 번에 하나
+        f.prev = GetForegroundWindow();
+        self.hf = Some(f);
+        self.drop.target = 1.0;
+        self.hf_focus();
+    }
+
+    /// 숙소 칸이 자판을 받게 한다(일정 칸의 ent_focus 와 같다)
+    unsafe fn hf_focus(&mut self) {
+        TYPING.with(|t| t.set(true));
+        let ex = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
+        SetWindowLongW(self.hwnd, GWL_EXSTYLE, (ex & !WS_EX_NOACTIVATE.0) as i32);
+        let ok = SetForegroundWindow(self.hwnd).as_bool();
+        let _ = SetFocus(self.hwnd);
+        if let Some(f) = self.hf.as_mut() {
+            f.focused = ok || GetForegroundWindow() == self.hwnd;
+            f.caret = Instant::now();
+        }
+        self.dirty = true;
+    }
+
+    /// 자판을 놓는다(노치가 다시 포커스를 뺏지 않게)
+    unsafe fn hf_release(&mut self) {
+        TYPING.with(|t| t.set(false));
+        let ex = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
+        SetWindowLongW(self.hwnd, GWL_EXSTYLE, (ex | WS_EX_NOACTIVATE.0) as i32);
+    }
+
+    unsafe fn hf_close(&mut self) {
+        let Some(f) = self.hf.as_mut() else { return };
+        if f.closing {
+            return;
+        }
+        f.closing = true;
+        let prev = f.prev;
+        self.hf_release();
+        if GetForegroundWindow() == self.hwnd && !prev.0.is_null() && IsWindow(prev).as_bool() {
+            let _ = SetForegroundWindow(prev);
+        }
+        self.drop.target = 0.0;
+        self.dirty = true;
+    }
+
+    /// 다른 창으로 갔다: 칸을 접되 적던 것은 남긴다(예약 링크를 복사하러 갔다 오는 경우)
+    unsafe fn hf_park(&mut self) {
+        let Some(f) = self.hf.as_mut() else { return };
+        f.parked = true;
+        f.focused = false;
+        f.comp.clear();
+        self.hf_release();
+        self.drop.target = 0.0;
+        self.dirty = true;
+    }
+
+    unsafe fn hf_save(&mut self) {
+        let Some(f) = self.hf.as_mut() else { return };
+        if f.save(&self.hotels) {
+            if let Some(tx) = &self.hotel_poke {
+                let _ = tx.send(());
+            }
+            self.face.happy(900);
+            self.hf_close();
+        } else {
+            self.face.slow_blink(300);
+            self.dirty = true;
+        }
+    }
+
+    unsafe fn hf_char(&mut self, c: u32) {
+        let Some(f) = self.hf.as_mut() else { return };
+        if f.char(c) == hotel_ui::Act::Paste {
+            // 클립보드 글(비밀번호 관리 프로그램이 막은 것은 안 읽힌다). 여러 줄이면 첫 줄만.
+            if let Some(t) = clip::capture(self.hwnd, 0, String::new()).and_then(|(i, _)| i.text.filter(|_| !i.files)) {
+                f.insert(t.lines().next().unwrap_or("").trim());
+            }
+        }
+        self.dirty = true;
+    }
+
+    unsafe fn hf_key(&mut self, k: u32) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+        let Some(f) = self.hf.as_mut() else { return };
+        match f.key(k, GetKeyState(VK_SHIFT.0 as i32) < 0) {
+            hotel_ui::Act::Save => self.hf_save(),
+            hotel_ui::Act::Close => self.hf_close(),
+            _ => self.dirty = true,
+        }
     }
 
     /// 다른 창으로 가서 칸을 접어 둔다. 자판은 놓되 적던 글자·날짜는 남는다.
@@ -4446,33 +4587,8 @@ impl App {
         let Some(e) = self.ent.as_ref() else { return };
         let g = &self.g;
         let cx = WIN_W / 2.0;
-        let tt = t.clamp(0.0, 1.3);
-        // 칸: 몸통 아래에서 작게 맺혔다가 커지며 내려온다(스프링이라 끝에서 살짝 '뾱' 튕긴다)
-        let bw = ENT_W * (0.3 + 0.7 * tt.min(1.15));
-        let bh = ENT_H * tt;
-        let top = h + ENT_GAP * tt.min(1.0);
-        if bh < 2.0 {
-            return;
-        }
-        // 목: 몸통 바닥과 칸 위를 잇는 오목한 다리. 붙는 곳은 넓고 가운데는 잘록하다.
-        let edge = 96.0 * tt.min(1.0);
-        let waist = 22.0 * tt.min(1.0) + 6.0;
-        let (y0, y1) = (h - 6.0, top + 6.0);
+        let Some((top, bh)) = drop_blob(g, h, t, ENT_W, ENT_H) else { return };
         let n = 14;
-        let mut pts: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 2);
-        for k in 0..=n {
-            let u = k as f32 / n as f32;
-            let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
-            pts.push((cx - half, y0 + (y1 - y0) * u));
-        }
-        for k in (0..=n).rev() {
-            let u = k as f32 / n as f32;
-            let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
-            pts.push((cx + half, y0 + (y1 - y0) * u));
-        }
-        g.rrect(cx - bw / 2.0 - 1.0, top + 4.0, bw + 2.0, bh, 22.0_f32.min(bh / 2.0), (0.0, 0.0, 0.0), 0.35 * tt.min(1.0)); // 그림자
-        g.poly(&pts, BG, 1.0);
-        g.rrect(cx - bw / 2.0, top, bw, bh, 22.0_f32.min(bh / 2.0), BG, 1.0);
         // 적는 동안 온 알림: 몸통은 그대로 두고 칸 아래로 같은 목 모양의 작은 물방울이 볼록 나와 알린다
         let nt = self.nb.pos.clamp(0.0, 1.3);
         if nt > 0.02 && !e.closing {
@@ -4884,7 +5000,8 @@ impl App {
                 return self.tick();
             }
             Hit::HotelAdd => {
-                if let Some(tx) = &self.hotel_poke { hotel_ui::edit(self.hotels.clone(), tx.clone(), None); }
+                let f = hotel_ui::edit(&self.hotels, None);
+                self.hf_open(f);
                 return self.tick();
             }
             Hit::HotelCheck => {
@@ -4893,8 +5010,15 @@ impl App {
             }
             Hit::HotelView(id) => { self.hotel_selected = Some(id); self.hotel_page = 0; self.dirty = true; return self.tick(); }
             Hit::HotelBack => { self.hotel_selected = None; self.hotel_page = 0; self.dirty = true; return self.tick(); }
-            Hit::HotelEdit(id) => { if let Some(tx) = &self.hotel_poke { hotel_ui::edit(self.hotels.clone(), tx.clone(), Some(id)); } return self.tick(); }
-            Hit::HotelResolve(id) => { if let Some(tx) = &self.hotel_poke { hotel_ui::resolve(self.hotels.clone(), tx.clone(), id); } return self.tick(); }
+            Hit::HotelEdit(id) => { let f = hotel_ui::edit(&self.hotels, Some(id)); self.hf_open(f); return self.tick(); }
+            Hit::HotelResolve(id) => { if let Some(f) = hotel_ui::resolve(&self.hotels, id) { self.hf_open(f); } return self.tick(); }
+            Hit::HfField(i) => {
+                if let Some(f) = self.hf.as_mut() { f.pick(i); }
+                self.hf_focus();
+                return;
+            }
+            Hit::HfSave => { self.hf_save(); return; }
+            Hit::HfClose => { self.hf_close(); return; }
             Hit::HotelOffer(id, k) => {
                 let url = { let s = self.hotels.lock().unwrap(); s.bookings.iter().find(|b| b.id == id).and_then(|b| s.reports.get(&id).and_then(|r| hotel::prices(r, &b.currency).get(k).map(|o| o.url.clone()))) };
                 if let Some(url) = url.filter(|u| hotel::safe_url(u)) { shelf::open(&url); }
@@ -5116,7 +5240,7 @@ impl App {
             Hit::Line(t) => Cmd::Seek(t as i64),
             Hit::Shuffle => Cmd::Shuffle,
             Hit::Repeat => Cmd::Repeat,
-            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelToggle(_) | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
+            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelToggle(_) | Hit::HfField(_) | Hit::HfSave | Hit::HfClose | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
         };
         let _ = self.tx.send(cmd);
     }
@@ -5380,6 +5504,7 @@ unsafe fn run() -> Result<()> {
         arr: [Spring::new(0.0, 320.0, 0.42), Spring::new(0.0, 320.0, 0.42)],
         ent: None,
         drop: Spring::new(0.0, 210.0, 0.5),
+        hf: None,
         set: None,
         sd: Spring::new(0.0, 210.0, 0.5),
         ssx: Spring::new(100.0, 320.0, 0.24),
@@ -5643,7 +5768,6 @@ unsafe fn run() -> Result<()> {
                 return Ok(());
             }
             // 설정창이 열려 있으면 Tab·Esc 같은 자판을 그 창이 먼저 받는다
-            if hotel_ui::hwnd().is_some_and(|h| IsDialogMessageW(h, &msg).as_bool()) { continue; }
             if settings::hwnd().is_some_and(|h| IsDialogMessageW(h, &msg).as_bool()) {
                 continue;
             }
@@ -5702,7 +5826,11 @@ unsafe fn run() -> Result<()> {
                             app.ed_pop();
                             app.ed_hold = true;
                         }
-                        if let Some(e) = app.ent.as_mut().filter(|e| e.parked && !e.closing) {
+                        if let Some(f) = app.hf.as_mut().filter(|f| f.parked && !f.closing) {
+                            f.parked = false; // 접어 둔 숙소 칸을 숙소 쪽과 함께 다시 꺼낸다
+                            app.page = 10;
+                            app.drop.target = 1.0;
+                        } else if let Some(e) = app.ent.as_mut().filter(|e| e.parked && !e.closing) {
                             e.parked = false; // 접어 둔 일정 칸을 달력 쪽과 함께 다시 꺼낸다
                             app.page = 3;
                             app.cal_sel = e.day;
@@ -5731,7 +5859,7 @@ unsafe fn run() -> Result<()> {
                             app.cal_sel = e.day;
                         }
                         app.dirty = true;
-                    } else if app.ent_up() && my > app.h.pos {
+                    } else if app.drop_up() && my > app.h.pos {
                         // 일정 칸 위에서 굴린 것은 쪽을 넘기지 않는다
                     } else if app.qopen && mx >= r[0] && mx < r[2] && my >= r[1] && my < r[3] {
                         // 목록 위에서 굴리면 목록만 넘긴다(쪽은 그대로)
@@ -5743,7 +5871,7 @@ unsafe fn run() -> Result<()> {
                     }
                 }
                 Ev::Leave if std::env::var("NOTCH_CAT_SHOT").is_ok() => {} // 시험 중엔 마우스가 없어도 펼친 채로
-                Ev::Leave if app.ent_up() => app.tracking = false, // 적는 동안은 마우스가 나가도 펼친 채로
+                Ev::Leave if app.drop_up() => app.tracking = false, // 적는 동안은 마우스가 나가도 펼친 채로
                 Ev::Leave if app.saved_hold.is_some() => app.tracking = false, // 막 저장했다: 넣은 일정이 보이게 잠깐 펼친 채로
                 Ev::Leave if ed_live() => {
                     // 편집 창이 노치 위를 덮어도 접지 않는다(창을 닫으면 그때 마우스가 밖이면 접는다)
@@ -5901,12 +6029,32 @@ unsafe fn run() -> Result<()> {
                         _ => app.click(x, y),
                     }
                 }
+                Ev::Char(c) if app.hf.is_some() => app.hf_char(c),
+                Ev::Key(k) if app.hf.is_some() => app.hf_key(k),
                 Ev::Char(c) => app.ent_char(c),
                 Ev::Key(k) => app.ent_key(k),
                 Ev::Tab(d) => app.turn(d),
                 Ev::Space => {
                     app.trim_toggle();
                     app.tick()
+                }
+                Ev::Text(t) if app.hf.is_some() => {
+                    if let Some(f) = app.hf.as_mut() {
+                        f.insert(&t);
+                        f.caret = Instant::now();
+                    }
+                    app.dirty = true;
+                }
+                Ev::Comp(t) if app.hf.is_some() => {
+                    if let Some(f) = app.hf.as_mut() {
+                        f.comp = t;
+                        f.caret = Instant::now();
+                    }
+                    app.dirty = true;
+                }
+                Ev::Blur if app.hf.is_some() => {
+                    app.hf_park();
+                    app.leave();
                 }
                 Ev::Text(t) => {
                     if let Some(e) = app.ent.as_mut() {

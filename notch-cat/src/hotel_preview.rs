@@ -135,6 +135,27 @@ fn hotel_panel_snapshot() {
         );
         gfx.capture_test_frame(&dir.join("providers.raw")).unwrap();
 
+        // 등록 칸(물방울): 숙소 판 아래로 나온 모습
+        let mut form = hotel_ui::Form::new(hotel_ui::Mode::Edit(None));
+        form.vals[0] = "예시 · 서울 호텔".into();
+        form.vals[1] = "https://example.com/booking/very/long/link/that/needs/to/scroll/to/the/end".into();
+        form.focus = 1;
+        form.focused = true;
+        form.error = "시험용 예시 · 실제 예약이 아닙니다".into();
+        gfx.begin();
+        gfx.rrect(350.0, 0.0, 860.0, 420.0, 24.0, BG, 1.0);
+        let fh = draw_hotel_form(&gfx, &form, 420.0, 1.0, (-1.0, -1.0));
+        assert_eq!(fh.len(), 13); // 닫기 + 글자 칸 10 + 국내 + 저장
+        gfx.capture_test_frame(&dir.join("form.raw")).unwrap();
+        // 호텔 고르기
+        let c = |p: &str, n: &str, d: &str| hotel::Candidate { provider: p.into(), id: "1".into(), name: n.into(), detail: d.into() };
+        let mut pick = hotel_ui::Form::new(hotel_ui::Mode::Hotels(1, vec![c("trivago", "예시 호텔 서울", "서울 중구"), c("마이리얼트립", "예시 호텔 부산", "부산 해운대구")]));
+        pick.focus = 1;
+        gfx.begin();
+        gfx.rrect(350.0, 0.0, 860.0, 420.0, 24.0, BG, 1.0);
+        assert_eq!(draw_hotel_form(&gfx, &pick, 420.0, 1.0, (-1.0, -1.0)).len(), 4);
+        gfx.capture_test_frame(&dir.join("pick.raw")).unwrap();
+
         let b = &mut state.bookings[0];
         b.trivago_id.clear();
         let report = state.reports.get_mut(&b.id).unwrap();
