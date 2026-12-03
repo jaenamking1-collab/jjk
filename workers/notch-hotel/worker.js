@@ -1,0 +1,343 @@
+// 노치 숙소 가격 감시(공유). 노치 여러 대가 같은 목록을 보고, 가격 조회·알림 판단·기록은 여기서 한 번만 한다.
+// 주소: /<공유 열쇠>/state · put · del/<id> · pause · check · import
+// 열쇠는 그대로 저장하지 않고 sha256 으로 Durable Object 이름만 정한다.
+// 조회 규칙은 notch-cat/src/hotel.rs 를 옮긴 것: 업체별 참고 최저가, 한국 시각 08~23시에만 알림.
+
+const TRIVAGO = 'https://mcp.trivago.com/mcp';
+const MRT = 'https://mcp-servers.myrealtrip.com/mcp';
+const HOUR = 3600e3, RETRY = 1800e3, TICK = 5 * 60e3;
+const PER_TICK = 4;        // 한 번 깰 때 조회할 숙소 수(무료 요청 50개 한도 안)
+const MAX = 30, HIST = 24 * 120, ALERTS = 50;
+
+export default {
+  async fetch(req, env) {
+    const key = new URL(req.url).pathname.split('/')[1] || '';
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) return new Response('노치 숙소 가격', { status: 404 });
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    return env.HOME.get(env.HOME.idFromName(h)).fetch(req);
+  },
+};
+
+const json = (v, s = 200) => new Response(JSON.stringify(v), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+// ── 순수 규칙(시험 대상) ─────────────────────────────
+export const DIGITS = { KRW: 0, JPY: 0, VND: 0, CLP: 0, KWD: 3, BHD: 3, JOD: 3, OMR: 3, TND: 3, USD: 2, EUR: 2, GBP: 2, CNY: 2, HKD: 2, TWD: 2, AUD: 2, CAD: 2, CHF: 2, SGD: 2, THB: 2, MYR: 2, NZD: 2, PHP: 2, IDR: 2, INR: 2 };
+/** "12,345.67" → 최소 단위 정수. 소수 자리가 통화보다 많거나 숫자가 아니면 null */
+export function money(s, cur) {
+  const d = DIGITS[cur];
+  if (d === undefined) return null;
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(s).trim().replace(/,/g, ''));
+  if (!m || (m[2] || '').length > d) return null;
+  const n = Number(m[1]) * 10 ** d + Number((m[2] || '').padEnd(d, '0') || 0);
+  return Number.isSafeInteger(n) ? n : null;
+}
+/** 한국 시각 [날(에포크 일), 분] — 서버 시간대와 무관 */
+export const kst = (t = Date.now()) => { const k = t + 9 * HOUR; return [Math.floor(k / 864e5), Math.floor((k % 864e5) / 60e3)]; };
+export const quiet = min => !(min >= 480 && min < 1380);
+const day = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? Math.floor(Date.parse(s + 'T00:00:00Z') / 864e5) : NaN;
+const stopMin = s => { const m = /^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)$/.exec(s || ''); return m ? day(m[1]) * 1440 + +m[2] * 60 + +m[3] : NaN; };
+export const active = (b, t = Date.now()) => { const [d, m] = kst(t); return b.enabled !== false && day(b.arrival) >= d && stopMin(b.stop || `${b.arrival} 00:00`) > d * 1440 + m; };
+const nameKey = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** 이름과 옛 이름 "새 이름(구: 옛 이름)" 을 모두 비교 열쇠로 */
+const aliases = name => {
+  const out = [nameKey(name)];
+  const m = /^(.*?)\(구:([^)]*)\)/.exec(name || '') ;
+  if (m) out.push(nameKey(m[1]), nameKey(m[2]));
+  else if ((name || '').includes('구:')) out.push(nameKey(name.split('구:')[1].split(')')[0]));
+  return [...new Set(out.filter(Boolean))];
+};
+/** 이름(별칭 포함)이 정확히 하나만 같을 때만 고른다(비슷한 이름은 사용자가 고른다) */
+export function unique(names, provider, cs) {
+  const keys = new Set(names.flatMap(aliases));
+  const hit = new Map();
+  for (const c of cs) if (c.provider === provider && aliases(c.name).some(k => keys.has(k))) hit.set(c.id, c);
+  return hit.size === 1 ? [...hit.values()][0] : null;
+}
+const PROVIDERS = { agoda: 'agoda', agodacom: 'agoda', 아고다: 'agoda', tripcom: 'tripcom', 트립닷컴: 'tripcom', hotelscom: 'hotelscom', 호텔스닷컴: 'hotelscom',
+  bookingcom: 'bookingcom', 부킹닷컴: 'bookingcom', expedia: 'expedia', expediacom: 'expedia', 익스피디아: 'expedia', myrealtrip: 'myrealtrip', myrealtripcom: 'myrealtrip', 마이리얼트립: 'myrealtrip' };
+export const providerKey = n => PROVIDERS[nameKey(n)] || nameKey(n);
+/** 아직 호텔이 연결되지 않은 서비스의 후보(사용자가 한 번 고른다) */
+export const pending = (b, cands) => cands.filter(c => c.provider === 'trivago' ? !b.trivago_id : c.provider === '마이리얼트립' ? !b.mrt_id : false);
+export function parseTrivago(v, b) {
+  const cs = [], os = [];
+  for (const a of v?.accommodations || []) {
+    if (!a.accommodation_id) continue;
+    cs.push({ provider: 'trivago', id: a.accommodation_id, name: a.accommodation_name || '', detail: a.country_city || '' });
+    if (a.accommodation_id !== b.trivago_id || a.arrival !== b.arrival || a.departure !== b.departure) continue;
+    for (const d of a.deals || []) {
+      if (d.currency !== b.currency) continue; // 다른 통화는 환산하지 않는다
+      const total = money(String(d.price_per_stay || '').replace(/[^\d.,]/g, ''), d.currency);
+      if (!total) continue;
+      os.push({ provider: d.advertiser || '', room: '대표 최저가 · 객실 미확인', detail: (d.price_attributes || []).map(p => p.name).filter(Boolean).join(' · '),
+        total, currency: d.currency, url: d.deal_url || '', confirmed: false });
+    }
+  }
+  return [cs, os];
+}
+export function parseMrt(v, b) {
+  if (b.rooms !== 1 || (b.ages || []).length || b.currency !== 'KRW') return [];
+  const p = v?.searchParams || {};
+  if (v?.success !== true || v?.property?.gid !== b.mrt_id || p.checkIn !== b.arrival || p.checkOut !== b.departure
+    || p.adultCount !== b.adults || p.childCount !== 0 || v.noRoomsAvailable === true) return [];
+  const out = [];
+  for (const r of v.rooms || []) {
+    const rp = r.ratePlan || {};
+    if (rp.status !== 'ON_SALE') continue;
+    const total = money(String(rp.totalPrice ?? ''), 'KRW');
+    if (!total) continue;
+    const attrs = (r.attributes || []).map(a => a.title).filter(Boolean).sort();
+    out.push({ provider: '마이리얼트립', room: r.roomName || '', detail: attrs.join(' · '), total, currency: 'KRW', url: v.property?.shareWebLink || '',
+      confirmed: String(rp.priceDescription || '').includes('세금포함') && r.isFreeCancellation != null });
+  }
+  return out;
+}
+/** 업체마다 가장 싼 것 하나, 싼 순서 */
+export function prices(offers, cur) {
+  const best = new Map();
+  for (const o of offers) {
+    if (o.currency !== cur || !(o.total > 0)) continue;
+    const k = providerKey(o.provider), old = best.get(k);
+    if (!old || o.total < old.total) best.set(k, o);
+  }
+  return [...best.values()].sort((a, b) => a.total - b.total);
+}
+export const lower = (b, o) => o.currency === b.currency && o.total > 0 && (b.alerted ?? b.paid) - o.total >= b.min_drop;
+export function amount(n, cur) {
+  const d = DIGITS[cur] ?? 2, f = 10 ** d;
+  const main = Math.floor(n / f).toLocaleString('en-US');
+  return `${main}${d ? '.' + String(n % f).padStart(d, '0') : ''} ${cur}`;
+}
+/** 알림 글. 같은 객실 확정가가 아니므로 '하락'이라 하지 않는다 */
+export function note(b, o) {
+  return { app: '숙소 가격 · 참고 최저가', title: `${b.name} · 참고 최저가 ${amount(o.total, o.currency)}`,
+    body: `기준보다 ${amount((b.alerted ?? b.paid) - o.total, b.currency)} 낮음 · ${o.provider} · 객실·취소·세금 조건 확인 필요` };
+}
+/** 한 번 조회한 결과를 예약에 반영한다. 돌려주는 것: [새 예약, 알림 또는 null] */
+export function apply(b, offers, t = Date.now()) {
+  const n = { ...b };
+  const ranked = prices(offers, b.currency);
+  if (!ranked.length) return [n, null];
+  n.last_price = ranked[0].total;
+  if (!b.paid) { n.paid = ranked[0].total; n.paid_auto = true; return [n, null]; } // 첫 값은 기준만 잡는다
+  if (quiet(kst(t)[1])) return [n, null]; // 밤에는 알린 것으로 적지 않는다 → 아침에 다시 판단
+  const o = ranked.find(o => lower(b, o));
+  if (!o) return [n, null];
+  n.alerted = o.total;
+  return [n, { ...note(b, o), t, bid: b.id, total: o.total, provider: o.provider }];
+}
+
+// ── MCP 호출 ─────────────────────────────────────
+function rpcParse(raw, id) {
+  const pick = s => { try { const v = JSON.parse(s); return v.id === id ? v : null; } catch { return null; } };
+  let v = raw.trimStart().startsWith('{') ? pick(raw) : null;
+  if (!v) for (const ev of raw.replace(/\r\n/g, '\n').split('\n\n')) {
+    const data = ev.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
+    if ((v = pick(data))) break;
+  }
+  if (!v) throw new Error('가격 응답 형식을 읽지 못했습니다');
+  if (v.error) throw new Error('가격 서비스가 요청을 처리하지 못했습니다');
+  return v.result || {};
+}
+/** 도구 결과에서 데이터만 꺼낸다 */
+export function payload(r) {
+  if (r.isError) throw new Error('가격 서비스가 조회 오류를 반환했습니다');
+  if (r.structuredContent && typeof r.structuredContent === 'object') return r.structuredContent;
+  for (const c of r.content || []) if (c.type === 'text') try { return JSON.parse(c.text); } catch {}
+  throw new Error('가격 서비스가 읽을 수 있는 데이터를 반환하지 않았습니다');
+}
+export { rpcParse };
+async function mcp(url) {
+  let sid = null, next = 0;
+  const send = async (method, params, note) => {
+    const body = { jsonrpc: '2.0', method }; if (!note) body.id = ++next; if (params) body.params = params;
+    const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-03-26', 'user-agent': 'notch-cat' };
+    if (sid) h['mcp-session-id'] = sid;
+    const r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(40e3) });
+    if (r.status === 429) throw new Error('조회가 많아 서비스가 잠시 제한했습니다');
+    if (r.status === 403) throw new Error('서비스가 접속을 거절했습니다');
+    if (r.status < 200 || r.status > 299) throw new Error(`가격 서비스가 정상 응답하지 않았습니다 (${r.status})`);
+    sid = r.headers.get('mcp-session-id') || sid;
+    if (note) return null;
+    const raw = await r.text();
+    if (raw.length > 12 << 20) throw new Error('가격 응답이 너무 큽니다');
+    return rpcParse(raw, body.id);
+  };
+  await send('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'notch-cat', version: '0.1.0' } });
+  await send('notifications/initialized', null, true);
+  return async (name, args) => payload(await send('tools/call', { name, arguments: args }));
+}
+export const mrtMatches = (v, b) => { const p = v?.searchParams || {};
+  return v?.success === true && v?.property?.gid === b.mrt_id && p.checkIn === b.arrival && p.checkOut === b.departure && p.adultCount === b.adults && p.childCount === (b.ages || []).length; };
+/** trivago 결과를 담는다. 호텔이 아직 안 정해졌으면 이름(별칭 포함)이 하나만 맞을 때 정한다 */
+function addTrivago(r, n, v, names) {
+  const [cs] = parseTrivago(v, n);
+  if (!n.trivago_id) { const c = unique(names, 'trivago', cs); if (c) { n.trivago_id = c.id; n.trivago_query = c.name; } }
+  else { const c = cs.find(c => c.id === n.trivago_id); if (c) n.trivago_query = c.name; }
+  for (const o of parseTrivago(v, n)[1]) if (!r.offers.some(x => x.provider === o.provider && x.total === o.total)) r.offers.push(o); // 같은 결과를 두 번 담지 않는다
+  for (const c of cs) if (!r.candidates.some(o => o.provider === c.provider && o.id === c.id)) r.candidates.push(c);
+}
+// 순서(Codex c46b59d 와 같다): trivago 이름 검색 → 마이리얼트립(호텔 이름·위치 확인) → 그 이름으로 trivago 다시 맞추기 → 3곳 미만이면 위치 주변 검색
+async function check(b) {
+  const r = { candidates: [], offers: [], errors: [] };
+  const n = { ...b };
+  const names = [b.name, ...(b.trivago_query ? [b.trivago_query] : [])];
+  const query = b.trivago_query || b.name;
+  const common = { arrival: b.arrival, departure: b.departure, adults: b.adults, children: (b.ages || []).length, children_ages: (b.ages || []).join('-'), rooms: b.rooms, country: 'KR', currency: b.currency, language: 'KO_KR' };
+  let tv = null, first = null, identity = null;
+  try {
+    tv = await mcp(TRIVAGO);
+    first = await tv('trivago-accommodation-search', { ...common, query });
+    addTrivago(r, n, first, names);
+  } catch (e) { r.errors.push('트리바고: ' + e.message); }
+  try {
+    const call = await mcp(MRT);
+    if (!n.mrt_id) {
+      const v = await call('searchStays', { keyword: query, checkIn: b.arrival, checkOut: b.departure, adultCount: b.adults, childCount: (b.ages || []).length, isDomestic: !!b.domestic, size: 5 });
+      const cs = (v?.stays || []).filter(s => Number.isSafeInteger(s.gid)).map(s => ({ provider: '마이리얼트립', id: String(s.gid), name: s.name || '', detail: s.description || '' }));
+      n.mrt_id = Number(unique(names, '마이리얼트립', cs)?.id) || 0;
+      for (const c of cs) if (!r.candidates.some(o => o.provider === c.provider && o.id === c.id)) r.candidates.push(c);
+    }
+    if (n.mrt_id) {
+      const v = await call('getStayDetail', { gid: n.mrt_id, checkIn: b.arrival, checkOut: b.departure, adultCount: b.adults, childCount: (b.ages || []).length });
+      if (mrtMatches(v, n)) {
+        if (v.property?.name) names.push(v.property.name);
+        r.offers.push(...parseMrt(v, n)); identity = v;
+      }
+    }
+  } catch (e) { r.errors.push('마이리얼트립: ' + e.message); }
+  if (first) addTrivago(r, n, first, names);
+  if (first && tv && identity && prices(r.offers, b.currency).filter(o => providerKey(o.provider) !== 'myrealtrip').length < 3) {
+    const lat = identity.location?.latitude, lon = identity.location?.longitude;
+    try {
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+        addTrivago(r, n, await tv('trivago-accommodation-radius-search', { ...common, latitude: lat, longitude: lon }), names);
+      else if (lat == null && nameKey(names.at(-1)) !== nameKey(query))
+        addTrivago(r, n, await tv('trivago-accommodation-search', { ...common, query: names.at(-1) }), names);
+    } catch (e) { r.errors.push('트리바고 보조 검색: ' + e.message); }
+  }
+  r.offers.sort((a, b) => a.total - b.total);
+  const ranked = prices(r.offers, b.currency), wait = pending(n, r.candidates);
+  r.message = r.errors.length ? r.errors.join(' / ')
+    : wait.length ? `현재 ${ranked.length}곳 · 미연결 가격 서비스의 호텔을 선택해 주세요`
+    : !ranked.length ? '현재 조회 가능한 가격이 없습니다' : `현재 ${ranked.length}곳 비교 · 1시간마다 갱신 · 알림 08:00~23:00`;
+  return [n, r];
+}
+async function usdKrw() {
+  try {
+    const v = await (await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(15e3) })).json();
+    return typeof v?.rates?.KRW === 'number' ? v.rates.KRW : null;
+  } catch { return null; }
+}
+
+// ── 저장소 ────────────────────────────────────────
+export class Home {
+  constructor(ctx) { this.ctx = ctx; this.st = ctx.storage; }
+  async get(k, d) { return (await this.st.get(k)) ?? d; }
+
+  async fetch(req) {
+    const parts = new URL(req.url).pathname.split('/').slice(2);
+    const op = parts[0] || 'state';
+    if (req.method === 'GET' && op === 'state') return json(await this.state());
+    if (req.method !== 'POST') return json({ error: '없는 길' }, 404);
+    let body = {};
+    try { const raw = await req.text(); if (raw.length > 200000) throw 0; body = raw ? JSON.parse(raw) : {}; } catch { return json({ error: '형식 오류' }, 400); }
+    const bs = await this.get('bookings', []);
+    const reports = await this.get('reports', {});
+    if (op === 'put') {
+      if (!valid(body)) return json({ error: '등록 정보를 확인해 주세요' }, 400);
+      const i = bs.findIndex(b => b.id === body.id);
+      if (i < 0 && bs.length >= MAX) return json({ error: `숙소는 ${MAX}개까지 등록할 수 있습니다` }, 400);
+      if (i < 0) bs.push(body); else bs[i] = body;
+      delete reports[body.id];
+      await this.st.put({ bookings: bs, reports, ['due:' + body.id]: 0 });
+      await this.wake();
+    } else if (op === 'del') {
+      const id = Number(parts[1]);
+      delete reports[id];
+      await this.st.put({ bookings: bs.filter(b => b.id !== id), reports });
+      await this.st.delete(['hist:' + id, 'due:' + id]);
+    } else if (op === 'pause') {
+      await this.st.put('paused', !!body.paused);
+      if (!body.paused) await this.wake();
+    } else if (op === 'check') {
+      const due = {};
+      for (const b of bs) due['due:' + b.id] = 0;
+      if (bs.length) await this.st.put(due);
+      await this.wake();
+    } else if (op === 'import') {
+      // 처음 한 번: PC에 남아 있던 목록을 올린다. 이미 목록이 있으면 받지 않는다(덮어쓰기 방지).
+      if (bs.length) return json({ error: '이미 공유 목록이 있습니다' }, 409);
+      const list = (body.bookings || []).filter(valid).slice(0, MAX);
+      const due = {};
+      for (const b of list) due['due:' + b.id] = 0;
+      await this.st.put({ bookings: list, ...due });
+      await this.wake();
+    } else return json({ error: '없는 길' }, 404);
+    return json(await this.state());
+  }
+
+  async state() {
+    const bs = await this.get('bookings', []);
+    const hist = {};
+    for (const b of bs) hist[b.id] = (await this.get('hist:' + b.id, [])).slice(-200);
+    return { bookings: bs, reports: await this.get('reports', {}), hist, alerts: await this.get('alerts', []), paused: await this.get('paused', false), now: Date.now() };
+  }
+
+  async wake() {
+    const a = await this.st.getAlarm();
+    if (!a || a > Date.now() + 2000) await this.st.setAlarm(Date.now() + 1000);
+  }
+
+  async alarm() {
+    try { await this.tick(); } finally {
+      if ((await this.get('bookings', [])).length) await this.st.setAlarm(Date.now() + TICK);
+    }
+  }
+
+  async tick() {
+    if (await this.get('paused', false)) return;
+    const now = Date.now();
+    const bs = await this.get('bookings', []);
+    const due = [];
+    for (const b of bs) if (active(b, now) && (await this.get('due:' + b.id, 0)) <= now) due.push(b);
+    if (!due.length) return;
+    const fx = await usdKrw();
+    for (const snap of due.slice(0, PER_TICK)) {
+      const [found, rep] = await check(snap);
+      const t = Date.now();
+      // 조회 중 고쳐졌거나 지워졌으면 이 결과는 버린다
+      const cur = await this.get('bookings', []);
+      const i = cur.findIndex(b => b.id === snap.id);
+      if (i < 0 || JSON.stringify(cur[i]) !== JSON.stringify(snap) || await this.get('paused', false)) continue;
+      const [next, alert] = apply(found, rep.offers, t);
+      cur[i] = next;
+      const reports = await this.get('reports', {});
+      const ranked = prices(rep.offers, snap.currency);
+      reports[snap.id] = { ...rep, checked: t, previous: snap.last_price ?? null };
+      const put = { bookings: cur, reports, ['due:' + snap.id]: t + (rep.errors.length ? RETRY : HOUR) };
+      if (ranked.length) {
+        const h = await this.get('hist:' + snap.id, []);
+        const conf = ranked.find(o => o.confirmed);
+        h.push({ t, low: ranked[0].total, by: ranked[0].provider, conf: conf ? conf.total : null, fx, partial: rep.errors.length > 0 });
+        put['hist:' + snap.id] = h.slice(-HIST);
+      }
+      if (alert) {
+        const al = await this.get('alerts', []);
+        al.push({ ...alert, id: crypto.randomUUID() });
+        put.alerts = al.slice(-ALERTS);
+        put.alertlog = [...(await this.get('alertlog', [])), { t, bid: snap.id, total: alert.total, base: snap.alerted ?? snap.paid, provider: alert.provider, fx }].slice(-2000);
+      }
+      await this.st.put(put);
+    }
+  }
+}
+function valid(b) {
+  const ok = b && Number.isSafeInteger(b.id) && b.id > 0 && typeof b.name === 'string' && b.name.trim() && b.name.length <= 500
+    && day(b.arrival) < day(b.departure) && day(b.departure) - day(b.arrival) <= 90
+    && Number.isInteger(b.adults) && b.adults >= 1 && b.adults <= 32 && Number.isInteger(b.rooms) && b.rooms >= 1 && b.rooms <= 6 && b.rooms <= b.adults
+    && Array.isArray(b.ages) && b.ages.length <= 32 && b.ages.every(a => Number.isInteger(a) && a >= 0 && a <= 17)
+    && DIGITS[b.currency] !== undefined && Number.isSafeInteger(b.paid) && b.paid >= 0 && Number.isSafeInteger(b.min_drop) && b.min_drop > 0
+    && (!b.original || /^https:\/\/[^/@\s]+/.test(b.original));
+  return !!ok && JSON.stringify(b).length < 20000;
+}
+export { valid };

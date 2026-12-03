@@ -1,0 +1,63 @@
+// node --test worker.test.mjs — 가격 규칙 시험(네트워크 없음)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active } from './worker.js';
+const tv = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/trivago.json', import.meta.url)));
+const mrt = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/myrealtrip.json', import.meta.url)));
+const B = () => ({ id: 1, name: '롯데호텔 서울', arrival: '2027-01-20', departure: '2027-01-22', adults: 2, ages: [], rooms: 1, paid: 900000, currency: 'KRW', min_drop: 1000, trivago_id: '100-155465', mrt_id: 2680934, enabled: true });
+const at = (h, m) => Date.UTC(2027, 0, 10, h - 9, m); // 한국 시각 h:m
+
+test('금액·시각', () => {
+  assert.equal(money('12,345.67', 'USD'), 1234567); assert.equal(money('1.1', 'KRW'), null); assert.equal(money('-1', 'USD'), null);
+  assert.deepEqual([7*60+59, 480, 22*60+59, 1380].map(quiet), [true, false, false, true]);
+  assert.equal(kst(at(23, 5))[1], 23 * 60 + 5);
+});
+test('비슷한 이름은 자동으로 고르지 않는다', () => {
+  const cs = [{ provider: 'trivago', id: 'a', name: '롯데 호텔 서울' }, { provider: 'trivago', id: 'b', name: '롯데호텔 서울 이그제큐티브' }];
+  assert.equal(unique(['롯데호텔 서울'], 'trivago', cs).id, 'a');
+  assert.equal(unique(['롯데호텔'], 'trivago', cs), null);
+  assert.equal(unique(['롯데호텔 서울'], 'trivago', [...cs, { provider: 'trivago', id: 'c', name: '롯데호텔서울' }]), null);
+  // 옛 이름으로 등록해도 '새 이름(구: 옛 이름)' 후보 하나면 맞춘다
+  assert.equal(unique(['그랜드 호텔'], 'trivago', [{ provider: 'trivago', id: 'n', name: '뉴 호텔(구: 그랜드 호텔)' }]).id, 'n');
+  assert.deepEqual(pending({ trivago_id: '', mrt_id: 5 }, [...cs, { provider: '마이리얼트립', id: '5', name: 'x' }]).map(c => c.id), ['a', 'b']);
+});
+test('trivago 는 참고가, 날짜·호텔이 다르면 버린다', () => {
+  const [, os] = parseTrivago(tv, B());
+  assert.equal(os.length, 3); assert.ok(os.every(o => !o.confirmed));
+  assert.equal(prices(os, 'KRW')[0].total, 720154);
+  assert.equal(parseTrivago(tv, { ...B(), arrival: '2027-01-21' })[1].length, 0);
+  assert.equal(parseTrivago(tv, { ...B(), trivago_id: 'x' })[1].length, 0);
+  assert.equal(parseTrivago(tv, { ...B(), currency: 'USD' })[1].length, 0);
+});
+test('업체 이름이 달라도 같은 업체는 하나로', () => {
+  assert.equal(providerKey('Trip.com'), providerKey('트립닷컴'));
+  const ranked = prices([{ provider: 'Trip.com', total: 3, currency: 'KRW' }, { provider: '트립닷컴', total: 2, currency: 'KRW' }, { provider: 'Klook', total: 5, currency: 'KRW' }], 'KRW');
+  assert.deepEqual(ranked.map(o => o.total), [2, 5]);
+  assert.ok(mrtMatches(mrt, B())); assert.ok(!mrtMatches(mrt, { ...B(), ages: [3] }));
+});
+test('마이리얼트립은 같은 조건일 때만 세금 포함 총액', () => {
+  const os = parseMrt(mrt, B());
+  assert.equal(os[0].total, 781426); assert.ok(os[0].confirmed);
+  for (const w of [{ adults: 3 }, { rooms: 2, adults: 2 }, { ages: [5] }, { departure: '2027-01-23' }, { mrt_id: 1 }]) assert.equal(parseMrt(mrt, { ...B(), ...w }).length, 0);
+});
+test('첫 값은 기준만, 밤엔 알리지도 적지도 않고, 아침에 알린다, 같은 값은 다시 안 알린다', () => {
+  const offers = [...parseTrivago(tv, B())[1], ...parseMrt(mrt, B())];
+  let [b, a] = apply({ ...B(), paid: 0 }, offers, at(12, 0));
+  assert.equal(a, null); assert.equal(b.paid, 720154); assert.ok(b.paid_auto);
+  const cheap = [{ ...offers[0], total: 700000 }];
+  [b, a] = apply(b, cheap, at(23, 0)); assert.equal(a, null); assert.equal(b.alerted, undefined);
+  [b, a] = apply(b, cheap, at(7, 59)); assert.equal(a, null);
+  [b, a] = apply(b, cheap, at(8, 0)); assert.ok(a); assert.equal(b.alerted, 700000);
+  assert.ok(!a.title.includes('하락') && a.body.includes('20,154 KRW 낮음') && a.body.includes('조건 확인 필요'));
+  [b, a] = apply(b, cheap, at(9, 0)); assert.equal(a, null);
+  [b, a] = apply(b, [{ ...cheap[0], total: 699500 }], at(10, 0)); assert.equal(a, null); // 하락액 1,000 미만
+  [b, a] = apply(b, [{ ...cheap[0], total: 650000 }], at(22, 59)); assert.ok(a);
+});
+test('응답 형식·입력 검사·감시 기간', () => {
+  assert.deepEqual(payload(rpcParse('event: message\ndata: {"id":2,"result":{"structuredContent":{"a":1}}}\n\n', 2)), { a: 1 });
+  assert.throws(() => rpcParse('{"id":3,"result":{}}', 2)); assert.throws(() => rpcParse('{"id":2,"error":{}}', 2));
+  assert.throws(() => payload(rpcParse('{"id":2,"result":{"isError":true}}', 2))); assert.deepEqual(rpcParse('{"id":1,"result":{"protocolVersion":"x"}}', 1), { protocolVersion: 'x' });
+  assert.ok(valid(B())); assert.ok(!valid({ ...B(), rooms: 3 })); assert.ok(!valid({ ...B(), original: 'http://x' })); assert.ok(!valid({ ...B(), ages: [18] }));
+  assert.ok(active(B(), at(12, 0))); assert.ok(!active({ ...B(), stop: '2027-01-17 18:00' }, Date.UTC(2027, 0, 17, 9, 0)));
+});

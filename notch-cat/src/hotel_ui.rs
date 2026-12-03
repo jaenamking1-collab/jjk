@@ -396,9 +396,13 @@ unsafe fn read(f: &Form, old: &Option<Booking>) -> std::result::Result<Booking, 
             b.trivago_query = old.trivago_query.clone();
             b.mrt_id = old.mrt_id;
             b.last_price = old.last_price;
+            b.paid_auto = old.paid_auto && b.paid == old.paid;
             if b.paid == old.paid && b.min_drop == old.min_drop {
                 b.alerted = old.alerted;
             }
+        } else if old.paid_auto && b.paid == old.paid {
+            // 옛 조건에서 자동으로 잡은 기준가를 새 조건에 붙이지 않는다
+            b.paid = 0;
         }
     }
     Ok(b)

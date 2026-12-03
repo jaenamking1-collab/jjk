@@ -100,10 +100,15 @@ unsafe fn draw_hotel_panel(
         } else {
             format!("기준 {}", hotel::amount(b.paid, &b.currency))
         };
-        let previous = report
-            .previous
-            .map(|n| format!(" · 이전 {}", hotel::amount(n, &b.currency)))
-            .unwrap_or_default();
+        // 최근 조회 최저가 흐름(오래된 것 → 지금)과 그때 환율(원화가 환율 따라 움직이는지 보려고)
+        let hist = state.hist.get(&b.id).map(|h| &h[h.len().saturating_sub(4)..]).unwrap_or(&[]);
+        let previous = if hist.len() > 1 {
+            let flow = hist.iter().filter_map(|h| h["low"].as_u64()).map(|n| hotel::amount(n, &b.currency).split(' ').next().unwrap_or("").to_string()).collect::<Vec<_>>().join(" → ");
+            let fx = hist.last().and_then(|h| h["fx"].as_f64()).map(|x| format!(" · 1달러 {x:.0}원")).unwrap_or_default();
+            format!(" · 최저 흐름 {flow}{fx}")
+        } else {
+            String::new()
+        };
         g.text(
             &format!("{} → {} · {}{}", b.arrival, b.departure, baseline, previous),
             &g.f_tiny,
@@ -151,7 +156,12 @@ unsafe fn draw_hotel_panel(
                 },
             );
             g.text(
-                &format!("{}{}", o.provider, if lowest { "  · 최저가" } else { "" }),
+                &format!(
+                    "{}{}{}",
+                    o.provider,
+                    if o.confirmed_total { "" } else { "  · 참고가" },
+                    if lowest { "  · 최저" } else { "" }
+                ),
                 &g.f_body,
                 l + 14.0,
                 y + 9.0,
