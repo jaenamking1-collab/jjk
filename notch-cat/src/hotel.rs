@@ -27,6 +27,7 @@ pub struct Booking {
     pub trivago_id: String,
     pub trivago_query: String,
     pub mrt_id: u64,
+    pub naver_id: String, // 네이버 호텔 번호(Worker 가 이름으로 찾거나 사용자가 고른다)
     pub bound: Option<Binding>,
     pub alerted: Option<u64>,
     pub last_price: Option<u64>,
@@ -198,7 +199,7 @@ pub fn safe_url(s: &str) -> bool {
 
 impl Booking {
     pub fn value(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price,"paid_auto":self.paid_auto,"paid_by":self.paid_by})
+        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"naver_id":self.naver_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price,"paid_auto":self.paid_auto,"paid_by":self.paid_by})
     }
     pub fn parse(v: &Value) -> std::result::Result<Self, String> {
         let ages = v["ages"]
@@ -227,6 +228,7 @@ impl Booking {
             trivago_id: text(v, "trivago_id"),
             trivago_query: text(v, "trivago_query"),
             mrt_id: num(v, "mrt_id"),
+            naver_id: text(v, "naver_id"),
             bound: v["bound"].as_object().map(|_| Binding {
                 key: text(&v["bound"], "key"),
                 signature: v["bound"]["signature"].clone(),
@@ -419,6 +421,7 @@ pub fn choose(shared: &Shared, id: u64, c: &Candidate) -> std::result::Result<()
                 b.trivago_query = c.name.clone();
             }
             "마이리얼트립" => b.mrt_id = c.id.parse().map_err(|_| "호텔 식별값이 올바르지 않습니다")?,
+            "네이버호텔" => b.naver_id = c.id.clone(),
             _ => return Err("알 수 없는 서비스입니다".into()),
         }
         // 호텔을 고르기 전 값으로 자동으로 잡힌 기준은 버린다
@@ -558,6 +561,7 @@ pub fn pending_candidates(b: &Booking, r: &Report) -> Vec<Candidate> {
         .filter(|c| match c.provider.as_str() {
             "trivago" => b.trivago_id.is_empty(),
             "마이리얼트립" => b.mrt_id == 0,
+            "네이버호텔" => b.naver_id.is_empty(),
             _ => false,
         })
         .cloned()

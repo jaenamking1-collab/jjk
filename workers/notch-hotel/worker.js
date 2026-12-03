@@ -1,10 +1,17 @@
 // 노치 숙소 가격 감시(공유). 노치 여러 대가 같은 목록을 보고, 가격 조회·알림 판단·기록은 여기서 한 번만 한다.
-// 주소: /<공유 열쇠>/state · put · del/<id> · pause · check · import
+// 주소: /<공유 열쇠>/state · put · del/<id> · pause · check · import · jobs · naver
+// jobs·naver 는 집 태블릿(tools/hotel_relay.py)용: Cloudflare(해외)에선 네이버 가격 주소가 500 이라 태블릿이 국내망으로 받아 올린다.
 // 열쇠는 그대로 저장하지 않고 sha256 으로 Durable Object 이름만 정한다.
 // 조회 규칙은 notch-cat/src/hotel.rs 를 옮긴 것: 업체별 참고 최저가, 한국 시각 08~23시에만 알림.
 
 const TRIVAGO = 'https://mcp.trivago.com/mcp';
 const MRT = 'https://mcp-servers.myrealtrip.com/mcp';
+// 네이버 호텔: 공개 API가 아니라 hotels.naver.com 화면이 쓰는 주소(사용자 승인 2026-12-03, 숙소당 1시간에 한 번만)
+const NAVER = 'https://hermes-hotel-svc-api.naver.com/graphql';
+const NAVER_UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131'; // 검색 화면용. 가격 주소는 긴 브라우저·휴대폰 이름표에 500 을 낸다(tools/hotel_relay.py)
+const OTA = { TBZ: '트립비토즈', IAN: '호텔스닷컴', NAGD: '아고다', NBDC: '부킹닷컴', NGDC: '여기어때', NYNJ: 'NOL(야놀자)', NTTP: '시크릿몰', HPA: '호텔패스',
+  CTE: '트립닷컴', NCTE: '트립닷컴', KYK: '호텔스컴바인', BOO: '호텔스컴바인', NBOK: '네이버예약', HNJ: '호텔엔조이', HNT: '하나투어', MDT: '모두투어', PKG: '호텔패키지',
+  ACC: '아코르', HLT: '힐튼', HYT: '하얏트', IHG: '인터콘티넨탈', MRO: '메리어트' };
 const HOUR = 3600e3, RETRY = 1800e3, TICK = 5 * 60e3;
 const PER_TICK = 4;        // 한 번 깰 때 조회할 숙소 수(무료 요청 50개 한도 안)
 const MAX = 30, HIST = 24 * 120, ALERTS = 50;
@@ -57,7 +64,7 @@ const PROVIDERS = { agoda: 'agoda', agodacom: 'agoda', 아고다: 'agoda', tripc
   bookingcom: 'bookingcom', 부킹닷컴: 'bookingcom', expedia: 'expedia', expediacom: 'expedia', 익스피디아: 'expedia', myrealtrip: 'myrealtrip', myrealtripcom: 'myrealtrip', 마이리얼트립: 'myrealtrip' };
 export const providerKey = n => PROVIDERS[nameKey(n)] || nameKey(n);
 /** 아직 호텔이 연결되지 않은 서비스의 후보(사용자가 한 번 고른다) */
-export const pending = (b, cands) => cands.filter(c => c.provider === 'trivago' ? !b.trivago_id : c.provider === '마이리얼트립' ? !b.mrt_id : false);
+export const pending = (b, cands) => cands.filter(c => c.provider === 'trivago' ? !b.trivago_id : c.provider === '마이리얼트립' ? !b.mrt_id : c.provider === '네이버호텔' ? !b.naver_id : false);
 export function parseTrivago(v, b) {
   const cs = [], os = [];
   for (const a of v?.accommodations || []) {
@@ -88,6 +95,28 @@ export function parseMrt(v, b) {
     const attrs = (r.attributes || []).map(a => a.title).filter(Boolean).sort();
     out.push({ provider: '마이리얼트립', room: r.roomName || '', detail: attrs.join(' · '), total, currency: 'KRW', url: v.property?.shareWebLink || '',
       confirmed: String(rp.priceDescription || '').includes('세금포함') && r.isFreeCancellation != null });
+  }
+  return out;
+}
+/** 네이버 호텔 검색 화면(SSR)에서 후보 호텔 */
+export function parseNaverSearch(html) {
+  const out = [];
+  for (const m of html.matchAll(/"__typename":"TravelHotelDomesticSearchItem","id":"(\d+)","title":"((?:[^"\\]|\\.)*)"/g))
+    if (!out.some(c => c.id === m[1])) out.push({ provider: '네이버호텔', id: m[1], name: JSON.parse(`"${m[2]}"`), detail: '' });
+  return out;
+}
+/** 네이버 호텔 업체별 가격(세금 포함, 객실 단위) */
+export function parseNaver(v, b) {
+  const r = v?.data?.domesticHotelRates;
+  if (!r || b.currency !== 'KRW' || b.rooms !== 1) return [];
+  const page = `https://hotels.naver.com/accommodation/search/detail/domestic/${b.naver_id}?checkIn=${b.arrival}&checkOut=${b.departure}&adultCnt=${b.adults}`;
+  const out = [];
+  for (const x of r.rates || []) {
+    const total = money(String(x?.rate?.userRate ?? ''), 'KRW');
+    if (!total) continue;
+    const f = x.productFeatures || {};
+    out.push({ provider: OTA[x.ota?.code] || x.ota?.code || '네이버', room: (x.roomName || '').trim(), total, currency: 'KRW', url: page, confirmed: true,
+      detail: ['네이버 호텔', f.isFreeCancel ? '무료 취소' : '취소 조건 확인', f.freeBreakfast ? '조식 포함' : ''].filter(Boolean).join(' · ') });
   }
   return out;
 }
@@ -176,8 +205,29 @@ function addTrivago(r, n, v, names) {
   for (const o of parseTrivago(v, n)[1]) if (!r.offers.some(x => x.provider === o.provider && x.total === o.total)) r.offers.push(o); // 같은 결과를 두 번 담지 않는다
   for (const c of cs) if (!r.candidates.some(o => o.provider === c.provider && o.id === c.id)) r.candidates.push(c);
 }
+const NAVER_Q = `query domesticHotelRates($adultCnt:Int!,$checkIn:String!,$checkOut:String!,$id:String!,$includeTax:Boolean!,$impArea:SingleImpArea!,$childrenAges:[Int]){
+ domesticHotelRates(adultCnt:$adultCnt,checkIn:$checkIn,checkOut:$checkOut,id:$id,includeTax:$includeTax,childrenAges:$childrenAges,impArea:$impArea){
+  totalCount rates{ roomName ota{code} productFeatures{isFreeCancel freeBreakfast} rate{userRate} } } }`;
+/** 태블릿에 맡길 네이버 가격 질의(이 값이 그대로 돌아와야 결과를 받는다) */
+export const naverVars = b => ({ adultCnt: b.adults, checkIn: b.arrival, checkOut: b.departure, id: b.naver_id, includeTax: true, impArea: 'renewalSingle', childrenAges: b.ages || [] });
+const RELAY_FRESH = 3 * HOUR;
+/** 네이버 호텔: 호텔 번호가 없으면 이름으로 찾고(하나만 맞을 때), 가격은 태블릿이 올린 것 중 조건이 같고 3시간 안 것만 */
+async function naver(r, n, names, query, relay) {
+  if (n.currency !== 'KRW' || n.rooms !== 1) return;
+  const h = { 'user-agent': NAVER_UA, cookie: 'sessionId=' + crypto.randomUUID(), origin: 'https://hotels.naver.com', referer: 'https://hotels.naver.com/' };
+  if (!n.naver_id) {
+    const res = await fetch(`https://hotels.naver.com/accommodation/search/${encodeURIComponent(query)}/domestic`, { headers: h, signal: AbortSignal.timeout(20e3) });
+    if (!res.ok) throw new Error('검색 ' + res.status);
+    const cs = parseNaverSearch(await res.text()).slice(0, 8);
+    n.naver_id = unique(names, '네이버호텔', cs)?.id || '';
+    for (const c of cs) if (!r.candidates.some(o => o.provider === c.provider && o.id === c.id)) r.candidates.push(c);
+    if (!n.naver_id) return;
+  }
+  // 직접 부르면 Cloudflare 에서는 500(이름표를 바꿔도 같음, 2026-12-03) → 태블릿이 올린 것만 쓴다
+  if (relay && Date.now() - relay.t < RELAY_FRESH && JSON.stringify(relay.vars) === JSON.stringify(naverVars(n))) r.offers.push(...parseNaver(relay.data, n));
+}
 // 순서(Codex c46b59d 와 같다): trivago 이름 검색 → 마이리얼트립(호텔 이름·위치 확인) → 그 이름으로 trivago 다시 맞추기 → 3곳 미만이면 위치 주변 검색
-async function check(b) {
+async function check(b, relay = null) {
   const r = { candidates: [], offers: [], errors: [] };
   const n = { ...b };
   const names = [b.name, ...(b.trivago_query ? [b.trivago_query] : [])];
@@ -206,6 +256,7 @@ async function check(b) {
     }
   } catch (e) { r.errors.push('마이리얼트립: ' + e.message); }
   if (first) addTrivago(r, n, first, names);
+  try { await naver(r, n, names, query, relay); } catch (e) { r.errors.push('네이버 호텔: ' + e.message); }
   if (first && tv && identity && prices(r.offers, b.currency).filter(o => providerKey(o.provider) !== 'myrealtrip').length < 3) {
     const lat = identity.location?.latitude, lon = identity.location?.longitude;
     try {
@@ -238,6 +289,11 @@ export class Home {
     const parts = new URL(req.url).pathname.split('/').slice(2);
     const op = parts[0] || 'state';
     if (req.method === 'GET' && op === 'state') return json(await this.state());
+    if (req.method === 'GET' && op === 'jobs') {
+      const now = Date.now();
+      return json((await this.get('bookings', [])).filter(b => b.naver_id && b.currency === 'KRW' && b.rooms === 1 && active(b, now))
+        .map(b => ({ id: b.id, url: NAVER, body: { operationName: 'domesticHotelRates', query: NAVER_Q, variables: naverVars(b) } })));
+    }
     if (req.method !== 'POST') return json({ error: '없는 길' }, 404);
     let body = {};
     try { const raw = await req.text(); if (raw.length > 200000) throw 0; body = raw ? JSON.parse(raw) : {}; } catch { return json({ error: '형식 오류' }, 400); }
@@ -255,7 +311,7 @@ export class Home {
       const id = Number(parts[1]);
       delete reports[id];
       await this.st.put({ bookings: bs.filter(b => b.id !== id), reports });
-      await this.st.delete(['hist:' + id, 'due:' + id]);
+      await this.st.delete(['hist:' + id, 'due:' + id, 'naver:' + id]);
     } else if (op === 'pause') {
       await this.st.put('paused', !!body.paused);
       if (!body.paused) await this.wake();
@@ -264,6 +320,13 @@ export class Home {
       for (const b of bs) due['due:' + b.id] = 0;
       if (bs.length) await this.st.put(due);
       await this.wake();
+    } else if (op === 'naver') {
+      // 태블릿이 받아 온 네이버 가격. 지금 숙소 조건과 같은 질의의 답만 받고, 바로 다시 판단한다.
+      const b = bs.find(b => b.id === body.id);
+      if (!b || !b.naver_id || JSON.stringify(body.vars) !== JSON.stringify(naverVars(b)) || !body.data?.data?.domesticHotelRates) return json({ error: '맞지 않는 결과' }, 409);
+      await this.st.put({ ['naver:' + b.id]: { t: Date.now(), vars: body.vars, data: body.data }, ['due:' + b.id]: 0 });
+      await this.wake();
+      return json({ ok: true });
     } else if (op === 'import') {
       // 처음 한 번: PC에 남아 있던 목록을 올린다. 이미 목록이 있으면 받지 않는다(덮어쓰기 방지).
       if (bs.length) return json({ error: '이미 공유 목록이 있습니다' }, 409);
@@ -303,7 +366,7 @@ export class Home {
     if (!due.length) return;
     const fx = await usdKrw();
     for (const snap of due.slice(0, PER_TICK)) {
-      const [found, rep] = await check(snap);
+      const [found, rep] = await check(snap, await this.get('naver:' + snap.id, null));
       const t = Date.now();
       // 조회 중 고쳐졌거나 지워졌으면 이 결과는 버린다
       const cur = await this.get('bookings', []);

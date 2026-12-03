@@ -223,6 +223,7 @@ fn read(vals: &[String], domestic: bool, old: &Option<Booking>) -> std::result::
             b.trivago_id = old.trivago_id.clone();
             b.trivago_query = old.trivago_query.clone();
             b.mrt_id = old.mrt_id;
+            b.naver_id = old.naver_id.clone();
             b.last_price = old.last_price;
             b.paid_auto = old.paid_auto && b.paid == old.paid;
             if b.paid_auto {
