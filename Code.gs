@@ -1776,8 +1776,14 @@ function checkDistNotices() {
   const now = new Date();
   const day = Number(Utilities.formatDate(now, 'Asia/Seoul', 'd'));
   const hour = Number(Utilities.formatDate(now, 'Asia/Seoul', 'H'));
-  if (!_inNoticeWindow(day)) return;
-  if (hour < 9 || hour > 18) return;
+  // 공지 창 밖에도 공지 '목록'은 따뜻하게 둔다(2026-12-03 사용자: 공개 페이지에 운용사 무응답 ⚠️ 3곳).
+  // 예전엔 여기서 그냥 돌아가 창 밖 날·저녁엔 목록을 아무도 새로 안 받았다 → 6시간 캐시가 비면 방문자가 열 때 서버가
+  // 그 자리에서 국내 사이트를 받느라 20초를 넘겨, 사이트는 멀쩡한데 '무응답' 저장분으로 그려졌다.
+  // 창 밖엔 07~22시 홀수 시각에만(8곳×8번, 하루 한도 2만 대비 미미), 무거운 대조·알림은 그대로 건너뛴다.
+  if (!_inNoticeWindow(day) || hour < 9 || hour > 18) {
+    if (hour >= 7 && hour <= 22 && hour % 2 === 1 && now.getMinutes() < 30) _refreshNoticeLists();
+    return;
+  }
   // 공지↔데이터 대조를 **맨 앞**에서 돌린다(2026-11-11). 맨 끝에 두었더니 8곳 강제 갱신 뒤라 6분 한도에 잘려
   // 10/13 한 번 말고는 알림을 낸 적이 없다 — SOL 11/10 공지를 0건으로 놓쳤는데도 조용했다. 목록은 직전 회차 캐시(≤2시간)를 쓴다.
   try { _noticeVsData(); } catch (e) { console.log('공지↔데이터 대조 실패 ' + e); }
@@ -1789,9 +1795,12 @@ function checkDistNotices() {
   // 공지 목록(notices_v2_)은 2시간 캐시라 분배 데이터보다 늦게 바뀌었다 — 2026-10-13 KODEX·TIGER·ACE 새 공지가
   // 분배 데이터엔 들어왔는데 화면의 공지 목록은 9/28 글이 최신으로 남아, 사용자가 게시판을 보고 먼저 알았다.
   // 그래서 30분마다 목록도 새로 받는다(배경 실행이라 앱 요청을 막지 않는다. 실패하면 마지막 성공분이 남는다).
+  _refreshNoticeLists();
+  return r;
+}
+function _refreshNoticeLists() {
   const cache = CacheService.getScriptCache();
   DIST_SOURCE_IDS.forEach(s => { try { cache.remove('notices_v2_' + s); getEtfNotices(s); } catch (e) { console.log(s + ' 공지 목록 실패 ' + e); } });
-  return r;
 }
 
 // 끝에서 끝까지 대조(2026-10-13 사용자: "점검을 이리 많이 하는데 문제가 계속 나오는 건 제대로 확인을 안 하는 거 아냐?").
