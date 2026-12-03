@@ -9285,6 +9285,7 @@ function autoFillIrpDivs() {
   const sh = SpreadsheetApp.openById(ASSET_SHEET_ID).getSheetByName('분배금');
   const v = sh.getDataRange().getValues();
   let block = '', filled = 0, skipped = 0, noQty = 0, appFilled = 0;
+  const suspect = [];
   // 앱(dividends)에도 같은 칸이 비어 있으면 같은 값을 넣는다(2026-12-01 사용자: "그렇게 해") — 시트만 채우면
   // _divSheetVsApp 이 '앱에 없음' 알림을 보냈다(은경 IRP 0005A0 11월). 앱에 값이 있으면 건드리지 않는다.
   const holds = getHoldings(), appHas = {};
@@ -9313,13 +9314,20 @@ function autoFillIrpDivs() {
       const q = qtyBefore(acc.id, t, r.rakil || r.base);
       if (!q) { noQty++; return; }
       const amt = Math.round(q * r.amt);
-      sh.getRange(i + 1, col + 1).setValue(amt).setNote('자동: ' + q + '주 × ' + r.amt + '원 (' + r.base + ' 기준, ' + r.pay + ' 지급)');
+      // 분배락일~지급일 사이에 수량 변경 기록이 있으면 실제 매수일이 락 전이었을 수 있다(앱엔 입력한 날로 남는다).
+      // 2026-12-03 은경 IRP 0005A0: 락 전 매수가 11/30 기록이라 옛 수량으로 계산됐다 → 메모에 밝히고 카톡으로 알린다.
+      const later = log.filter(x => String(x.account_id) === String(acc.id) && String(x.ticker).toUpperCase() === t
+        && x.day >= (r.rakil || r.base) && x.day <= r.pay && +x.quantity !== q).pop();
+      const warn = later ? ' ⚠️ ' + later.day + ' 수량 변경 기록(' + (+later.quantity) + '주) — 락 전 매수면 고쳐야 함' : '';
+      sh.getRange(i + 1, col + 1).setValue(amt).setNote('자동: ' + q + '주 × ' + r.amt + '원 (' + r.base + ' 기준, ' + r.pay + ' 지급)' + warn);
+      if (later) suspect.push(block + ' ' + t + ' ' + mon + '월 칸(' + sh.getRange(i + 1, col + 1).getA1Notation() + ')');
       v[i][col] = amt; filled++;
       toApp(acc.id, t, yy, mon, amt);
       console.log(sh.getRange(i + 1, col + 1).getA1Notation() + ' 자동 입력 (' + block + ' ' + t + ' ' + mon + '월 칸)');
     });
   }
-  console.log('IRP 자동 입력 ' + filled + '칸 · 이미 값 있음 ' + skipped + ' · 수량 기록 없음 ' + noQty + ' · 앱에도 넣음 ' + appFilled);
+  console.log('IRP 자동 입력 ' + filled + '칸 · 이미 값 있음 ' + skipped + ' · 수량 기록 없음 ' + noQty + ' · 앱에도 넣음 ' + appFilled + ' · 수량 확인 필요 ' + suspect.length);
+  if (suspect.length) sendKakaoMemo('[분배금] IRP 자동 입력 수량 확인 필요 ' + suspect.length + '곳\n분배락일 뒤에 수량 변경 기록이 있어 그 전 수량으로 계산했습니다. 실제로 락 전에 샀으면 고쳐 주세요.\n' + suspect.join('\n'));
 }
 
 // 앱 종목에 **배당주기가 비어 있으면** 분배금 탭 D열(같은 티커)에서 채운다. 비어 있으면 환산분배율이
