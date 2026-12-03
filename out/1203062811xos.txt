@@ -1,0 +1,6 @@
+url: https://www.alio.go.kr/item/itemReportTerm.do?apbaId=C0240&reportFormRootNo=2060&disclosureNo=
+at: 2026-12-03 15:29:04
+status: 200
+type: text/html;charset=UTF-8
+final: https://www.alio.go.kr/mobile/item/itemReportTerm.do?disclosureNo=&apbaId=C0240&reportFormRootNo=2060
+bytes: 23194
