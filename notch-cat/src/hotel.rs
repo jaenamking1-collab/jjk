@@ -1,21 +1,11 @@
-//! 숙소 가격 감시. 공개 MCP 두 곳을 직접 호출하며 LLM·API 키가 필요 없다.
-//! 업체별 참고 최저가를 비교하고 한국 시각 08~23시에 가격 하락을 알린다.
+//! 숙소 가격 감시(여러 PC 공유). 목록·조회·알림 판단·가격 기록은 Cloudflare notch-hotel(workers/notch-hotel/worker.js)이
+//! 1시간마다 한 번 하고, 노치는 그 목록을 받아 보여 주고 등록·수정만 보낸다.
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant};
-use windows::core::HSTRING;
-use windows::Foundation::{AsyncStatus, IAsyncOperationWithProgress, Uri};
-use windows::Storage::Streams::UnicodeEncoding;
-use windows::Web::Http::{
-    HttpClient, HttpMethod, HttpRequestMessage, HttpResponseMessage, HttpStringContent,
-};
+use std::time::Duration;
 
 pub const MAX: usize = 30;
-const EVERY: Duration = Duration::from_secs(3600);
-const RETRY: Duration = Duration::from_secs(30 * 60);
-const TRIVAGO: &str = "https://mcp.trivago.com/mcp";
-const MRT: &str = "https://mcp-servers.myrealtrip.com/mcp";
 
 #[derive(Clone, Debug)]
 pub struct Booking {
@@ -40,6 +30,7 @@ pub struct Booking {
     pub bound: Option<Binding>,
     pub alerted: Option<u64>,
     pub last_price: Option<u64>,
+    pub paid_auto: bool, // 기준가를 사용자가 넣지 않고 첫 조회 최저가로 채웠는가(조건이 바뀌면 버린다)
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +48,7 @@ pub struct Candidate {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // key·signature·comparable 은 예전 저장값·시험용
 pub struct Offer {
     pub provider: String,
     pub room: String,
@@ -76,22 +68,18 @@ pub struct Report {
     pub candidates: Vec<Candidate>,
     pub offers: Vec<Offer>,
     pub checked: String,
-    pub due: Option<Instant>,
     pub busy: bool,
-    pub started: Option<Instant>,
-    pub resolved_trivago: String,
-    pub resolved_trivago_query: String,
-    pub resolved_mrt: u64,
     pub previous: Option<u64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct State {
     pub bookings: Vec<Booking>,
     pub reports: HashMap<u64, Report>,
     pub error: String,
     pub version: u64,
     pub paused: bool,
+    pub hist: HashMap<u64, Vec<Value>>, // 조회마다 남긴 최저가·환율 기록
 }
 pub type Shared = Arc<Mutex<State>>;
 pub type Poke = mpsc::Sender<()>;
@@ -190,6 +178,7 @@ pub fn money_input(n: u64, currency: &str) -> String {
         .unwrap_or("")
         .replace(',', "")
 }
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 fn value_money(v: &Value, currency: &str) -> Option<u64> {
     money(
         &v.as_str()
@@ -208,7 +197,7 @@ pub fn safe_url(s: &str) -> bool {
 
 impl Booking {
     pub fn value(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price})
+        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price,"paid_auto":self.paid_auto})
     }
     pub fn parse(v: &Value) -> std::result::Result<Self, String> {
         let ages = v["ages"]
@@ -243,6 +232,7 @@ impl Booking {
             }),
             alerted: v["alerted"].as_u64(),
             last_price: v["last_price"].as_u64(),
+            paid_auto: v["paid_auto"].as_bool().unwrap_or(false),
         };
         if b.id == 0 || b.name.trim().is_empty() || b.name.len() > 500 || b.conditions.len() > 4000
         {
@@ -285,71 +275,120 @@ impl Booking {
 }
 
 impl State {
-    fn load() -> Self {
-        let mut s = Self {
-            bookings: vec![],
-            reports: HashMap::new(),
-            error: String::new(),
-            version: 0,
-            paused: false,
-        };
-        let p = crate::data_dir().join("hotel-watch.dat");
-        if !p.exists() {
-            return s;
-        }
-        match crate::clip::read(&p).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-            Some(v) if v["version"] == 1 && v["bookings"].is_array() => {
-                for v in v["bookings"].as_array().unwrap() {
-                    match Booking::parse(v) {
-                        Ok(b) if !s.bookings.iter().any(|old| old.id == b.id) => s.bookings.push(b),
-                        _ => {
-                            s.error =
-                                "저장된 숙소 정보를 읽지 못했습니다. 원본을 보존했습니다".into();
-                            break;
-                        }
-                    }
-                }
-                s.paused = v["paused"].as_bool().unwrap_or(false);
-                if s.bookings.len() > MAX {
-                    s.error = "저장된 숙소 수가 한도를 넘었습니다".into();
-                }
-            }
-            _ => s.error = "숙소 파일을 복호화하거나 읽지 못했습니다. 원본을 보존했습니다".into(),
-        }
-        s
+    /// 예전 판이 이 PC 에 남긴 목록(처음 한 번 공유 목록으로 올린다). 못 읽으면 None — 원본 파일은 그대로 둔다.
+    fn local() -> Option<Vec<Value>> {
+        let v = serde_json::from_slice::<Value>(&crate::clip::read(&crate::data_dir().join("hotel-watch.dat"))?).ok()?;
+        Some(v["bookings"].as_array()?.iter().filter(|b| Booking::parse(b).is_ok()).cloned().collect())
     }
-    fn save(&self) -> std::result::Result<(), String> {
-        if !self.error.is_empty() {
-            return Err(self.error.clone());
-        }
-        let v = json!({"version":1,"paused":self.paused,"bookings":self.bookings.iter().map(Booking::value).collect::<Vec<_>>()});
-        if crate::clip::write(
-            &crate::data_dir().join("hotel-watch.dat"),
-            v.to_string().as_bytes(),
-        ) {
-            Ok(())
-        } else {
-            Err("숙소 정보를 암호화해 저장하지 못했습니다".into())
-        }
+    /// 공유 목록 응답으로 바꾼다.
+    pub fn take(&mut self, v: &Value) {
+        let Some(list) = v["bookings"].as_array() else { return };
+        self.bookings = list.iter().filter_map(|b| Booking::parse(b).ok()).collect();
+        self.paused = v["paused"].as_bool().unwrap_or(false);
+        self.reports = self.bookings.iter().filter(|b| v["reports"][b.id.to_string()].is_object()).map(|b| (b.id, report(&v["reports"][b.id.to_string()]))).collect();
+        self.hist = self.bookings.iter().map(|b| (b.id, v["hist"][b.id.to_string()].as_array().cloned().unwrap_or_default())).collect();
+        self.error.clear();
+        self.version += 1;
     }
+}
+/// 에포크 밀리초 → 한국 시각 글자(PC 시간대와 무관)
+pub fn kst_text(ms: i64) -> String {
+    let m = ms.div_euclid(60_000) + 540;
+    let min = m.rem_euclid(1440);
+    format!("{} {:02}:{:02} (한국)", crate::gcal::date_str(m.div_euclid(1440)), min / 60, min % 60)
+}
+fn report(r: &Value) -> Report {
+    let offers = r["offers"].as_array().into_iter().flatten().filter_map(|o| {
+        Some(Offer {
+            provider: text(o, "provider"),
+            room: text(o, "room"),
+            detail: text(o, "detail"),
+            total: o["total"].as_u64().filter(|n| *n > 0)?,
+            currency: text(o, "currency"),
+            url: text(o, "url"),
+            key: String::new(),
+            signature: Value::Null,
+            confirmed_total: o["confirmed"].as_bool().unwrap_or(false),
+            comparable: false,
+        })
+    });
+    let candidates = r["candidates"].as_array().into_iter().flatten().map(|c| Candidate { provider: text(c, "provider"), id: text(c, "id"), name: text(c, "name"), detail: text(c, "detail") });
+    Report {
+        message: text(r, "message"),
+        candidates: candidates.collect(),
+        offers: offers.collect(),
+        checked: r["checked"].as_i64().map(kst_text).unwrap_or_default(),
+        previous: r["previous"].as_u64(),
+        ..Default::default()
+    }
+}
+/// 공유 열쇠. 여러 PC 가 함께 쓰는 비공개 기억 폴더(claude-memory)에 두고, 그 폴더가 없는 PC 는 데이터 폴더에 둔다.
+/// 파일이 있는데 못 읽으면 새로 만들지 않는다(다른 목록으로 갈라지지 않게).
+fn key() -> Option<String> {
+    let shared = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("claude-memory");
+    let p = if shared.is_dir() { shared.join("notch").join("hotel-key.txt") } else { crate::data_dir().join("hotel-key.txt") };
+    if !p.exists() && shared.is_dir() {
+        // 다른 PC 가 만든 열쇠가 아직 안 내려왔을 수 있다 → 한 번 받아 보고 그래도 없을 때만 만든다
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("git").arg("-C").arg(&shared).args(["pull", "-q", "--ff-only"]).creation_flags(0x0800_0000).status();
+    }
+    match std::fs::read_to_string(&p) {
+        Ok(k) => Some(k.trim().to_string()).filter(|k| k.len() >= 20 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let k = crate::gcal::random(32).replace(['.', '~'], "_");
+            std::fs::create_dir_all(p.parent()?).ok()?;
+            std::fs::write(&p, &k).ok()?;
+            Some(k)
+        }
+        Err(_) => None,
+    }
+}
+/// 공유 목록(Cloudflare notch-hotel)에 요청한다. body 가 있으면 POST. 주소는 NOTCH_CAT_HOTEL_RELAY 로 바꿀 수 있다(시험용).
+fn remote(path: &str, body: Option<&Value>) -> std::result::Result<Value, String> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    let k = key().ok_or("공유 열쇠를 읽지 못했습니다")?;
+    let base = std::env::var("NOTCH_CAT_HOTEL_RELAY").unwrap_or_else(|_| "https://notch-hotel.distributionjn.workers.dev".into());
+    let mut c = std::process::Command::new("curl.exe");
+    c.args(["-s", "-m", "20", "-A", "notch-cat", "-w", "\n%{http_code}"]).creation_flags(0x0800_0000);
+    c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+    if body.is_some() {
+        c.args(["-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-"]);
+    }
+    let mut ch = c.arg(format!("{base}/{k}/{path}")).spawn().map_err(|_| "공유 목록에 연결하지 못했습니다")?;
+    if let (Some(b), Some(mut i)) = (body, ch.stdin.take()) {
+        let _ = i.write_all(b.to_string().as_bytes());
+    }
+    let o = ch.wait_with_output().map_err(|_| "공유 목록에 연결하지 못했습니다")?;
+    let t = String::from_utf8_lossy(&o.stdout).into_owned();
+    let (raw, code) = t.rsplit_once('\n').ok_or("공유 목록에 연결하지 못했습니다")?;
+    let v: Value = serde_json::from_str(raw).map_err(|_| "공유 목록 응답을 읽지 못했습니다")?;
+    if code.trim() != "200" {
+        return Err(v["error"].as_str().unwrap_or("공유 목록이 요청을 받지 않았습니다").into());
+    }
+    Ok(v)
 }
 
 pub fn shared() -> Shared {
-    Arc::new(Mutex::new(State::load()))
+    Arc::new(Mutex::new(State::default()))
 }
+/// 바뀐 예약만 공유 목록에 올린다. 조회 결과·알림 기준은 공유 목록 쪽이 관리한다.
 pub fn change(
     shared: &Shared,
     f: impl FnOnce(&mut State) -> std::result::Result<(), String>,
 ) -> std::result::Result<(), String> {
-    let mut old = shared.lock().map_err(|_| "숙소 상태를 읽지 못했습니다")?;
-    if !old.error.is_empty() {
-        return Err(old.error.clone());
-    }
-    let mut next = old.clone();
+    let mut next = shared.lock().map_err(|_| "숙소 상태를 읽지 못했습니다")?.clone();
+    let before = next.bookings.clone();
     f(&mut next)?;
-    next.save()?;
-    next.version += 1;
-    *old = next;
+    let mut last = None;
+    for b in &next.bookings {
+        if !before.iter().any(|o| o.value() == b.value()) {
+            last = Some(remote("put", Some(&b.value()))?);
+        }
+    }
+    if let Some(v) = last {
+        shared.lock().map_err(|_| "숙소 상태를 읽지 못했습니다")?.take(&v);
+    }
     Ok(())
 }
 pub fn upsert(shared: &Shared, booking: Booking) -> std::result::Result<(), String> {
@@ -366,212 +405,32 @@ pub fn upsert(shared: &Shared, booking: Booking) -> std::result::Result<(), Stri
             }
             s.bookings.push(booking.clone());
         }
-        s.reports.remove(&booking.id);
         Ok(())
     })
 }
 pub fn choose(shared: &Shared, id: u64, c: &Candidate) -> std::result::Result<(), String> {
     change(shared, |s| {
-        let b = s
-            .bookings
-            .iter_mut()
-            .find(|b| b.id == id)
-            .ok_or("등록된 예약이 없습니다")?;
+        let b = s.bookings.iter_mut().find(|b| b.id == id).ok_or("등록된 예약이 없습니다")?;
         match c.provider.as_str() {
             "trivago" => {
                 b.trivago_id = c.id.clone();
                 b.trivago_query = c.name.clone();
             }
-            "마이리얼트립" => {
-                b.mrt_id =
-                    c.id.parse()
-                        .map_err(|_| "호텔 식별값이 올바르지 않습니다")?;
-                b.bound = None;
-                b.alerted = None;
-            }
+            "마이리얼트립" => b.mrt_id = c.id.parse().map_err(|_| "호텔 식별값이 올바르지 않습니다")?,
             _ => return Err("알 수 없는 서비스입니다".into()),
         }
-        if let Some(r) = s.reports.get_mut(&id) {
-            r.due = Some(Instant::now());
-            r.offers.clear();
-            r.started = None;
+        // 호텔을 고르기 전 값으로 자동으로 잡힌 기준은 버린다
+        if b.paid_auto {
+            b.paid = 0;
+            b.paid_auto = false;
         }
+        b.bound = None;
+        b.alerted = None;
         Ok(())
     })
 }
-fn wait<T: windows::core::RuntimeType + 'static, P: windows::core::RuntimeType + 'static>(
-    op: IAsyncOperationWithProgress<T, P>,
-) -> std::result::Result<T, String> {
-    let until = Instant::now() + Duration::from_secs(40);
-    while op.Status().map_err(|_| "연결 상태를 읽지 못했습니다")? == AsyncStatus::Started
-    {
-        if Instant::now() >= until {
-            let _ = op.Cancel();
-            return Err("연결 시간이 초과됐습니다".into());
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    op.GetResults()
-        .map_err(|_| "서비스 연결에 실패했습니다. 네트워크와 지역 차단 여부를 확인해 주세요".into())
-}
 
-struct Mcp {
-    client: HttpClient,
-    url: &'static str,
-    session: Option<String>,
-    next: u64,
-}
-impl Mcp {
-    fn open(url: &'static str) -> std::result::Result<Self, String> {
-        let filter = windows::Web::Http::Filters::HttpBaseProtocolFilter::new()
-            .map_err(|_| "연결을 만들지 못했습니다")?;
-        filter
-            .SetAllowAutoRedirect(false)
-            .map_err(|_| "연결 설정에 실패했습니다")?;
-        let mut m = Self {
-            client: HttpClient::Create(&filter).map_err(|_| "연결을 만들지 못했습니다")?,
-            url,
-            session: None,
-            next: 0,
-        };
-        m.rpc("initialize",json!({"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"notch-cat","version":"0.1.0"}}),false)?;
-        m.rpc("notifications/initialized", Value::Null, true)?;
-        Ok(m)
-    }
-    fn rpc(
-        &mut self,
-        method: &str,
-        params: Value,
-        notification: bool,
-    ) -> std::result::Result<Value, String> {
-        self.next += 1;
-        let mut body = json!({"jsonrpc":"2.0","method":method});
-        if !notification {
-            body["id"] = json!(self.next);
-        }
-        if !params.is_null() {
-            body["params"] = params;
-        }
-        let req = HttpRequestMessage::Create(
-            &HttpMethod::Post().map_err(|_| "요청을 만들지 못했습니다")?,
-            &Uri::CreateUri(&HSTRING::from(self.url)).map_err(|_| "주소가 올바르지 않습니다")?,
-        )
-        .map_err(|_| "요청을 만들지 못했습니다")?;
-        let h = req.Headers().map_err(|_| "요청 헤더를 만들지 못했습니다")?;
-        let _ = h.TryAppendWithoutValidation(
-            &HSTRING::from("Accept"),
-            &HSTRING::from("application/json, text/event-stream"),
-        );
-        let _ = h.TryAppendWithoutValidation(
-            &HSTRING::from("MCP-Protocol-Version"),
-            &HSTRING::from("2025-03-26"),
-        );
-        if let Some(s) = &self.session {
-            let _ =
-                h.TryAppendWithoutValidation(&HSTRING::from("Mcp-Session-Id"), &HSTRING::from(s));
-        }
-        let content = HttpStringContent::CreateFromStringWithEncodingAndMediaType(
-            &HSTRING::from(body.to_string()),
-            UnicodeEncoding::Utf8,
-            &HSTRING::from("application/json"),
-        )
-        .map_err(|_| "요청 내용을 만들지 못했습니다")?;
-        req.SetContent(&content)
-            .map_err(|_| "요청 내용을 넣지 못했습니다")?;
-        let response: HttpResponseMessage = wait(
-            self.client
-                .SendRequestAsync(&req)
-                .map_err(|_| "서비스에 연결하지 못했습니다")?,
-        )?;
-        let code = response
-            .StatusCode()
-            .map_err(|_| "응답 상태를 읽지 못했습니다")?
-            .0;
-        if code == 429 {
-            return Err("조회가 많아 서비스가 잠시 제한했습니다. 30분 뒤 다시 확인합니다".into());
-        }
-        if code == 403 {
-            return Err("서비스가 접속을 거절했습니다. 지역 차단 여부를 확인해 주세요".into());
-        }
-        if !(200..300).contains(&code) {
-            return Err(format!("가격 서비스가 정상 응답하지 않았습니다 ({code})"));
-        }
-        if let Ok(h) = response.Headers() {
-            if let Ok(s) = h.Lookup(&HSTRING::from("Mcp-Session-Id")) {
-                self.session = Some(s.to_string());
-            }
-        }
-        if notification {
-            return Ok(Value::Null);
-        }
-        let content = response.Content().map_err(|_| "응답을 읽지 못했습니다")?;
-        let raw = wait(
-            content
-                .ReadAsStringAsync()
-                .map_err(|_| "응답을 읽지 못했습니다")?,
-        )?
-        .to_string();
-        if raw.len() > 12 * 1024 * 1024 {
-            return Err("가격 응답이 너무 큽니다".into());
-        }
-        parse_rpc(&raw, self.next)
-    }
-    fn call(&mut self, name: &str, args: Value) -> std::result::Result<Value, String> {
-        let v = self.rpc("tools/call", json!({"name":name,"arguments":args}), false)?;
-        payload(&v)
-    }
-}
-fn parse_rpc(raw: &str, id: u64) -> std::result::Result<Value, String> {
-    let parse = |s: &str| -> Option<Value> {
-        let v: Value = serde_json::from_str(s).ok()?;
-        (v["id"].as_u64() == Some(id)).then_some(v)
-    };
-    let v = if raw.trim_start().starts_with('{') {
-        parse(raw)
-    } else {
-        let mut found = None;
-        let mut data = String::new();
-        for line in raw.replace("\r\n", "\n").lines().chain(std::iter::once("")) {
-            if line.is_empty() {
-                if let Some(v) = parse(&data) {
-                    found = Some(v);
-                    break;
-                }
-                data.clear();
-            } else if let Some(s) = line.strip_prefix("data:") {
-                if !data.is_empty() {
-                    data.push('\n');
-                }
-                data.push_str(s.trim_start());
-            }
-        }
-        found
-    }
-    .ok_or("가격 응답 형식을 읽지 못했습니다")?;
-    if !v["error"].is_null() {
-        return Err("가격 서비스가 요청을 처리하지 못했습니다".into());
-    }
-    Ok(v["result"].clone())
-}
-fn payload(v: &Value) -> std::result::Result<Value, String> {
-    if v["isError"].as_bool() == Some(true) {
-        return Err("가격 서비스가 조회 오류를 반환했습니다".into());
-    }
-    if v["structuredContent"].is_object() {
-        return Ok(v["structuredContent"].clone());
-    }
-    for c in v["content"].as_array().into_iter().flatten() {
-        if c["type"] == "text" {
-            if let Some(s) = c["text"].as_str() {
-                if let Ok(j) = serde_json::from_str(s) {
-                    return Ok(j);
-                }
-            }
-        }
-    }
-    Err("가격 서비스가 읽을 수 있는 데이터를 반환하지 않았습니다".into())
-}
-
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 pub fn parse_trivago(v: &Value, b: &Booking) -> (Vec<Candidate>, Vec<Offer>) {
     let mut cs = vec![];
     let mut os = vec![];
@@ -626,6 +485,7 @@ pub fn parse_trivago(v: &Value, b: &Booking) -> (Vec<Candidate>, Vec<Offer>) {
     }
     (cs, os)
 }
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 pub fn parse_mrt(v: &Value, b: &Booking) -> Vec<Offer> {
     if b.rooms != 1 || !b.ages.is_empty() || b.currency != "KRW" {
         return vec![];
@@ -689,40 +549,6 @@ fn name_key(s: &str) -> String {
         .flat_map(char::to_lowercase)
         .collect()
 }
-fn name_aliases(name: &str) -> Vec<String> {
-    let mut out = vec![name_key(name)];
-    if let Some((current, old)) = name.split_once("(구:") {
-        out.push(name_key(current));
-        if let Some(old) = old.split(')').next() {
-            out.push(name_key(old));
-        }
-    } else if let Some(old) = name.split("구:").nth(1).and_then(|s| s.split(')').next()) {
-        out.push(name_key(old));
-    }
-    out.retain(|s| !s.is_empty());
-    out.sort();
-    out.dedup();
-    out
-}
-fn unique_hotel_names(names: &[String], provider: &str, cs: &[Candidate]) -> Option<Candidate> {
-    let keys = names
-        .iter()
-        .flat_map(|s| name_aliases(s))
-        .collect::<Vec<_>>();
-    let mut hits: Vec<&Candidate> = vec![];
-    for c in cs.iter().filter(|c| c.provider == provider) {
-        if name_aliases(&c.name).iter().any(|k| keys.contains(k))
-            && !hits.iter().any(|old| old.id == c.id)
-        {
-            hits.push(c);
-        }
-    }
-    (hits.len() == 1).then(|| hits[0].clone())
-}
-#[cfg(test)]
-fn unique_hotel(name: &str, provider: &str, cs: &[Candidate]) -> Option<String> {
-    unique_hotel_names(&[name.to_string()], provider, cs).map(|c| c.id)
-}
 pub fn pending_candidates(b: &Booking, r: &Report) -> Vec<Candidate> {
     r.candidates
         .iter()
@@ -746,39 +572,6 @@ fn provider_key(name: &str) -> String {
         _ => k,
     }
 }
-fn merge_candidates(report: &mut Report, candidates: Vec<Candidate>) {
-    for c in candidates {
-        if !report
-            .candidates
-            .iter()
-            .any(|old| old.provider == c.provider && old.id == c.id)
-        {
-            report.candidates.push(c);
-        }
-    }
-}
-fn add_trivago_result(report: &mut Report, b: &mut Booking, v: &Value, names: &[String]) {
-    let (cs, _) = parse_trivago(v, b);
-    if b.trivago_id.is_empty() {
-        if let Some(c) = unique_hotel_names(names, "trivago", &cs) {
-            b.trivago_id = c.id;
-            b.trivago_query = c.name;
-        }
-    } else if let Some(c) = cs.iter().find(|c| c.id == b.trivago_id) {
-        b.trivago_query = c.name.clone();
-    }
-    let (_, offers) = parse_trivago(v, b);
-    report.offers.extend(offers);
-    merge_candidates(report, cs);
-}
-fn mrt_context_matches(v: &Value, b: &Booking) -> bool {
-    v["success"] == true
-        && v["property"]["gid"].as_u64() == Some(b.mrt_id)
-        && v["searchParams"]["checkIn"] == b.arrival
-        && v["searchParams"]["checkOut"] == b.departure
-        && v["searchParams"]["adultCount"].as_u64() == Some(b.adults as u64)
-        && v["searchParams"]["childCount"].as_u64() == Some(b.ages.len() as u64)
-}
 pub fn prices(report: &Report, currency: &str) -> Vec<Offer> {
     let mut out: Vec<Offer> = vec![];
     for o in report
@@ -800,147 +593,7 @@ pub fn prices(report: &Report, currency: &str) -> Vec<Offer> {
     out.sort_by_key(|o| o.total);
     out
 }
-fn check(original: &Booking) -> Report {
-    let mut b = original.clone();
-    let mut report = Report::default();
-    let mut errors = vec![];
-    let mut names = vec![b.name.clone()];
-    if !b.trivago_query.is_empty() {
-        names.push(b.trivago_query.clone());
-    }
-    let query = if b.trivago_query.is_empty() {
-        b.name.clone()
-    } else {
-        b.trivago_query.clone()
-    };
-    let common = json!({"arrival":b.arrival,"departure":b.departure,"adults":b.adults,"children":b.ages.len(),"children_ages":b.ages.iter().map(u8::to_string).collect::<Vec<_>>().join("-"),"rooms":b.rooms,"country":"KR","currency":b.currency,"language":"KO_KR"});
-    let mut trivago = match Mcp::open(TRIVAGO) {
-        Ok(m) => Some(m),
-        Err(e) => {
-            errors.push(format!("트리바고: {e}"));
-            None
-        }
-    };
-    let mut first = None;
-    if let Some(m) = trivago.as_mut() {
-        let mut args = common.clone();
-        args["query"] = json!(query);
-        match m.call("trivago-accommodation-search", args) {
-            Ok(v) => {
-                add_trivago_result(&mut report, &mut b, &v, &names);
-                first = Some(v);
-            }
-            Err(e) => errors.push(format!("트리바고: {e}")),
-        }
-    }
-    if !b.trivago_query.is_empty() {
-        names.push(b.trivago_query.clone());
-    }
-    let mut identity = None;
-    match Mcp::open(MRT).and_then(|mut m|{
-        if b.mrt_id==0{
-            let keyword=if b.trivago_query.is_empty(){b.name.clone()}else{b.trivago_query.clone()};
-            let v=m.call("searchStays",json!({"keyword":keyword,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":b.ages.len(),"isDomestic":b.domestic,"size":5}))?;
-            let cs=v["stays"].as_array().into_iter().flatten().filter_map(|s|s["gid"].as_u64().map(|id|Candidate{provider:"마이리얼트립".into(),id:id.to_string(),name:text(s,"name"),detail:text(s,"description")})).collect::<Vec<_>>();
-            if let Some(c)=unique_hotel_names(&names,"마이리얼트립",&cs){b.mrt_id=c.id.parse().unwrap_or(0);}
-            merge_candidates(&mut report,cs);
-        }
-        if b.mrt_id>0{
-            let v=m.call("getStayDetail",json!({"gid":b.mrt_id,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":b.ages.len()}))?;
-            if mrt_context_matches(&v,&b){
-                let name=text(&v["property"],"name");if !name.is_empty(){names.push(name);}
-                report.offers.extend(parse_mrt(&v,&b));identity=Some(v);
-            }
-        }Ok(())
-    }){Ok(())=>{},Err(e)=>errors.push(format!("마이리얼트립: {e}"))}
-    // 사용자 별칭으로 놓친 호텔을 이미 확인된 다른 서비스의 정식 명칭으로 다시 찾는다.
-    if let Some(v) = &first {
-        add_trivago_result(&mut report, &mut b, v, &names);
-    }
-    let trivago_count = prices(&report, &b.currency)
-        .iter()
-        .filter(|o| provider_key(&o.provider) != "myrealtrip")
-        .count();
-    // 동일한 날짜·인원·객실·통화로만 보조 검색한다. 조건을 바꿔 업체 수를 채우지 않는다.
-    if first.is_some() && trivago_count < 3 {
-        if let (Some(m), Some(detail)) = (trivago.as_mut(), identity.as_ref()) {
-            let lat = detail["location"]["latitude"].as_f64();
-            let lon = detail["location"]["longitude"].as_f64();
-            let mut args = common.clone();
-            let call = if let (Some(lat), Some(lon)) = (lat, lon) {
-                if lat.is_finite()
-                    && lon.is_finite()
-                    && (-90.0..=90.0).contains(&lat)
-                    && (-180.0..=180.0).contains(&lon)
-                {
-                    args["latitude"] = json!(lat);
-                    args["longitude"] = json!(lon);
-                    Some("trivago-accommodation-radius-search")
-                } else {
-                    None
-                }
-            } else {
-                names
-                    .last()
-                    .filter(|name| name_key(name) != name_key(&query))
-                    .map(|name| {
-                        args["query"] = json!(name);
-                        "trivago-accommodation-search"
-                    })
-            };
-            if let Some(tool) = call {
-                match m.call(tool, args) {
-                    Ok(v) => add_trivago_result(&mut report, &mut b, &v, &names),
-                    Err(e) => errors.push(format!("트리바고 보조 검색: {e}")),
-                }
-            }
-        }
-    }
-    report.resolved_trivago = b.trivago_id.clone();
-    report.resolved_trivago_query = b.trivago_query.clone();
-    report.resolved_mrt = b.mrt_id;
-    report.offers.sort_by_key(|o| o.total);
-    let (day, min) = now();
-    report.checked = format!(
-        "{} {:02}:{:02} (한국)",
-        crate::gcal::date_str(day),
-        min / 60,
-        min % 60
-    );
-    report.due = Some(Instant::now() + if errors.is_empty() { EVERY } else { RETRY });
-    let ranked = prices(&report, &b.currency);
-    let pending = pending_candidates(&b, &report);
-    report.message = if !errors.is_empty() {
-        errors.join(" / ")
-    } else if !pending.is_empty() {
-        format!(
-            "현재 {}곳 · 미연결 가격 서비스의 호텔을 선택해 주세요",
-            ranked.len()
-        )
-    } else if ranked.is_empty() {
-        "현재 조회 가능한 가격이 없습니다".into()
-    } else {
-        format!(
-            "현재 {}곳 비교 · 1시간마다 갱신 · 알림 08:00~23:00",
-            ranked.len()
-        )
-    };
-    // 개인 호텔명·투숙 날짜·요금은 기록하지 않고 실제 비교 업체 수만 진단한다.
-    crate::log(&format!(
-        "숙소 가격: 비교 {}곳 · 트리바고 경유 {}곳 · 마이리얼트립 {}곳 · 미연결 {}건",
-        ranked.len(),
-        ranked
-            .iter()
-            .filter(|o| provider_key(&o.provider) != "myrealtrip")
-            .count(),
-        ranked
-            .iter()
-            .filter(|o| provider_key(&o.provider) == "myrealtrip")
-            .count(),
-        pending.len()
-    ));
-    report
-}
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 pub fn eligible(b: &Booking, o: &Offer) -> bool {
     o.comparable
         && o.confirmed_total
@@ -949,6 +602,7 @@ pub fn eligible(b: &Booking, o: &Offer) -> bool {
             .as_ref()
             .is_some_and(|x| x.key == o.key && x.signature == o.signature)
 }
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 pub fn lower(b: &Booking, o: &Offer) -> bool {
     // 요금제를 지정한 기존 예약은 같은 요금제만, 일반 가격 감시는 참고 최저가로 알린다.
     let allowed = if b.bound.is_some() {
@@ -963,138 +617,62 @@ pub fn lower(b: &Booking, o: &Offer) -> bool {
             .checked_sub(o.total)
             .is_some_and(|drop| drop >= b.min_drop)
 }
+#[cfg(test)] // 조회·판단은 Cloudflare(worker.js)로 옮겼다. 시험·미리보기 그림에만 쓴다
 pub fn should_notify(b: &Booking, o: &Offer, minute: i32) -> bool {
     !quiet(minute) && lower(b, o)
 }
+/// 공유 목록을 1분마다 받아 오고, 새 알림을 이 PC 에서 한 번씩 띄운다. 가격 조회는 공유 목록 쪽이 1시간마다 한다.
 pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         // 화면 시험은 실서비스에 요청하지 않는다.
-        if (std::env::var_os("NOTCH_CAT_TEST").is_some()
-            && std::env::var_os("NOTCH_CAT_HOTEL_LIVE").is_none())
+        if (std::env::var_os("NOTCH_CAT_TEST").is_some() && std::env::var_os("NOTCH_CAT_HOTEL_LIVE").is_none())
             || std::env::var_os("NOTCH_CAT_SHOT").is_some()
         {
             return;
         }
+        let seen_file = crate::data_dir().join("hotel-seen.txt");
+        let mut seen = std::fs::read_to_string(&seen_file).ok().and_then(|s| s.trim().parse::<i64>().ok());
+        let (mut forced, mut first) = (false, true);
         loop {
-            let forced = rx.recv_timeout(Duration::from_secs(30)).is_ok();
-            let snapshot = {
-                let s = state.lock().unwrap();
-                if s.paused || !s.error.is_empty() {
-                    continue;
-                }
-                s.bookings.clone()
-            };
-            let (day, min) = now();
-            for b in snapshot.into_iter().filter(|b| b.active(day, min)) {
-                {
-                    let mut s = state.lock().unwrap();
-                    let rep = s.reports.entry(b.id).or_default();
-                    if !forced && rep.due.is_some_and(|d| d > Instant::now()) {
-                        continue;
-                    }
-                    // 수동 확인도 60초 안에는 다시 보내지 않는다.
-                    if rep.busy
-                        || rep
-                            .started
-                            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
-                    {
-                        continue;
-                    }
-                    rep.busy = true;
-                    rep.started = Some(Instant::now());
-                    rep.message = "가격을 확인하고 있습니다".into();
-                    s.version += 1;
-                }
-                let mut report = check(&b);
-                report.started = Some(Instant::now());
-                report.previous = b.last_price;
-                let mut updated = b.clone();
-                updated.trivago_id = report.resolved_trivago.clone();
-                updated.trivago_query = report.resolved_trivago_query.clone();
-                updated.mrt_id = report.resolved_mrt;
-                let ranked = prices(&report, &b.currency);
-                if let Some(o) = ranked.first() {
-                    updated.last_price = Some(o.total);
-                    if updated.paid == 0 {
-                        updated.paid = o.total;
-                    }
-                }
-                let best = if b.paid == 0 {
-                    None
-                } else {
-                    ranked
-                        .iter()
-                        .filter(|o| should_notify(&updated, o, now().1))
-                        .min_by_key(|o| o.total)
-                        .cloned()
-                };
-                if let Some(o) = &best {
-                    updated.alerted = Some(o.total);
-                }
-                let mut send = None;
-                {
-                    let mut s = state.lock().unwrap();
-                    if s.paused
-                        || !s
-                            .bookings
-                            .iter()
-                            .any(|current| current.value() == b.value())
-                    {
-                        if let Some(r) = s.reports.get_mut(&b.id) {
-                            r.busy = false;
-                            r.started = None;
-                            r.due = Some(Instant::now());
+            match remote(if forced { "check" } else { "state" }, forced.then(|| json!({})).as_ref()) {
+                Ok(mut v) => {
+                    // 처음 한 번: 이 PC 에 남은 예전 목록을 올린다(공유 목록이 이미 있으면 저쪽이 거절한다)
+                    if std::mem::take(&mut first) && v["bookings"].as_array().is_some_and(|a| a.is_empty()) {
+                        if let Some(list) = State::local().filter(|l| !l.is_empty()) {
+                            match remote("import", Some(&json!({ "bookings": list }))) {
+                                Ok(n) => v = n,
+                                Err(e) => crate::log(&format!("hotel: 예전 목록 올리기 실패 {e}")),
+                            }
                         }
-                        s.version += 1;
-                        continue;
                     }
-                    let mut next = s.clone();
-                    if let Some(current) = next.bookings.iter_mut().find(|x| x.id == b.id) {
-                        *current = updated;
-                    }
-                    match next.save() {
-                        Ok(()) => {
-                            s.bookings = next.bookings;
-                            send = best;
+                    state.lock().unwrap().take(&v);
+                    let now_ms = v["now"].as_i64().unwrap_or(0);
+                    let from = *seen.get_or_insert(now_ms); // 처음 켠 PC 는 지난 알림을 다시 띄우지 않는다
+                    let mut new: Vec<&Value> = v["alerts"].as_array().into_iter().flatten()
+                        .filter(|a| a["t"].as_i64().is_some_and(|t| t > from && t > now_ms - 6 * 3_600_000))
+                        .collect();
+                    new.sort_by_key(|a| a["t"].as_i64());
+                    // 밤에 켠 PC 는 띄우지 않고 기다린다(6시간 지난 알림은 버린다)
+                    if !quiet(now().1) {
+                        for a in new {
+                            seen = a["t"].as_i64().max(seen);
+                            let mut n = notes.lock().unwrap();
+                            n.ver += 1;
+                            n.app = text(a, "app");
+                            n.title = text(a, "title");
+                            n.body = text(a, "body");
+                            n.icon = None;
+                            drop(n);
+                            std::thread::sleep(Duration::from_secs(6));
                         }
-                        Err(e) => s.error = e,
                     }
-                    s.reports.insert(b.id, report);
-                    s.version += 1;
+                    let _ = std::fs::write(&seen_file, seen.unwrap_or(from).to_string());
                 }
-                if let Some(o) = send {
-                    if quiet(now().1) {
-                        continue;
-                    }
-                    let mut n = notes.lock().unwrap();
-                    n.ver += 1;
-                    n.app = if eligible(&b, &o) {
-                        "숙소 가격"
-                    } else {
-                        "숙소 가격 · 참고 최저가"
-                    }
-                    .into();
-                    n.title = format!(
-                        "{} · {} 하락",
-                        b.name,
-                        amount(b.alerted.unwrap_or(b.paid) - o.total, &b.currency)
-                    );
-                    n.body = format!(
-                        "{} · {} · {}",
-                        if eligible(&b, &o) {
-                            "동일 요금제"
-                        } else {
-                            "조건 확인 필요"
-                        },
-                        o.provider,
-                        amount(o.total, &o.currency)
-                    );
-                    n.icon = None;
-                    drop(n);
-                    std::thread::sleep(Duration::from_secs(6));
-                }
+                Err(e) => crate::log(&format!("hotel: {e}")),
             }
+            forced = rx.recv_timeout(Duration::from_secs(60)).is_ok();
+            while rx.try_recv().is_ok() {}
         }
     });
     tx
@@ -1180,29 +758,6 @@ mod tests {
         assert!(b.active(date("2027-01-17").unwrap(), 17 * 60));
     }
     #[test]
-    fn mcp_json_sse_and_error_handling() {
-        assert_eq!(
-            parse_rpc("{\"id\":2,\"result\":{\"a\":1}}", 2).unwrap()["a"],
-            1
-        );
-        assert_eq!(
-            parse_rpc(
-                "event: message\r\ndata: {\"id\":2,\"result\":{\"a\":1}}\r\n\r\n",
-                2
-            )
-            .unwrap()["a"],
-            1
-        );
-        assert!(parse_rpc("{\"id\":3,\"result\":{}}", 2).is_err());
-        assert!(parse_rpc("{\"id\":2,\"error\":{}}", 2).is_err());
-        assert!(payload(&json!({"isError":true,"content":[{"type":"text","text":"{}"}]})).is_err());
-        assert_eq!(
-            payload(&json!({"content":[{"type":"text","text":"{\"stays\":[]}"}]})).unwrap()
-                ["stays"],
-            json!([])
-        );
-    }
-    #[test]
     fn trivago_prices_are_references_and_can_trigger_price_alerts() {
         let mut b = booking();
         b.trivago_id = "100-1".into();
@@ -1284,28 +839,6 @@ mod tests {
         assert!(!should_notify(&restored, &o, 9 * 60));
     }
     #[test]
-    fn hotel_identity_ignores_spaces_but_never_picks_an_ambiguous_branch() {
-        let mut cs = vec![Candidate {
-            provider: "trivago".into(),
-            id: "100-1".into(),
-            name: "롯데 호텔 서울".into(),
-            detail: "서울".into(),
-        }];
-        assert_eq!(
-            unique_hotel("롯데호텔서울", "trivago", &cs).as_deref(),
-            Some("100-1")
-        );
-        assert!(unique_hotel("롯데호텔월드", "trivago", &cs).is_none());
-        cs.push(Candidate {
-            provider: "trivago".into(),
-            id: "100-2".into(),
-            name: "롯데 호텔 서울".into(),
-            detail: "다른 지점".into(),
-        });
-        assert!(unique_hotel("롯데호텔서울", "trivago", &cs).is_none());
-        assert!(unique_hotel("", "trivago", &cs).is_none());
-    }
-    #[test]
     fn price_list_deduplicates_providers_and_never_converts_currencies() {
         let mut r = Report::default();
         let mut a = offer();
@@ -1327,92 +860,6 @@ mod tests {
         let mut b = booking();
         b.paid = 0;
         assert!(!lower(&b, &ranked[0]));
-    }
-    #[test]
-    fn confirmed_former_hotel_name_restores_missing_comparison_source() {
-        let v: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/trivago.json")).unwrap();
-        let mrt: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/myrealtrip.json")).unwrap();
-        let mut b = booking();
-        b.mrt_id = 2680934;
-        let mut r = Report::default();
-        r.offers.extend(parse_mrt(&mrt, &b));
-        let mut names = vec![b.name.clone()];
-        add_trivago_result(&mut r, &mut b, &v, &names);
-        assert!(b.trivago_id.is_empty());
-        assert_eq!(prices(&r, "KRW").len(), 1);
-        assert_eq!(pending_candidates(&b, &r).len(), 1);
-        assert!(mrt_context_matches(&mrt, &b));
-        names.push(text(&mrt["property"], "name"));
-        add_trivago_result(&mut r, &mut b, &v, &names);
-        assert_eq!(b.trivago_id, "100-155465");
-        assert_eq!(b.trivago_query, "롯데 호텔 서울");
-        assert!(pending_candidates(&b, &r).is_empty());
-        let ranked = prices(&r, "KRW");
-        assert_eq!(ranked.len(), 4);
-        assert_eq!(
-            ranked
-                .iter()
-                .map(|o| o.provider.as_str())
-                .collect::<Vec<_>>(),
-            vec!["roomsXXL", "마이리얼트립", "Trip.com", "Klook"]
-        );
-        assert!(ranked.windows(2).all(|w| w[0].total <= w[1].total));
-        // 이미 연결한 호텔은 이름이 비슷한 다른 지점으로 바꾸지 않는다.
-        b.trivago_id = "100-another-property".into();
-        r.offers.clear();
-        add_trivago_result(&mut r, &mut b, &v, &names);
-        assert!(r.offers.is_empty());
-        assert_eq!(b.trivago_id, "100-another-property");
-        let mut wrong = mrt.clone();
-        wrong["searchParams"]["checkIn"] = json!("2027-01-21");
-        assert!(!mrt_context_matches(&wrong, &b));
-    }
-    #[test]
-    fn partial_connections_remain_selectable_and_existing_data_survives() {
-        let mut b = booking();
-        b.alerted = Some(800000);
-        b.last_price = Some(810000);
-        let mut old = b.value();
-        old.as_object_mut().unwrap().remove("trivago_query");
-        let mut restored = Booking::parse(&old).unwrap();
-        assert!(restored.trivago_query.is_empty());
-        assert_eq!(restored.mrt_id, b.mrt_id);
-        assert_eq!(restored.alerted, b.alerted);
-        assert_eq!(restored.last_price, b.last_price);
-        assert_eq!(restored.conditions, b.conditions);
-        let mut r = Report::default();
-        r.offers.push(offer());
-        r.candidates = vec![
-            Candidate {
-                provider: "trivago".into(),
-                id: "100-1".into(),
-                name: "동명이인 호텔".into(),
-                detail: "지점 1".into(),
-            },
-            Candidate {
-                provider: "trivago".into(),
-                id: "100-2".into(),
-                name: "동명이인 호텔".into(),
-                detail: "지점 2".into(),
-            },
-            Candidate {
-                provider: "마이리얼트립".into(),
-                id: b.mrt_id.to_string(),
-                ..Default::default()
-            },
-        ];
-        assert!(unique_hotel("동명이인 호텔", "trivago", &r.candidates).is_none());
-        assert_eq!(prices(&r, "KRW").len(), 1);
-        assert_eq!(pending_candidates(&restored, &r).len(), 2);
-        restored.trivago_id = "100-2".into();
-        restored.trivago_query = "정식 호텔 이름".into();
-        assert!(pending_candidates(&restored, &r).is_empty());
-        assert_eq!(
-            Booking::parse(&restored.value()).unwrap().trivago_query,
-            "정식 호텔 이름"
-        );
     }
     #[test]
     fn retailer_aliases_count_once_without_merging_distinct_brands() {
@@ -1438,34 +885,27 @@ mod tests {
         assert_ne!(provider_key("Hotels.com"), provider_key("Expedia"));
     }
     #[test]
-    #[ignore]
-    fn approved_live_sample() {
-        // 사용자가 외부 전송을 명시적으로 허용한 공개 호텔·가상 날짜·인원이다.
+    fn auto_baseline_flag_survives_save() {
         let mut b = booking();
+        b.paid_auto = true;
+        assert!(Booking::parse(&b.value()).unwrap().paid_auto);
+        assert!(!booking().paid_auto);
+    }
+    /// 공유 목록과 주고받기. 시험 열쇠·시험 폴더로만: NOTCH_CAT_HOTEL_RELAY=<주소> USERPROFILE=<빈 폴더> APPDATA=<빈 폴더>
+    #[test]
+    #[ignore]
+    fn shared_list_round_trip() {
+        assert!(std::env::var("USERPROFILE").is_ok_and(|p| !std::path::Path::new(&p).join("claude-memory").exists()), "실제 공유 열쇠를 쓰지 않게 빈 USERPROFILE 로");
+        let s = shared();
+        let mut b = booking();
+        b.id = 7;
         b.name = "롯데호텔 서울".into();
-        b.mrt_id = 2680934;
-        let r = check(&b);
-        assert!(
-            !r.resolved_trivago.is_empty(),
-            "트리바고 숙소 연결 필요: {}",
-            r.message
-        );
-        assert_eq!(r.resolved_mrt, b.mrt_id);
-        let ranked = prices(&r, &b.currency);
-        println!(
-            "가상 시험 업체 {}곳: {}",
-            ranked.len(),
-            ranked
-                .iter()
-                .map(|o| o.provider.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        assert!(
-            ranked.len() >= 3,
-            "가상 시험에 반환된 가격 {}곳: {}",
-            ranked.len(),
-            r.message
-        );
+        b.paid = 0;
+        upsert(&s, b.clone()).unwrap();
+        assert_eq!(s.lock().unwrap().bookings[0].name, "롯데호텔 서울");
+        change(&s, |st| { st.bookings[0].enabled = false; Ok(()) }).unwrap();
+        let v = remote("state", None).unwrap();
+        assert_eq!(v["bookings"][0]["enabled"], false);
+        remote("del/7", Some(&json!({}))).unwrap();
     }
 }

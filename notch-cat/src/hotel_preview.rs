@@ -43,6 +43,7 @@ fn hotel_panel_snapshot() {
             error: String::new(),
             version: 0,
             paused: false,
+            hist: HashMap::new(),
         };
         let sample: serde_json::Value =
             serde_json::from_str(include_str!("../tests/fixtures/myrealtrip.json")).unwrap();
@@ -80,6 +81,7 @@ fn hotel_panel_snapshot() {
                 b.mrt_id = 0;
             }
             state.reports.insert(id, report);
+            state.hist.insert(id, [781426u64, 769000, 775500, 720154].iter().map(|n| serde_json::json!({"low": n, "fx": 1326.8})).collect());
             state.bookings.push(b);
         }
         gfx.begin();

@@ -1,0 +1,15 @@
+# 노치 숙소 가격 감시(여러 PC 공유). 배포: 이 폴더에서 wrangler deploy
+# 주소: https://notch-hotel.distributionjn.workers.dev/<공유 열쇠>/state
+# 공유 열쇠 하나 = Durable Object 하나. 5분마다 깨어 1시간 지난 숙소만 조회한다.
+name = "notch-hotel"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HOME"
+class_name = "Home"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Home"]

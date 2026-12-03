@@ -15,4 +15,5 @@
 - src/*.rs 는 줄끝(LF·CRLF)이 섞여 있다 → `sed -i`·파이썬 텍스트 모드로 고치면 파일 전체가 바뀐 것처럼 된다. Edit 도구나 바이트 단위로 고친다.
 - 파일 전송 쪽(xfer.rs, 쪽 번호 8, 2026-11-23): 쪽을 펼치면 와이파이 창구를 열고 QR 을 띄운다. 휴대폰 웹 화면에서 올린 파일은 `%USERPROFILE%\Downloads`, 이 쪽에 끌어다 놓은 파일은 휴대폰에서 받기. 10분 쉬면 닫힘. 시험은 `NOTCH_CAT_PAGE=8 NOTCH_CAT_XFERLOCAL=1`(이 PC 안에서만 열어 방화벽을 안 건드림).
   - 인터넷 중계(2026-11-23): `workers/notch-drop`(Cloudflare Worker + Durable Object, 배포는 그 폴더에서 `wrangler deploy`). 노치가 방을 열고(`/open`) 3초마다 `/inbox` 를 받아 간다. 파일 하나 95MB, 방 합 300MB, 1시간 쉬면 방째 삭제. 주소는 `NOTCH_CAT_RELAY` 로 바꿀 수 있다(집 서버로 옮길 때). 시험: `NOTCH_CAT_RELAY=<주소> NOTCH_CAT_XFEROUT=<파일>`. 휴대폰 화면 HTML 은 xfer.rs 와 worker.js 두 곳에 있다 — 고치면 둘 다.
+- 숙소 가격 쪽(hotel*.rs, 2026-12-03): 목록·조회·알림·기록은 Cloudflare `workers/notch-hotel`(배포는 그 폴더에서 `wrangler deploy`), 노치는 1분마다 받아 보여 주고 등록·수정만 보낸다. 조회 규칙을 바꾸면 worker.js 와 그 시험을 고친다. 공유 열쇠는 `claude-memory/notch/hotel-key.txt` — 시험은 반드시 빈 USERPROFILE·APPDATA 로(실제 목록 보호). 설명은 HOTEL-PRICES.txt.
 - 실행도구모음 쪽(launch.rs, 쪽 번호 9, 2026-11-24): '＋ 등록'(파일 창, 여러 개, 바로가기는 .lnk 그대로) → 칸을 누르면 실행, ✕ 는 목록에서만 빼기. 목록 `%APPDATA%\notch-cat\launch.json`, 21개까지. 끌어다 놓기는 선반 몫이라 안 받는다. 시험 `NOTCH_CAT_PAGE=9 NOTCH_CAT_LAUNCH=<경로;경로>`.
