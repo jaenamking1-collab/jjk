@@ -1200,6 +1200,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         for (Dev d : devs.values()) if (now - d.lastSeen < GONE_MS) addBase(d);
         saveBaseline();
+        rebuildBaseline(); // 방금 잡은 것 + 그동안 쌓은 기준(상시 기기 등)을 함께 쓴다(앱을 다시 켰을 때와 같게)
         mode = MODE_WATCH; rotCand.clear();
         log.clear();
         watchStart = now;
