@@ -1185,6 +1185,7 @@ public class MainActivity extends Activity {
                         ? "학생이 들어오기 전에 해 주세요.\n\n감시할 복도를 처음부터 끝까지 천천히 한 번 걸어 주세요(최소 1분). 걷는 동안 보이는 신호를 모두 '원래 있던 것'으로 저장합니다.\n\n다 걸었으면 '기준 잡기 끝'을 누르세요. 층이 여러 개면 그 층들을 모두 걸은 뒤 누르세요.\n\n한 자리에 서서 잡으면 복도 끝 쪽 학교 공유기가 나중에 새 기기로 뜹니다."
                         : "학생이 들어오기 전, 감시할 그 교실 가운데에서 해 주세요.\n\n1분 동안 이 교실에서 보이는 신호를 '원래 있던 것'으로 저장합니다. 다른 교실로 옮기면 거기서 다시 잡아야 합니다.\n\n감독관 본인 휴대폰은 이때 켜 두면 경고에서 빠집니다.")
                 .setPositiveButton("시작", (d, w) -> {
+                    snapshotBase(patrol ? "기준 잡기(복도) 전" : "기준 잡기(교실 1분) 전");
                     baseline.clear(); acked.clear(); devs.clear();
                     mode = MODE_BASELINE;
                     baselineStart = System.currentTimeMillis();
@@ -1387,6 +1388,7 @@ public class MainActivity extends Activity {
 
     void applyImport(org.json.JSONObject o, boolean replace) {
         try {
+            snapshotBase("다른 태블릿 자료 가져오기 전");
             if (replace) { rooms.clear(); baseSeen.clear(); log.clear(); }
             org.json.JSONObject rs = o.optJSONObject("rooms");
             if (rs != null) {
@@ -3075,7 +3077,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("방과 후 자동 쌓기")
                 .setMessage("학생이 없을 때만 켜 주세요.\n\n켜 둔 동안 보이는 와이파이·블루투스 신호가 기준에 계속 쌓입니다. 2시간 뒤 저절로 꺼집니다.\n\n여러 날 같은 주소로 보인 기기는 '상시 기기'(교사·학교 기기)로 보고 경고하지 않습니다. 교사 휴대폰의 블루투스는 주소가 계속 바뀌어 쌓아도 알아보지 못합니다.")
-                .setPositiveButton("켜기 (2시간)", (d, w) -> { collectUntil = System.currentTimeMillis() + 2 * 3600_000L; prefs.edit().putLong("collectUntil", collectUntil).apply(); render(System.currentTimeMillis()); })
+                .setPositiveButton("켜기 (2시간)", (d, w) -> { snapshotBase("자동 쌓기 켜기 전"); collectUntil = System.currentTimeMillis() + 2 * 3600_000L; prefs.edit().putLong("collectUntil", collectUntil).apply(); render(System.currentTimeMillis()); })
                 .setNegativeButton("취소", null).show();
     }
     final HashMap<String, String> labels = new HashMap<>();   // 학교 장비에 붙인 이름 (주소 → 이름)
@@ -3299,15 +3301,12 @@ public class MainActivity extends Activity {
                 .setMessage("모든 반의 기준, 학교 장비 등록, 무시 목록을 지웁니다.\n\n정말 지우려면 아래 칸에 '지우기'라고 쓰세요.")
                 .setView(box)
                 .setPositiveButton("지우기", (d, w) -> {
-                    saveRooms();
-                    prefs.edit().putString("rooms_bak", prefs.getString("rooms", "{}"))
-                            .putString("baseSeen_bak", prefs.getString("baseSeen", "{}"))
-                            .putString("baseDays_bak", prefs.getString("baseDays", "{}")).apply();
+                    snapshotBase("기준 전체 지우기 전");
                     rooms.clear(); baseSeen.clear(); rebuildBaseline(); saveRooms(); render(System.currentTimeMillis());
                     new AlertDialog.Builder(this).setTitle("지웠습니다")
-                            .setMessage("잘못 지웠으면 '되돌리기'를 누르세요. 나중에도 이 화면 아래 '지운 기준 되돌리기'로 살릴 수 있습니다.")
+                            .setMessage("잘못 지웠으면 '되돌리기'를 누르세요. 나중에도 이 화면 아래 '예전 기준으로 되돌리기'로 살릴 수 있습니다.")
                             .setPositiveButton("확인", null)
-                            .setNegativeButton("되돌리기", (d2, w2) -> restoreClearedBase()).show();
+                            .setNegativeButton("되돌리기", (d2, w2) -> restoreSnap(0)).show();
                 })
                 .setNegativeButton("취소", null).create();
         dlg.show();
@@ -3320,16 +3319,60 @@ public class MainActivity extends Activity {
         });
     }
 
-    void restoreClearedBase() {
-        if (!prefs.contains("rooms_bak")) { toast("되돌릴 자료가 없습니다."); return; }
-        prefs.edit().putString("rooms", prefs.getString("rooms_bak", "{}"))
-                .putString("baseSeen", prefs.getString("baseSeen_bak", "{}"))
-                .putString("baseDays", prefs.getString("baseDays_bak", "{}"))
-                .remove("rooms_bak").remove("baseSeen_bak").remove("baseDays_bak").apply();
-        rooms.clear(); baseSeen.clear(); baseDays.clear();
-        loadRooms(); rebuildBaseline(); saveRooms();
-        toast("지운 기준을 되돌렸습니다.");
-        render(System.currentTimeMillis());
+    // 기준 기록: 기준이 바뀌기 직전 상태를 날짜·시각과 함께 최근 10개까지 남겨, 잘못 쌓았을 때 그 전으로 돌린다
+    static final int SNAP_MAX = 10;
+
+    void snapshotBase(String why) {
+        try {
+            saveRooms();
+            org.json.JSONObject snap = new org.json.JSONObject();
+            snap.put("t", System.currentTimeMillis());
+            snap.put("why", why);
+            snap.put("rooms", prefs.getString("rooms", "{}"));
+            snap.put("seen", prefs.getString("baseSeen", "{}"));
+            snap.put("days", prefs.getString("baseDays", "{}"));
+            org.json.JSONArray old = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
+            org.json.JSONArray a = new org.json.JSONArray();
+            a.put(snap);
+            for (int i = 0; i < old.length() && a.length() < SNAP_MAX; i++) a.put(old.get(i));
+            prefs.edit().putString("baseHist", a.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    void showBaseHistory() {
+        try {
+            final org.json.JSONArray a = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
+            if (a.length() == 0) { toast("되돌릴 기록이 아직 없습니다. 기준을 쌓거나 잡을 때마다 그 직전 상태가 남습니다."); return; }
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("M월 d일 (E) HH:mm", java.util.Locale.KOREA);
+            String[] items = new String[a.length()];
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                items[i] = f.format(new java.util.Date(o.getLong("t"))) + "\n" + o.optString("why");
+            }
+            new AlertDialog.Builder(this).setTitle("어느 때로 되돌릴까요?")
+                    .setItems(items, (d, which) -> new AlertDialog.Builder(this)
+                            .setTitle("되돌리기")
+                            .setMessage(items[which] + "\n\n이 상태로 되돌립니다. 그 뒤에 쌓은 기준은 사라집니다. (지금 상태도 기록에 남으니 다시 돌아올 수 있습니다)")
+                            .setPositiveButton("되돌리기", (d2, w2) -> restoreSnap(which))
+                            .setNegativeButton("취소", null).show())
+                    .setNegativeButton("닫기", null).show();
+        } catch (Exception e) { toast("기록을 읽지 못했습니다."); }
+    }
+
+    void restoreSnap(int idx) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
+            if (idx >= a.length()) { toast("되돌릴 기록이 없습니다."); return; }
+            org.json.JSONObject o = a.getJSONObject(idx);
+            if (collecting()) { collectUntil = 0; prefs.edit().putLong("collectUntil", 0).apply(); }
+            snapshotBase("되돌리기 전 (" + o.optString("why") + " 로 되돌림)");
+            prefs.edit().putString("rooms", o.getString("rooms")).putString("baseSeen", o.getString("seen"))
+                    .putString("baseDays", o.getString("days")).apply();
+            rooms.clear(); baseSeen.clear(); baseDays.clear();
+            loadRooms(); rebuildBaseline(); saveRooms();
+            toast("기준을 되돌렸습니다.");
+            render(System.currentTimeMillis());
+        } catch (Exception e) { toast("되돌리지 못했습니다."); }
     }
 
     void loadRooms() {
@@ -3410,6 +3453,7 @@ public class MainActivity extends Activity {
         if (surveying || measuring) return;
         if (mode == MODE_WATCH) { toast("감시 중에는 기준을 잴 수 없습니다. 감시를 멈춘 뒤 재 주세요."); return; }
         surveyCode = loc();
+        snapshotBase(roomName(surveyCode) + (replace ? " 기준 새로 재기 전" : " 기준 더하기 전"));
         if (replace) { rooms.remove(surveyCode); rebuildBaseline(); }
         mbuf.clear();
         surveying = true;
@@ -3945,15 +3989,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams calp = new LinearLayout.LayoutParams(-1, dp(46));
         calp.topMargin = dp(12);
         basePane.addView(clearAll, calp);
-        Button undoClear = btn("지운 기준 되돌리기", NAVY2, LIME);
+        Button undoClear = btn("예전 기준으로 되돌리기 (날짜별)", NAVY2, LIME);
         undoClear.setTextSize(14);
-        undoClear.setOnClickListener(v -> {
-            if (!prefs.contains("rooms_bak")) { toast("되돌릴 자료가 없습니다."); return; }
-            new AlertDialog.Builder(this).setTitle("지운 기준 되돌리기")
-                    .setMessage("마지막으로 '기준 전체 지우기' 하기 전 자료로 되돌립니다. 그 뒤에 새로 쌓은 기준은 사라집니다.")
-                    .setPositiveButton("되돌리기", (d, w) -> restoreClearedBase())
-                    .setNegativeButton("취소", null).show();
-        });
+        undoClear.setOnClickListener(v -> showBaseHistory());
         LinearLayout.LayoutParams uclp = new LinearLayout.LayoutParams(-1, dp(46));
         uclp.topMargin = dp(8);
         basePane.addView(undoClear, uclp);
