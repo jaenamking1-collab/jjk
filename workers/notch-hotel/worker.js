@@ -291,6 +291,7 @@ export class Home {
     if (req.method === 'GET' && op === 'state') return json(await this.state());
     if (req.method === 'GET' && op === 'jobs') {
       const now = Date.now();
+      await this.st.put('relay_at', now); // 태블릿이 다녀간 시각(중계가 살아 있는지 밖에서 보려고)
       return json((await this.get('bookings', [])).filter(b => b.naver_id && b.currency === 'KRW' && b.rooms === 1 && active(b, now))
         .map(b => ({ id: b.id, url: NAVER, body: { operationName: 'domesticHotelRates', query: NAVER_Q, variables: naverVars(b) } })));
     }
@@ -343,7 +344,7 @@ export class Home {
     const bs = await this.get('bookings', []);
     const hist = {};
     for (const b of bs) hist[b.id] = (await this.get('hist:' + b.id, [])).slice(-200);
-    return { bookings: bs, reports: await this.get('reports', {}), hist, alerts: await this.get('alerts', []), paused: await this.get('paused', false), now: Date.now() };
+    return { bookings: bs, reports: await this.get('reports', {}), hist, alerts: await this.get('alerts', []), paused: await this.get('paused', false), relay_at: await this.get('relay_at', null), now: Date.now() };
   }
 
   async wake() {
