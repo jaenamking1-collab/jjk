@@ -1,0 +1,365 @@
+impl App {
+    unsafe fn draw_hotels(&mut self, h: f32) {
+        let state = self.hotels.lock().unwrap().clone();
+        let (hits, page) = draw_hotel_panel(
+            &self.g,
+            &state,
+            self.w.pos,
+            h,
+            self.open_h,
+            self.pgf.pos,
+            self.mouse,
+            self.hotel_page,
+            self.hotel_selected,
+        );
+        self.hotel_page = page;
+        self.hits.extend(hits);
+    }
+}
+unsafe fn draw_hotel_panel(
+    g: &Gfx,
+    state: &hotel::State,
+    w: f32,
+    h: f32,
+    open_h: f32,
+    fade: f32,
+    mouse: (f32, f32),
+    mut page: usize,
+    selected: Option<u64>,
+) -> (Vec<([f32; 4], Hit)>, usize) {
+    let x = (WIN_W - w) / 2.0;
+    let p = ((h - BAR_H) / (open_h - BAR_H)).clamp(0.0, 1.0);
+    let a = ((p - 0.35) / 0.65).clamp(0.0, 1.0) * fade.clamp(0.0, 1.0);
+    if a <= 0.0 {
+        return (vec![], page);
+    }
+    let (l, r) = (x + 24.0, x + w - 24.0);
+    let (mx, my) = mouse;
+    let over = |b: [f32; 4]| p > 0.9 && mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3];
+    let mut hits = vec![];
+    let mut button = |label: &str, b: [f32; 4], hit: Hit| {
+        g.rrect(
+            b[0],
+            b[1],
+            b[2] - b[0],
+            b[3] - b[1],
+            14.0,
+            LIME,
+            a * if over(b) { 0.28 } else { 0.14 },
+        );
+        g.text(
+            label,
+            &g.f_bar,
+            b[0],
+            b[1] + 6.0,
+            b[2] - b[0],
+            LIME,
+            a,
+            Align::Center,
+        );
+        hits.push((b, hit));
+    };
+    let pages;
+    if let Some(b) = selected.and_then(|id| state.bookings.iter().find(|b| b.id == id)) {
+        button("‹", [l, 18.0, l + 38.0, 46.0], Hit::HotelBack);
+        button("수정", [r - 70.0, 18.0, r, 46.0], Hit::HotelEdit(b.id));
+        button(
+            if b.enabled {
+                "감시 멈춤"
+            } else {
+                "감시 켜기"
+            },
+            [r - 185.0, 18.0, r - 82.0, 46.0],
+            Hit::HotelToggle(b.id),
+        );
+        drop(button);
+        g.text(
+            &b.name,
+            &g.f_sub,
+            l + 48.0,
+            23.0,
+            r - l - 245.0,
+            FG,
+            a,
+            Align::Left,
+        );
+        let report = state.reports.get(&b.id).cloned().unwrap_or_default();
+        let ranked = hotel::prices(&report, &b.currency);
+        pages = ranked.len().div_ceil(4).max(1);
+        page = page.min(pages - 1);
+        let baseline = if b.paid == 0 {
+            "첫 가격을 기다리는 중".into()
+        } else {
+            format!("기준 {}", hotel::amount(b.paid, &b.currency))
+        };
+        let previous = report
+            .previous
+            .map(|n| format!(" · 이전 {}", hotel::amount(n, &b.currency)))
+            .unwrap_or_default();
+        g.text(
+            &format!("{} → {} · {}{}", b.arrival, b.departure, baseline, previous),
+            &g.f_tiny,
+            l,
+            60.0,
+            r - l,
+            LIME,
+            a * 0.9,
+            Align::Left,
+        );
+        if ranked.is_empty() {
+            g.para(
+                if report.busy {
+                    "가격을 확인하고 있습니다"
+                } else if report.message.is_empty() {
+                    "등록한 조건으로 가격을 받고 있습니다"
+                } else {
+                    &report.message
+                },
+                &g.f_body,
+                l,
+                135.0,
+                r - l,
+                FG,
+                a * 0.85,
+            );
+            if !report.candidates.is_empty() {
+                let rect = [l, 230.0, l + 180.0, 260.0];
+                g.rrect(l, 230.0, 180.0, 30.0, 15.0, LIME, a * 0.2);
+                g.text(
+                    "예약한 호텔 선택",
+                    &g.f_bar,
+                    l,
+                    237.0,
+                    180.0,
+                    LIME,
+                    a,
+                    Align::Center,
+                );
+                hits.push((rect, Hit::HotelResolve(b.id)));
+            }
+        }
+        for (k, o) in ranked.iter().enumerate().skip(page * 4).take(4) {
+            let y = 90.0 + (k % 4) as f32 * 68.0;
+            let rect = [l, y, r, y + 60.0];
+            let lowest = k == 0;
+            g.rrect(
+                l,
+                y,
+                r - l,
+                60.0,
+                12.0,
+                LIME,
+                a * if over(rect) {
+                    0.2
+                } else if lowest {
+                    0.13
+                } else {
+                    0.055
+                },
+            );
+            g.text(
+                &format!("{}{}", o.provider, if lowest { "  · 최저가" } else { "" }),
+                &g.f_body,
+                l + 14.0,
+                y + 9.0,
+                330.0,
+                if lowest { LIME } else { FG },
+                a,
+                Align::Left,
+            );
+            g.text(
+                &hotel::amount(o.total, &o.currency),
+                &g.f_body,
+                l + 350.0,
+                y + 9.0,
+                r - l - 364.0,
+                if lowest { LIME } else { FG },
+                a,
+                Align::Right,
+            );
+            g.text(
+                &if o.detail.is_empty() {
+                    format!("{} · 객실·취소·추가금 조건 확인 필요", o.room)
+                } else {
+                    format!("{} · {}", o.room, o.detail)
+                },
+                &g.f_tiny,
+                l + 14.0,
+                y + 35.0,
+                r - l - 28.0,
+                FG,
+                a * 0.7,
+                Align::Left,
+            );
+            hits.push((rect, Hit::HotelOffer(b.id, k)));
+        }
+        g.text(
+            &format!("{} · 총 숙박 요금 · 누르면 예약 사이트", report.checked),
+            &g.f_tiny,
+            l,
+            369.0,
+            r - l,
+            FG,
+            a * 0.6,
+            Align::Left,
+        );
+    } else {
+        button("＋ 호텔 등록", [r - 130.0, 18.0, r, 46.0], Hit::HotelAdd);
+        button(
+            "지금 확인",
+            [r - 246.0, 18.0, r - 142.0, 46.0],
+            Hit::HotelCheck,
+        );
+        drop(button);
+        g.text("숙소 가격", &g.f_sub, l, 23.0, 270.0, FG, a, Align::Left);
+        g.text(
+            "1시간마다 갱신 · 업체별 최저가 · 호텔을 누르면 가격 목록",
+            &g.f_tiny,
+            l,
+            59.0,
+            r - l,
+            LIME,
+            a * 0.9,
+            Align::Left,
+        );
+        pages = state.bookings.len().div_ceil(4).max(1);
+        page = page.min(pages - 1);
+        if !state.error.is_empty() {
+            g.para(&state.error, &g.f_body, l, 135.0, r - l, WARN, a);
+        } else if state.bookings.is_empty() {
+            g.para("호텔을 등록해 두시면 가격은 자동으로 받아 옵니다.\n예약한 총액을 넣거나 처음 받은 최저가를 기준으로 삼을 수 있습니다.\n더 낮은 새 최저가가 나오면 노치에서 알려드립니다.",&g.f_body,l,135.0,r-l,FG,a*0.9);
+        }
+        for (i, b) in state.bookings.iter().skip(page * 4).take(4).enumerate() {
+            let y = 90.0 + i as f32 * 68.0;
+            let rect = [l, y, r, y + 60.0];
+            let rep = state.reports.get(&b.id);
+            let ranked = rep
+                .map(|r| hotel::prices(r, &b.currency))
+                .unwrap_or_default();
+            let lowest = ranked.first();
+            g.rrect(
+                l,
+                y,
+                r - l,
+                60.0,
+                12.0,
+                LIME,
+                a * if over(rect) { 0.16 } else { 0.065 },
+            );
+            g.text(
+                &b.name,
+                &g.f_body,
+                l + 14.0,
+                y + 8.0,
+                350.0,
+                FG,
+                a,
+                Align::Left,
+            );
+            let (day, min) = hotel::now();
+            let status = if !b.enabled {
+                "감시 멈춤".into()
+            } else if !b.active(day, min) {
+                "감시 종료".into()
+            } else if rep.is_some_and(|r| r.busy) {
+                "확인 중".into()
+            } else if let Some(o) = lowest {
+                hotel::amount(o.total, &o.currency)
+            } else if rep.is_some_and(|r| !r.candidates.is_empty()) {
+                "호텔 선택 필요".into()
+            } else {
+                "가격 조회 대기".into()
+            };
+            g.text(
+                &status,
+                &g.f_body,
+                l + 365.0,
+                y + 8.0,
+                r - l - 379.0,
+                if lowest.is_some() { LIME } else { SUN },
+                a,
+                Align::Right,
+            );
+            g.text(
+                &format!(
+                    "{} → {} · {}명 · {}객실",
+                    b.arrival,
+                    b.departure,
+                    b.adults as usize + b.ages.len(),
+                    b.rooms
+                ),
+                &g.f_tiny,
+                l + 14.0,
+                y + 35.0,
+                350.0,
+                FG,
+                a * 0.7,
+                Align::Left,
+            );
+            let change = if let (Some(prev), Some(o)) = (rep.and_then(|r| r.previous), lowest) {
+                if o.total < prev {
+                    format!("{} ↓", hotel::amount(prev - o.total, &b.currency))
+                } else if o.total > prev {
+                    format!("{} ↑", hotel::amount(o.total - prev, &b.currency))
+                } else {
+                    "변동 없음".into()
+                }
+            } else {
+                String::new()
+            };
+            g.text(
+                &format!(
+                    "{} · {}",
+                    lowest.map(|o| o.provider.as_str()).unwrap_or(""),
+                    change
+                ),
+                &g.f_tiny,
+                l + 365.0,
+                y + 35.0,
+                r - l - 379.0,
+                FG,
+                a * 0.75,
+                Align::Right,
+            );
+            hits.push((rect, Hit::HotelView(b.id)));
+        }
+    }
+    if pages > 1 {
+        for (label, b, delta) in [
+            ("‹", [r - 110.0, 386.0, r - 80.0, 410.0], -1),
+            ("›", [r - 30.0, 386.0, r, 410.0], 1),
+        ] {
+            g.text(label, &g.f_sub, b[0], b[1], 30.0, LIME, a, Align::Center);
+            hits.push((b, Hit::HotelPage(delta)));
+        }
+        g.text(
+            &format!("{}/{}", page + 1, pages),
+            &g.f_tiny,
+            r - 80.0,
+            390.0,
+            50.0,
+            FG,
+            a,
+            Align::Center,
+        );
+    }
+    let footer = if hotel::quiet(hotel::now().1) {
+        "알림 쉬는 시간 · 오전 8시부터 · 참고가는 객실 조건 확인"
+    } else {
+        "알림 08:00~23:00 · 참고 최저가는 객실·취소·추가금 확인"
+    };
+    g.text(
+        footer,
+        &g.f_tiny,
+        l,
+        391.0,
+        r - l - 120.0,
+        LIME,
+        a * 0.8,
+        Align::Left,
+    );
+    if p <= 0.9 {
+        hits.clear();
+    }
+    (hits, page)
+}

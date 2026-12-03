@@ -163,6 +163,12 @@ impl Gfx {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub unsafe fn capture_test_frame(&self, path: &std::path::Path) -> Result<()> {
+        self.dc.EndDraw(None, None)?;
+        self.snapshot(path)
+    }
+
     /// 다 그린 뒤 다음 화면 갱신 때 내보낸다(모니터 주사율에 맞춰 기다린다).
     pub unsafe fn present(&self) -> Result<()> {
         self.dc.EndDraw(None, None)?;

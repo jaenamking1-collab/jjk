@@ -1,0 +1,350 @@
+{
+  "success": true,
+  "searchParams": {
+    "gid": 2680934,
+    "checkIn": "2027-01-20",
+    "checkOut": "2027-01-22",
+    "adultCount": 2,
+    "childCount": 0
+  },
+  "rooms": [
+    {
+      "roomName": "[MAIN TOWER] 그랜드 슈페리어 더블",
+      "roomId": 329639859,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:43024",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "140072",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:43024:-:140072:-:140072",
+        "status": "ON_SALE",
+        "averagePrice": 355194,
+        "averagePriceText": "355,194원/박",
+        "totalPrice": 781426,
+        "priceDescription": "세금포함 390,713원/박",
+        "originalPrice": 411400,
+        "originalPriceText": "411,400원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 그랜드 슈페리어 트윈",
+      "roomId": 329639860,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:43025",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "140073",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:43025:-:140073:-:140073",
+        "status": "ON_SALE",
+        "averagePrice": 355194,
+        "averagePriceText": "355,194원/박",
+        "totalPrice": 781426,
+        "priceDescription": "세금포함 390,713원/박",
+        "originalPrice": 411400,
+        "originalPriceText": "411,400원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 디럭스 더블",
+      "roomId": 59598734,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:1352",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "더블침대 1개",
+          "isHighlight": false
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        },
+        {
+          "title": "시내 전망",
+          "isHighlight": false
+        },
+        {
+          "title": "객실 크기(㎡) - 40.00",
+          "isHighlight": false
+        },
+        {
+          "title": "전용 욕실",
+          "isHighlight": false
+        },
+        {
+          "title": "에어컨",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "2718",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:1352:-:2718:-:2718",
+        "status": "ON_SALE",
+        "averagePrice": 371686,
+        "averagePriceText": "371,686원/박",
+        "totalPrice": 817709,
+        "priceDescription": "세금포함 408,854원/박",
+        "originalPrice": 435600,
+        "originalPriceText": "435,600원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 디럭스 트윈",
+      "roomId": 59598735,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:1353",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "싱글침대 2개",
+          "isHighlight": false
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        },
+        {
+          "title": "시내 전망",
+          "isHighlight": false
+        },
+        {
+          "title": "객실 크기(㎡) - 40.00",
+          "isHighlight": false
+        },
+        {
+          "title": "전용 욕실",
+          "isHighlight": false
+        },
+        {
+          "title": "에어컨",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "2719",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:1353:-:2719:-:2719",
+        "status": "ON_SALE",
+        "averagePrice": 371686,
+        "averagePriceText": "371,686원/박",
+        "totalPrice": 817709,
+        "priceDescription": "세금포함 408,854원/박",
+        "originalPrice": 435600,
+        "originalPriceText": "435,600원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 그랜드 디럭스 더블",
+      "roomId": 329639868,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:43033",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "140081",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:43033:-:140081:-:140081",
+        "status": "ON_SALE",
+        "averagePrice": 423308,
+        "averagePriceText": "423,308원/박",
+        "totalPrice": 931278,
+        "priceDescription": "세금포함 465,639원/박",
+        "originalPrice": 496100,
+        "originalPriceText": "496,100원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 그랜드 디럭스 트윈",
+      "roomId": 329639872,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:43037",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "140085",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:43037:-:140085:-:140085",
+        "status": "ON_SALE",
+        "averagePrice": 423308,
+        "averagePriceText": "423,308원/박",
+        "totalPrice": 931278,
+        "priceDescription": "세금포함 465,639원/박",
+        "originalPrice": 496100,
+        "originalPriceText": "496,100원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[EX TOWER] 그랜드 디럭스 트윈",
+      "roomId": 59598739,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:1357",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "싱글침대 2개",
+          "isHighlight": false
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        },
+        {
+          "title": "산 전망,시내 전망",
+          "isHighlight": false
+        },
+        {
+          "title": "객실 크기(㎡) - 40.00",
+          "isHighlight": false
+        },
+        {
+          "title": "전용 욕실",
+          "isHighlight": false
+        },
+        {
+          "title": "에어컨",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "2725",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:1357:-:2725:-:2725",
+        "status": "ON_SALE",
+        "averagePrice": 495581,
+        "averagePriceText": "495,581원/박",
+        "totalPrice": 1090278,
+        "priceDescription": "세금포함 545,139원/박",
+        "originalPrice": 580800,
+        "originalPriceText": "580,800원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    },
+    {
+      "roomName": "[MAIN TOWER] 그랜드 디럭스 패밀리 트윈",
+      "roomId": 329639873,
+      "providerRoomId": "MRT:-:STAYNET:-:244:-:43038",
+      "attributes": [
+        {
+          "title": "무료 취소 가능 (한국시간, 27년 1월 17일 18:00까지)",
+          "isHighlight": true
+        },
+        {
+          "title": "성인 2명",
+          "isHighlight": false
+        }
+      ],
+      "ratePlan": {
+        "gid": 2680934,
+        "rateplanId": "140086",
+        "rateOptionId": "ACM_OPT_MRT:-:STAYNET:-:244:-:43038:-:140086:-:140086",
+        "status": "ON_SALE",
+        "averagePrice": 495581,
+        "averagePriceText": "495,581원/박",
+        "totalPrice": 1090278,
+        "priceDescription": "세금포함 545,139원/박",
+        "originalPrice": 580800,
+        "originalPriceText": "580,800원",
+        "priceLabel": "제로마진가",
+        "discountType": "제로마진가",
+        "checkInTime": "15:00:00",
+        "checkOutTime": "11:00:00",
+        "isSoonSoldOut": false,
+        "isRecommendOption": false
+      },
+      "isFreeCancellation": true
+    }
+  ],
+  "noRoomsAvailable": false,
+  "property": {
+    "gid": 2680934,
+    "name": "더그랜드롯데 서울 (구: 롯데호텔 서울)",
+    "shareWebLink": "https://accommodation.myrealtrip.com/union/products/2680934?checkIn=2027-01-20&checkOut=2027-01-22&adultCount=2&childCount=0"
+  }
+}
