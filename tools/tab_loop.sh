@@ -32,7 +32,7 @@ if [ "$h" -ge 8 ] && [ "$h" -le 22 ] && [ $((now - last)) -ge $((gap - 30)) ]; t
     echo "$now" > "$HOME/.tab_last_alive"
     # 맨 앞 16글자(시각)는 tiger_relay.py 가 읽는다 — 뒤에 붙이는 것만 바꿀 것
     boot=$( (cmd package list packages com.termux.boot 2>/dev/null || pm list packages com.termux.boot 2>/dev/null) | grep -q com.termux.boot && echo 있음 || echo 없음·모름)
-    echo "$(date '+%Y-%m-%d %H:%M') 탭 중계 살아있음 · 자동시작앱 $boot · Termux ${TERMUX_APK_RELEASE:-?}" > tab_alive.txt
+    echo "$(date '+%Y-%m-%d %H:%M') 탭 중계 살아있음 · 자동시작앱 $boot · Termux ${TERMUX_APK_RELEASE:-?} · 숙소 $(cat "$HOME/.tab_hotel_status" 2>/dev/null || echo 아직)" > tab_alive.txt
     git add tab_alive.txt
     git commit -qm "탭 중계 생존 표시"
     git pull -q --rebase --autostash
