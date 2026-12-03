@@ -255,6 +255,7 @@ public class MainActivity extends Activity {
         loadLedger();
         loadPlaces();
         loadRooms();
+        collectUntil = prefs.getLong("collectUntil", 0); // 앱이 다시 켜져도 자동 쌓기 남은 시간 유지
         for (String z : prefs.getString("quietZones", "").split(",")) if (!z.isEmpty()) try { quietZones.add(Integer.parseInt(z)); } catch (Exception ignored) { }
         wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -3068,12 +3069,12 @@ public class MainActivity extends Activity {
     }
 
     void toggleCollect() {
-        if (collecting()) { collectUntil = 0; saveRooms(); toast("자동 쌓기를 껐습니다."); render(System.currentTimeMillis()); return; }
+        if (collecting()) { collectUntil = 0; prefs.edit().putLong("collectUntil", 0).apply(); saveRooms(); toast("자동 쌓기를 껐습니다."); render(System.currentTimeMillis()); return; }
         if (mode == MODE_WATCH) { toast("감시 중에는 켤 수 없습니다. 감시를 멈춘 뒤 켜 주세요."); return; }
         new AlertDialog.Builder(this)
                 .setTitle("방과 후 자동 쌓기")
                 .setMessage("학생이 없을 때만 켜 주세요.\n\n켜 둔 동안 보이는 와이파이·블루투스 신호가 기준에 계속 쌓입니다. 2시간 뒤 저절로 꺼집니다.\n\n여러 날 같은 주소로 보인 기기는 '상시 기기'(교사·학교 기기)로 보고 경고하지 않습니다. 교사 휴대폰의 블루투스는 주소가 계속 바뀌어 쌓아도 알아보지 못합니다.")
-                .setPositiveButton("켜기 (2시간)", (d, w) -> { collectUntil = System.currentTimeMillis() + 2 * 3600_000L; render(System.currentTimeMillis()); })
+                .setPositiveButton("켜기 (2시간)", (d, w) -> { collectUntil = System.currentTimeMillis() + 2 * 3600_000L; prefs.edit().putLong("collectUntil", collectUntil).apply(); render(System.currentTimeMillis()); })
                 .setNegativeButton("취소", null).show();
     }
     final HashMap<String, String> labels = new HashMap<>();   // 학교 장비에 붙인 이름 (주소 → 이름)
@@ -3282,6 +3283,52 @@ public class MainActivity extends Activity {
             prefs.edit().putString("rooms", o.toString()).putString("baseSeen", s.toString()).putString("baseDays", dj.toString()).apply();
             roomsDirty = false;
         } catch (Exception ignored) { }
+    }
+
+    /** 기준 전체 지우기: '지우기'를 직접 써야 지워지고, 지우기 직전 자료는 되돌릴 수 있게 남긴다 */
+    void confirmClearAll() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setHint("여기에 지우기 라고 쓰세요");
+        in.setSingleLine(true);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(dp(20), dp(4), dp(20), 0);
+        box.addView(in);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("기준 전체 지우기")
+                .setMessage("모든 반의 기준, 학교 장비 등록, 무시 목록을 지웁니다.\n\n정말 지우려면 아래 칸에 '지우기'라고 쓰세요.")
+                .setView(box)
+                .setPositiveButton("지우기", (d, w) -> {
+                    saveRooms();
+                    prefs.edit().putString("rooms_bak", prefs.getString("rooms", "{}"))
+                            .putString("baseSeen_bak", prefs.getString("baseSeen", "{}"))
+                            .putString("baseDays_bak", prefs.getString("baseDays", "{}")).apply();
+                    rooms.clear(); baseSeen.clear(); rebuildBaseline(); saveRooms(); render(System.currentTimeMillis());
+                    new AlertDialog.Builder(this).setTitle("지웠습니다")
+                            .setMessage("잘못 지웠으면 '되돌리기'를 누르세요. 나중에도 이 화면 아래 '지운 기준 되돌리기'로 살릴 수 있습니다.")
+                            .setPositiveButton("확인", null)
+                            .setNegativeButton("되돌리기", (d2, w2) -> restoreClearedBase()).show();
+                })
+                .setNegativeButton("취소", null).create();
+        dlg.show();
+        final Button ok = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+        ok.setEnabled(false);
+        in.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) { ok.setEnabled("지우기".equals(s.toString().trim())); }
+        });
+    }
+
+    void restoreClearedBase() {
+        if (!prefs.contains("rooms_bak")) { toast("되돌릴 자료가 없습니다."); return; }
+        prefs.edit().putString("rooms", prefs.getString("rooms_bak", "{}"))
+                .putString("baseSeen", prefs.getString("baseSeen_bak", "{}"))
+                .putString("baseDays", prefs.getString("baseDays_bak", "{}"))
+                .remove("rooms_bak").remove("baseSeen_bak").remove("baseDays_bak").apply();
+        rooms.clear(); baseSeen.clear(); baseDays.clear();
+        loadRooms(); rebuildBaseline(); saveRooms();
+        toast("지운 기준을 되돌렸습니다.");
+        render(System.currentTimeMillis());
     }
 
     void loadRooms() {
@@ -3893,14 +3940,22 @@ public class MainActivity extends Activity {
         basePane.addView(roomList);
         Button clearAll = btn("기준 전체 지우기", NAVY2, ORANGE);
         clearAll.setTextSize(14);
-        clearAll.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("기준 전체 지우기")
-                .setMessage("쌓아 둔 모든 반의 기준과 무시 목록을 지웁니다. 되돌릴 수 없습니다.")
-                .setPositiveButton("지우기", (d, w) -> { rooms.clear(); baseSeen.clear(); rebuildBaseline(); saveRooms(); render(System.currentTimeMillis()); })
-                .setNegativeButton("취소", null).show());
+        clearAll.setOnClickListener(v -> confirmClearAll());
         LinearLayout.LayoutParams calp = new LinearLayout.LayoutParams(-1, dp(46));
         calp.topMargin = dp(12);
         basePane.addView(clearAll, calp);
+        Button undoClear = btn("지운 기준 되돌리기", NAVY2, LIME);
+        undoClear.setTextSize(14);
+        undoClear.setOnClickListener(v -> {
+            if (!prefs.contains("rooms_bak")) { toast("되돌릴 자료가 없습니다."); return; }
+            new AlertDialog.Builder(this).setTitle("지운 기준 되돌리기")
+                    .setMessage("마지막으로 '기준 전체 지우기' 하기 전 자료로 되돌립니다. 그 뒤에 새로 쌓은 기준은 사라집니다.")
+                    .setPositiveButton("되돌리기", (d, w) -> restoreClearedBase())
+                    .setNegativeButton("취소", null).show();
+        });
+        LinearLayout.LayoutParams uclp = new LinearLayout.LayoutParams(-1, dp(46));
+        uclp.topMargin = dp(8);
+        basePane.addView(undoClear, uclp);
         TextView mvH = label("다른 태블릿과 자료 옮기기", 16, SKY, true);
         mvH.setPadding(dp(4), dp(18), 0, dp(6));
         basePane.addView(mvH);
