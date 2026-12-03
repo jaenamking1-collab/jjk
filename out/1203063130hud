@@ -1,0 +1,1160 @@
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.d">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ko" lang="ko">
+	<head>
+		<!-- Global site tag (gtag.js) - Google Analytics -->
+		
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+	<meta name="robots" content="index, follow" />
+	<meta http-equiv="Content-Style-Type" content="text/css">
+	<meta http-equiv="Content-Script-Type" content="text/javascript">
+	<meta http-equiv="X-UA-Compatible" content="IE=9; IE=8; IE=11; IE=Edge;"/>
+	<title>한국자산관리공사 :: 채용공고</title>
+	<link rel="preconnect" href="https://www.saraminimage.co.kr/" crossorigin="anonymous">
+
+	<style>
+		@font-face {
+			font-family: 'Noto Sans KR';
+			font-style: normal;
+			font-weight: 300;
+			font-display: swap;
+			src: url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Light-Hestia.eot);
+			src: local(※),
+			url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Light-Hestia.eot#iefix) format('embedded-opentype'),
+			url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Light-Hestia.woff) format('woff'), url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Light-Hestia.otf) format('opentype');
+		}
+		@font-face {
+			font-family: 'Noto Sans KR';
+			font-style: normal;
+			font-weight: 400;
+			font-display: swap;
+			src:url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Regular-Hestia.eot);
+			src:local(※),
+			url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Regular-Hestia.eot#iefix) format('embedded-opentype'),
+			url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Regular-Hestia.woff) format('woff'), url(https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/NotoSansKR-Regular-Hestia.otf) format('opentype');
+		}
+	</style>
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/favicon_32.ico" rel="shortcut icon" />
+	<link rel="stylesheet" href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/fonts/pretendard/1.3.9/web/static/pretendard-subset.css" />
+
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/v2/css/legacy-reset.css?v=20260304" rel="stylesheet" type="text/css">
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/v2/css/legacy-components.css?v=20260205" rel="stylesheet" type="text/css">
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/v2/css/base.css?v=20260205" rel="stylesheet" type="text/css">
+
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/v2/css/recruit-layout.css?v=20260219" rel="stylesheet" type="text/css">
+
+	<link href="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/v2/css/z-index-scale.css?v=20260205" rel="stylesheet" type="text/css"> <!-- 레이어 기준표 -->
+	<style>
+		.place strong { color:#0058b8; }
+		.btn-default { background-color: #0058b8; }
+	</style>
+
+	<script src="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/js/jquery-1.9.1.min.js"></script>
+	<script type="text/javascript" src="/common/js/common_func.js?v=2026082702"></script>
+	<script type="text/javascript" src="/common/template_box/resource/js/common.js"></script>
+
+		<script async src="https://www.googletagmanager.com/gtag/js?id=G-RQQZ20KRLL"></script>
+		<script>
+			window.dataLayer = window.dataLayer || [];
+			function gtag(){dataLayer.push(arguments);}
+			gtag('js', new Date());
+
+			gtag('config', 'G-RQQZ20KRLL');
+		</script>
+	</head>
+	<body  class="renewal-body" >
+		
+	<!-- e:renewal-wrapper(open) -->
+	<div class="renewal-wrapper renewal--recruit">
+		
+	<style>
+		/* Index page background-image */
+        .bg-layer {
+			background-image: url("https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/visual.jpg");
+        }
+
+		/* Index Layout */
+		.renewal-wrapper.renewal--index .menu-card.main-focus {
+			grid-column: span 2;
+			background: #0058b8;
+			min-height: 160px;
+			color: #fff;
+
+			position: relative;
+			overflow: hidden;
+		}
+
+		.renewal-wrapper.renewal--index .menu-card:not(.main-focus):hover,
+		.renewal-wrapper.renewal--index a.menu-card:not(.main-focus):hover {
+			background: rgb(from #0058b8 r g b / 0.1);
+			border-color: rgb(from #0058b8 r g b / 0.1);
+			color: #292e41;
+		}
+
+		/* Sitemap */
+		.renewal-wrapper .sm-header { background: #0058b8; }
+		a.sm-item.select {
+			background: rgb(from #0058b8 r g b / 0.5);
+			color: #292e41;
+		}
+		.renewal-wrapper .sm-item:hover {
+			background: rgb(from #0058b8 r g b / 0.2);
+			color: #292e41;
+			padding-left: 25px;
+		}
+
+		/* Subtop */
+		.renewal-wrapper.renewal--recruit .subtop-visual {
+			background: url("https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/svisual.jpg") center/cover no-repeat;
+		}
+	</style>
+	
+	<!-- e:header(open) -->
+    <header>
+        <div class="header-inner">
+            <div class="logo">
+                <a href="/service/kamco/4040/applicant/apply/index.asp">
+					<img src="https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/logo.gif" alt="company logo" style="width: auto;">
+				</a>
+            </div>
+			
+            <nav class="nav-menu">
+                <div class="dropdown-wrapper">
+                    <div class="nav-item">
+                        <div class="hamburger-icon">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                        채용메뉴
+                    </div>
+                    <div class="sitemap-box">
+                        <div class="sm-header">채용메뉴 ➔</div>
+						
+	<a class="sm-item select" href="/service/kamco/4040/applicant/apply/recruit_default.asp">채용공고 및 입사지원</a>
+	<a class="sm-item  " href="/service/kamco/4040/applicant/apply/pre_confirm.asp">입사지원서 작성</a>
+	<a class="sm-item" href="http://www.kamco.or.kr/main.do" target="_blank">회사 소개</a>
+	<a class="sm-item " href="/service/kamco/4040/applicant/notice/notice.asp">공지사항 및 FAQ</a>
+	<a class="sm-item " href="/service/kamco/4040/applicant/notice/qna.asp">질문하기</a>
+	<a class="sm-item " href="/service/kamco/4040/applicant/apply/apply_confirm.asp">입사지원서 확인 및 수정</a>
+	<a class="sm-item " href="/service/kamco/4040/applicant/pass/pass_confirm.asp">합격자 발표</a>
+
+                    </div>
+                </div>
+				<a href="javascript:void(0);" onclick="bookmarksite('한국자산관리공사 채용페이지', 'https://kamco.saramin.co.kr',event,this); void(0);" style="color: #f59e0b; font-weight: 700; cursor: pointer; font-size: 0.95rem;">
+					<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<g style="mix-blend-mode:multiply">
+							<path d="M6.63464 1.79578C7.16761 0.623635 8.83214 0.623643 9.36511 1.79578L10.7225 4.7821C10.7948 4.94074 10.945 5.05019 11.118 5.07117L13.7118 5.38562C15.0279 5.54515 15.5057 7.20879 14.4745 8.04187L12.5116 9.62683C12.3516 9.7561 12.2866 9.9707 12.3485 10.1669L13.2499 13.0204C13.6824 14.3899 12.1284 15.5259 10.955 14.6981L8.28796 12.8153C8.11522 12.6935 7.88453 12.6935 7.71179 12.8153L5.0448 14.6981C3.87137 15.5258 2.31739 14.3899 2.74988 13.0204L3.65125 10.1669C3.7132 9.97069 3.6482 9.7561 3.48816 9.62683L1.52527 8.04187C0.494043 7.20879 0.971856 5.54515 2.28796 5.38562L4.88171 5.07117C5.05476 5.05019 5.205 4.94073 5.27722 4.7821L6.63464 1.79578Z" fill="#f59e0b"/>
+						</g>
+					</svg> 즐겨찾기
+				</a>
+            </nav>
+        </div>
+    </header>
+	<!-- e:header(close) -->
+
+	<script type='text/javascript'>
+		const company_code = "kamco";
+		const recruit_no = "4040";
+		const dev_kind = "";
+		const verify = "Y";
+	</script>
+
+	<!-- e:container section(open) -->
+	<div class="container section">
+		<!-- e:subtop(open) -->
+		<div class="subtop">
+			<div class="subtop-visual"></div>
+		</div>
+		<!-- e:subtop (close) -->
+
+		<!-- e:subtop-breadcrumb(open) -->
+		<div class="subtop-breadcrumb">
+			<div class="subtop-inner subtop-bc-inner">
+				<a href='/service/kamco/4040/applicant/apply/index.asp'><img class='home' src='https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/images//common/ico_home.png' align='absmiddle'/> HOME</a> <img class='arrow' src='https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/images//common/ico_arrow_rt.png'/> <a href='javascript:void(0);'><strong>채용공고 및 입사지원</strong></a>
+			</div>
+		</div>
+		<!-- e:subtop-breadcrumb (close) -->
+
+		<!-- e:contents-area clearfix(open) -->
+		<div class="contents-area clearfix">
+			
+<!-- contents -->
+<div class="contents fl">
+	<h2>채용공고 및 입사지원</h2>
+	<!-- nodata -->
+	
+	<!-- 채용공고영역 -->
+	<div class="recruit">
+	
+		<div id="contentsDiv">
+			<div class="wrap_break_recruit">
+<table width="980" border="0" cellspacing="0" cellpadding="0" align="center" style="background-color: #ffffff; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; border-collapse: collapse;">
+     <tbody><tr>
+            <td height="15px"></td>
+          </tr>
+	<tr>
+        <td>
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 12px;">
+                <tbody><tr>
+                    <td style="padding: 40px;">
+                      
+						<table width="100%" border="0" cellspacing="0" cellpadding="0">
+    <tbody><tr>
+        <td width="75%" style="vertical-align: top; padding-right: 30px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">
+            
+            <span style="display: block; font-size: 14px; color: #557a95; margin-bottom: 5px; font-weight: bold;">RECRUIT NOTICE</span>
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-bottom: 2px solid #d7e1e8;">
+                <tbody><tr>
+                    <td style="padding-bottom: 15px; font-size: 34px; color: #153A75; line-height: 44px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>2026년도 한국자산관리공사<br>
+                      정규직 및 전문계약직 채용공고</b></td>
+                </tr>
+            </tbody></table>
+            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tbody><tr><td height="15"></td></tr> <tr>
+                    <td style="font-size: 18px; color: #555555; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">국민에 안정을, 기업에 활력을, 국가자산에 가치를 더하는&nbsp; 온(On, 溫) 경제 리딩플랫폼<br>
+                      <b style="color: #153A75;">「한국자산관리공사」</b>에서 <b style="color: #153A75;">경력·전문 인재를 아래와 같이 모집</b>합니다.&nbsp;</td>
+                </tr>
+            </tbody></table>
+            
+        </td>
+        <td width="25%" align="right" style="vertical-align: top;">
+			
+			        <!-- logo : png 기준, 로고는 흰 배경없이 적용해주시겠어요? -->
+            <img src="https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/logo_261112.png" alt="logo" style="max-width: 200px; border: 0;">
+        </td>
+        </tr>
+</tbody></table>
+						
+                    </td>
+                </tr>
+            </tbody></table>
+        </td>
+    </tr>
+	<tr>
+	  <td height="45px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>1. 모집부문</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="13%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>분 야</b></td>
+	          <td width="9%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>직 급</b></td>
+	          <td width="10%" align="center" bgcolor="#153A75" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>채용규모</b></td>
+	          <td width="48%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>주요 담당업무</b></td>
+	          <td width="20%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>직무기술서</b></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>금융시장<br>
+	            조사연구</b></td>
+	          <td rowspan="4" align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>정규직<br>
+	            4급</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">2명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ공사 가계·기업 부문 DB 분석을 통한 의사결정 지원<br>
+	            ㆍ국내외 시장(금융·부실채권·기업구조조정 등) 분석·전망<br>
+	            ㆍ통계 프로그램(R, Python 등) 활용 분석모형 구축, 기존 구축모델<br>
+	            　이해 및 개선</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file1_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>금융시장 조사연구</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>AI<br>
+	            전문가</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍAI·AX 분야 기획·개발·운영·유지보수<br>
+	            ㆍAI 인프라·플랫폼 구축·운영<br>
+	            ㆍ최신 AI 기술 트렌드 조사 및 도입 검토</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file2_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>AI 전문가</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>개인정보<br>
+	            보호</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ개인정보보호 컴플라이언스 수립 및 시행<br>
+	            ㆍ개인정보보호 안전성 확보조치 점검, 개선<br>
+	            ㆍ개인정보 관련 감독기관 대응, 국내외 인증 추진</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file3_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>개인정보 보호</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>정보보안</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ정보보안 관리체계 운영 및 보안사고 분석·대응<br>
+	            ㆍAI 등 신기술 기반 보안위협 대응방안 수립·시행<br>
+	            ㆍ정보보안 관련 대외평가 수검, 내부 정보보안 감사</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file4_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>정보보안</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>공간정보<br>
+	            (GIS)</b></td>
+	          <td rowspan="3" align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>정규직<br>
+	            5급</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">2명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ공간정보 활용 국유재산 관리 업무 수행<br>
+	            ㆍ공간정보 분석 및 데이터 통계관리<br>
+	            ㆍ공간정보 시스템 개발, 구축 및 운영</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file5_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>공간정보(GIS)</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>기록물 관리</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ기록물관리에 관한 기본계획 수립·시행<br>
+	            ㆍ공공기록물 관리·이관·활용 등<br>
+	            ㆍ기록관리시스템 구축 및 운영</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file6_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>기록물 관리</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>개발사업</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ개발·실시계획 수립·변경·인가 등 행정절차 수행<br>
+	            ㆍ기반시설·단지조성계획 관련 설계·용역 관리<br>
+	            ㆍ교통·환경 등 각종 영향평가 및 지자체 등 유관기관 협의</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file7_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>개발사업</b></span></a></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>해외 IT<br>
+	            사업관리·<br>
+	            컨설팅</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>전문<br>
+	            계약직<br>
+	            4급</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">1명</td>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ해외기관 업무·제도·IS 분석, 정보화 수립·추진<br>
+	            ㆍ업무프로세스 재설계, TO-BE모델 수립 등 IT 컨설팅<br>
+	            ㆍIT 컨설팅 과업 설계 및 산출물 검토·검증, 후속시스템 구축 연계 등</td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-24/kamco_file8_261124.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 6px 9px;"><b>해외 IT 사업관리·컨설팅</b></span></a></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="10px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 14px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"> ※ 채용분야별 복수지원은 불가하며, 공사의 경영상 필요에 따라 모집부문 외 업무를 담당할 수 있음</td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>2. 지원자격</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="13%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>구분</b></td>
+	          <td width="87%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>지원 자격</b></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>공 통 </b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ「국가공무원법」 제33조 및 공사 「인사규정」 제15조에 의한 채용 결격사유가 없는 자 <br>
+	            ㆍ연령,어학 등 제한 없음(단, 연령의 경우 만 60세 미만인 자)<br>
+	            ㆍ채용 확정 후 즉시 근무가능한 자<br>
+　- 단, 군복무 중인 경우 채용예정일 이전 전역예정자</td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>금융시장<br>
+	            조사연구</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ경영학, 경제학, 금융공학, 계량경제, 재무관리, 응용통계학, 산업공학 등 담당 업무 수행에 적합한 관련 분야 <u style="color: #004CFF;">박사학위 소지자</u></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>AI전문가</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ아래 자격요건 중  <u style="color: #004CFF;">1개 이상 해당</u>하는 자<br>
+　- 관련 전공*  <u style="color: #004CFF;">박사학위 소지자</u><br>
+　- 관련 전공*  <u style="color: #004CFF;">석사학위 소지자</u>로서 채용분야 관련  <u style="color: #004CFF;">실무경력** 2년 이상</u><br>
+　- 관련 전공*  <u style="color: #004CFF;">학사학위 소지자</u>로서 채용분야 관련  <u style="color: #004CFF;">실무경력** 4년 이상</u><br>
+<br>
+<span style="font-size: 14px;">* 인공지능, 컴퓨터공학, 정보통신공학, 산업공학, 통계 등 직무 관련 전공<br>
+** AI/ML·MLOps·DevOps 등 기획·개발·운영, AI 인프라·플랫폼(k8s, gpu 클러스터 등) 설계·구축·운영 등 직무 관련 경력</span></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>개인정보<br>
+	            보호</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ아래 자격요건 중  <u style="color: #004CFF;">1개 이상 해당</u>하는 자<br>
+　- 관련 전공*  <u style="color: #004CFF;">석사학위 이상 소지자</u>로서 채용분야 관련  <u style="color: #004CFF;">실무경력** 3년 이상</u><br>
+　- 채용분야 관련  <u style="color: #004CFF;">실무경력** 5년 이상</u><br>
+<br>
+<span style="font-size: 14px;">* 정보보호, 개인정보보호, 정보보안, 컴퓨터공학, 인공지능 등<br>
+** 개인정보보호 정책 수립·시행, 개인정보보호 안전성 확보조치·점검, 국내외 인증심사 및 감독기관 수검 대응 등</span></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>정보보안</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ아래 자격요건 중  <u style="color: #004CFF;">1개 이상 해당</u>하는 자<br>
+　- 관련 전공*  <u style="color: #004CFF;">석사학위 이상 소지자</u>로서, 채용분야 관련  <u style="color: #004CFF;">실무경력** 3년 이상</u><br>
+　- 채용분야 관련  <u style="color: #004CFF;">실무경력** 5년 이상</u><br>
+<br>
+<span style="font-size: 14px;">* 정보보호, 정보보안, 데이터사이언스, 컴퓨터공학, 인공지능 등<br>
+** 보안시스템 운영 실무, 공공기관/기업 CERT 및 침해사고 분석·대응, AI 등 신기술 기반 보안위협 대응,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;
+정보보안 관련 법규 이행 등</span></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>공간정보<br>
+	            (GIS)</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ공간정보(GIS 등) 관련  <u style="color: #004CFF;">실무경력* 3년 이상</u>인 자<br>
+	            <br>
+<span style="font-size: 14px;">* 공간정보 데이터 분석·활용, GIS 개발·구축·운영, 공간정보 분야 AX 과제 발굴 및 기획, GeoAI(공간정보 인공지능) 관련 업무 등</span></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>기록물<br>
+	            관리</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ「공공기록물 관리에 관한 법률 시행령」 제78조에 따라  <u style="color: #004CFF;">아래 어느 하나에 해당하는 자</u>로서 기록물관리  <u style="color: #004CFF;">실무경력 2년 이상</u>인 자<br>
+　-  <u style="color: #004CFF;">기록관리학 전공</u>으로  <u style="color: #004CFF;">석사학위 이상을 취득</u>한 자<br>
+　-  <u style="color: #004CFF;">기록관리학 학사학위</u>를 취득하였거나  <u style="color: #004CFF;">역사학 또는 문헌정보학 학사학위 이상을 취득</u>한 사람으로서,<br>
+　&nbsp;&nbsp; 행정안전부령으로 정하는  <u style="color: #004CFF;">기록관리학 교육과정을 이수</u>하고, 행정안전부 장관이 시행하는  <u style="color: #004CFF;">기록물관리 전문요원 시험에 합격</u>한 자</td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>개발사업</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ도시개발·공공주택지구·산업단지 등의 개발사업  <u style="color: #004CFF;">실무경력* 4년 이상</u><br>
+                <br>
+                <span style="font-size: 14px;">* 개발사업 개발·실시 계획 수립, 관계기관 협의 등 인허가 행정절차, 도시계획·도시공학·토목공학 등 관련 분야 업무, 사업관리 등</span></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>해외 IT<br>
+	            사업관리·<br>
+	            컨설팅</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍBPR/ISP, 정보화전략, IT·디지털 컨설팅, 정보시스템 구축·고도화 기획 또는 IT 프로젝트 관리(PM/PMO) 등<br>
+	            　 <u style="color: #004CFF;">관련 실무경력 5년 이상인 자</u>로서,  <u style="color: #004CFF;">해외 또는 공공부문 프로젝트 수행경험 1회 이상</u>인 자</td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>자격<br>
+	            기준일</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ지원자격 요건에 해당하는 경력 산정 기준일은 지원서 접수  최종일(2026.12.11.) 기준으로 판단</td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>3. 근무조건</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="13%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>구 분</b></td>
+	          <td width="87%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>내  용</b></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>근무지역<br>
+	            및<br>
+	            근무사항</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>ㆍ(근무지역) 부산(본사) 및 서울</b>
+<table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+  <tbody>
+	              <tr bgcolor="#153A75">
+	                <td colspan="2" align="center" bgcolor="#f4f7f9" style="padding: 10px; color: #222222; border-right: 1px solid #e1e1e1; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>구분</b></td>
+	                <td width="52%" align="center" bgcolor="#f4f7f9" style="padding: 10px; color: #222222; border-right: 1px solid #e1e1e1; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>분 야</b></td>
+	                <td width="24%" align="center" bgcolor="#f4f7f9" style="padding: 10px; color: #222222; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>근무지</b></td>
+	                </tr>
+	              <tr>
+	                <td width="16%" rowspan="3" align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>정규직</b></td>
+	                <td width="8%" align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>4급</b></td>
+	                <td align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>금융시장 조사연구, AI전문가, 개인정보보호, 정보보안</b></td>
+	                <td rowspan="2" align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">부산</td>
+	                </tr>
+	              <tr>
+	                <td rowspan="2" align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>5급</b></td>
+	                <td align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>공간정보(GIS), 기록물관리</b></td>
+	                </tr>
+	              <tr>
+	                <td align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>개발사업</b></td>
+	                <td rowspan="2" align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">서울</td>
+	                </tr>
+	              <tr>
+	                <td align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>전문계약직</b></td>
+	                <td align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>4급</b></td>
+	                <td align="center" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>해외 IT 사업관리·컨설팅</b></td>
+	                </tr>
+	              </tbody>
+	            </table>
+				<span style="font-size: 14px;">※ 공사 인력 수요에 따라 근무지역은 변동될 수 있으며, 연고지 이외에 근무하는 경우 <b>합숙소 지원 (관리비는 실비 본인 부담)</b></span><br>
+			    <b>ㆍ(근무시간) 주 5일 근무, 1일 8시간</b></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>보수수준<br>
+	            및<br>
+	            계약기간</b></td>
+	          <td style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>ㆍ(정규직) </b>4급 최소 8,000만원 이상, 5급 최소 5,200만원 이상<br>
+　- 「인사규정」에 따른 경력가산* 등을 반영하여 개인별 연봉 최종 결정<br>
+<span style="font-size: 14px;">　　* 경력에 따른 급여는 차등적으로 환산하여 반영<br>
+　　&nbsp; (채용직무와 동일 : 90% / 유사 : 80% / 무관 : 50%)</span><br>
+<b>ㆍ(전문계약직) </b>기본연봉 7,000만원* + 성과연봉(기본연봉의 50% 범위 내)<br>
+<span style="font-size: 14px;">　　* 채용직무와 동일·유사한 직무에 종사한 기간이 지원 자격(최소 경력기간)을 초과할 경우 기본연봉 산정 시 최대 5년까지 경력 가산할 수 있음<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+예시) IT 사업관리 경력이 9년인 경우, 지원자격(5년)을 제외한 4년을 기본연봉에 경력가산</span><br>
+　<b>- (계약기간)</b> 근로계약 체결 후 2년 이내(성과평가 등을 고려하여 재계약 가능)<br>
+<span style="font-size: 14px;">　　※ 기타 제반사항은 「기간제 및 단시간근로자 보호 등에 관한 법률」에 따름</span></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td height="15"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #E5DFD0; border-radius: 8px; overflow: hidden;">
+	        <tbody>
+	          <tr>
+	            <td align="center" bgcolor="#FBFAF7" style="padding: 25px; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>보수 등 근무조건과 관련된 공사 내규는 <br>
+	              공사 홈페이지(<a href="www.kamco.or.kr" target="_blank" style="color: #004CFF">www.kamco.or.kr</a>) 및 알리오(<a href="www.alio.go.kr" target="_blank" style="color: #004CFF">www.alio.go.kr</a>)에서 확인 가능</b></td>
+	            </tr>
+	          </tbody>
+	        </table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>4. 채용절차 및 일정</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="25%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>구 분</b></td>
+	          <td width="25%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>내 용</b></td>
+	          <td width="25%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>일정(예정)</b></td>
+	          <td width="25%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>비 고</b></td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>① 채용공고·접수</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">입사지원서 접수</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>11.27(금) ∼ 12.11(금)</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">15일간</td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>② 서류전형</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">입사지원서 평가</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>12월 중</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">6배수 선발</td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>③ 1차 면접전형</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">직무역량(PT)면접</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>12월 말</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">부산/서울<br>
+	            3배수 선발</td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>④ 2차 면접전형</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">심층 면접</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>’27.1월 초~중</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">부산<br>
+	            1배수 선발</td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>⑤ 최종합격자 발표</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">-</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>’27.1월 중</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">-</td>
+	          </tr>
+	        <tr>
+	          <td bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>⑥ 임용</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">-</td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>’27.2월 초</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">-</td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td height="15"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #e1e1e1; border-radius: 8px; overflow: hidden;">
+	        <tbody>
+	          <tr>
+	            <td bgcolor="#FBFCFD" style="padding: 25px; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b> - 각 전형별 합격자에 대하여 다음 전형 응시자격 부여<br>
+<span style="color: #004CFF;">- 신체검사, 결격사유, 비위면직자 조회 등 관련 절차가 종료된 후 최종 임용<br>
+<span style="font-size: 14px;">　※ 관계기관 조회 등을 통해 부적격 사유 확인 시 최종합격 후에도 임용이 취소될 수 있음</span></span><br>
+- 내부사정 등으로 일정 변경가능하며, 변경 시 개별통지 예정</b></td>
+	            </tr>
+	          </tbody>
+	        </table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td height="15"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #e1e1e1; border-radius: 8px; overflow: hidden;">
+	        <tbody>
+	          <tr>
+	            <td bgcolor="#fff" style="padding: 25px; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><span style="padding: 2px 5px; background-color: #f8f8f8; border: 1px solid #888; color: #444; font-size: 13px; border-radius: 4px;">1</span>&nbsp; <b>채용공고 및 접수</b><br>ㆍ<b>접수기간</b> :<b> <u style="color: #ED1C24;">2026.11.27.(금) ~ 12.11.(금) 16:00 限</u></b><br>
+<b>ㆍ접수방법</b> : <b style="color: #004CFF;">인터넷 접수(방문, 우편 접수 불가)</b><br>
+　- 채용전형 홈페이지(<a href="https://kamco.saramin.co.kr" target="_blank" style="color: #004CFF"><b>https://kamco.saramin.co.kr</b></a>)에서 [정규직 및 전문계약직 채용] 공고를 통한 지원<br>
+　- 최종제출을 완료하여야 입사 지원한 것으로 인정<span style="font-size: 14px; color: #ED1C24;">(임시저장 불인정)</span><br>
+<br>
+<span style="padding: 2px 5px; background-color: #f8f8f8; border: 1px solid #888; color: #444; font-size: 13px; border-radius: 4px;">2</span>&nbsp; <b>서류전형(입사지원서 평가)</b><br>
+ㆍ입사지원서를 바탕으로 지원자격 심사 및 직무·기본 역량 등 종합 평가<br>ㆍ<b>합격자발표 : 12월 중 예정</b><br>
+<span style="font-size: 14px;"> ※ 만점(100점)의 60% 미만 득점 시 불합격 처리</span><br>
+<br>
+<span style="padding: 2px 5px; background-color: #f8f8f8; border: 1px solid #888; color: #444; font-size: 13px; border-radius: 4px;">3</span>&nbsp;<b> 1차 면접(직무역량(PT) 면접)</b><br>ㆍ<b>면접일자</b> : <b>12월 말 예정</b><br>ㆍ<b>면접절차</b> : PT발표/면접 → 인성검사<br>ㆍ<b>직무역량 면접</b> : 지원자의 경력 등에 대한 면접(PT)을 통해 직무전문성·경력수행실적 등을 검증<br>
+<table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+  <tbody>
+    <tr bgcolor="#153A75">
+      <td width="20%" align="center" bgcolor="#f4f7f9" style="padding: 10px; color: #222222; border-right: 1px solid #e1e1e1; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>면접 유형</b></td>
+      <td width="80%" align="center" bgcolor="#f4f7f9" style="padding: 10px; color: #222222; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>내 용</b></td>
+    </tr>
+    <tr>
+      <td align="center" bgcolor="#F8F8F8" style="padding: 10px; border-top: 1px solid #e1e1e1; border-right: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>PT 면접</b></td>
+      <td style="padding: 10px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>ㆍ(발표자료) 입사 지원 시 제출한 ①경력내용기술서, ②직무수행계획서, <br>
+        　&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>③논문 및 연구개발실적</b><span style="font-size: 14px;">(금융시장 조사연구에 한함)</span></b>을 활용하여 발표<br>
+        <b>ㆍ(면접진행) </b>위 발표자료를 바탕으로<b> 5분 내외</b> 자유롭게 발표 후 직무역량, 경력 등 검증을 위한 심층 면접 실시<br>
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #c9d9e3; border-radius: 5px; overflow: hidden; margin-top: 10px;">
+          <tbody>
+            <tr>
+              <td bgcolor="#f4f7f9" style="padding: 10px; font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>&lt;PT면접 주의사항&gt;</b><br>
+※ <b style="color: #ED1C24;">입사지원서 제출 완료 이후 발표자료 추가 수정 및 별도 자료 제출은 불가하므로,<br>
+&nbsp;&nbsp;&nbsp;
+작성 양식을 준수하여 입사지원서 작성 단계에서 신중하게 작성 요망</b><br>
+※<b> 허위사실이 의심될 경우 증빙자료를 요청할 예정이므로, 반드시 증빙 가능한 내용으로 작성</b><br>
+※ PT면접 당일 지원자 및 평가위원에게 발표자료 제공, 발표자료의 성명은 본인 확인 용도로만 사용되며,<br>
+&nbsp;&nbsp;&nbsp;
+평가위원에게는 블라인드 처리 후 제공 </td>
+            </tr>
+          </tbody>
+        </table></td>
+    </tr>
+  </tbody>
+</table>
+<span style="font-size: 14px;">　※ 만점(100점)의 60% 미만 득점 시 불합격 처리<br>
+　※ PT 면접관련 세부 준비사항은 서류전형 합격자 발표 시 별도 통지</span><br>
+　<br>ㆍ<b>합격자발표</b> :<b> ’27.1월 초 예정</b><br>ㆍ<b>인성검사</b> : 성실성 등 다양한 영역 검사(온라인 객관식 검사)<br>
+<span style="font-size: 14px;">&nbsp;&nbsp;&nbsp;&nbsp; ※ 직무역량 면접 후 진행될 예정이며, 검사 결과는 2차 면접 참고자료로 활용</span><br>
+<br>
+<span style="padding: 2px 5px; background-color: #f8f8f8; border: 1px solid #888; color: #444; font-size: 13px; border-radius: 4px;">4</span>&nbsp;<b> 2차 면접(심층 면접)</b><br>
+ㆍ<b>면접일자 </b>:<b> ’27.1월 초~중</b><br>
+ㆍ<b>심층면접</b> : 인성 및 자질(공직적격성·직무적합성 등)과 직무수행에 필요한 역량을 종합적으로 평가 <br>
+<span style="font-size: 14px;">&nbsp;&nbsp;&nbsp;&nbsp; ※ 만점(100점)의 60% 미만 득점 시 불합격 처리</span><br>
+ㆍ<b>합격자발표</b> :<b> ’27.1월 중 예정</b><br>
+<table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #e1e1e1; border-radius: 5px; overflow: hidden; margin-top: 10px;">
+  <tbody>
+    <tr>
+      <td bgcolor="#FBFCFD" style="padding: 10px; font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>※ 동점자 처리 기준(우대순위 순)<br>
+- 서류전형 : 취업지원대상자 &gt; 장애인(이후 동순위)<br>
+- 1차 면접전형 : 취업지원대상자 &gt; 장애인  &gt; 서류전형 점수(이후 동순위)<br>
+- 2차 면접전형 : 취업지원대상자 &gt; 장애인 &gt; 1차 면접전형 점수 &gt; 서류전형 점수 &gt; 면접위원회(투표)</b></td>
+    </tr>
+  </tbody>
+</table></td>
+	            </tr>
+	          </tbody>
+	        </table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>5. 우대사항</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0" style="font-family: pretendard, '맑은 고딕', malgun gothic, dotum, gulim; border-collapse: collapse;">
+	        <tbody><tr>
+	          <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>□ 가산점 적용대상자 및 가산점 비율표</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="19%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>구분</b></td>
+	          <td width="33%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>가산 비율</b></td>
+	          <td width="48%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>비 고</b></td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>취업지원 대상자</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">각 전형별 만점의 10% 또는 5% 가점</td>
+	          <td rowspan="2" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">ㆍ취업지원대상자 가점과 장애인 가점 중 유리한 가점 1개만 적용<br>
+	            ㆍ모든 우대사항은 총 만점의 40% 이상 득점한 경우에 한하여 적용</td>
+	          </tr>
+	        <tr>
+	          <td align="center" bgcolor="#F4F7F9" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>장애인</b></td>
+	          <td align="center" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;">각 전형별 만점의 5% 가점</td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"> ㆍ<b>취업지원 대상자</b> : 「독립유공자예우에 관한 법률」 제16조, 「국가유공자 등 예우 및 지원에 관한 법률」 제29조,<br>
+	        　「보훈보상대상자 지원에 관한 법률」 제33조, 「5·18민주유공자 예우 및 단체설립에 관한 법률」 제20조, 「특수임무유공자 예우 및 단체설립에 관한 법률」<br>
+	        　제19조, 「고엽제후유의증 등 환자지원 및 단체설립에 관한 법률」 제7조9 해당자<br>
+<span style="font-size: 14px; color: #004CFF;"><b>　※ 본 채용은 채용분야별 채용예정인원이 3명 이하이므로, 「국가유공자 등 예우 및 지원에 관한 법률」 제31조제3항에 따라 취업지원대상자 가점 미적용*<b>(동점자 처리 시에는 우대)</b><br>
+　&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; * 단, 응시자 수가 채용예정인원과 같거나 적은 경우 가점 적용</b></span><br>
+ㆍ<b>장애인 </b>: 「장애인고용촉진 및 직업재활법」 제2조 제1호에 의한 장애인</td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>6. 제출서류</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; box-shadow: 0px 0px 0px 1px #c9d9e3; border-radius: 5px; overflow: hidden;">
+	        <tbody><tr bgcolor="#153A75">
+	          <td width="73%" align="center" style="padding: 15px; color: #ffffff; border-right: 1px solid #153A75; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>제출 서류</b></td>
+	          <td width="27%" align="center" style="padding: 15px; color: #ffffff; border-bottom: 1px solid #c9d9e3; font-size: 16px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>제출 시기·방법</b></td>
+	          </tr>
+	        <tr>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>① 입사지원서</b><br>
+　- 인적사항(평가위원 미제공), 자격, 경력사항 등 기재<br>
+<b>② 경력내용기술서<br>
+③ 직무수행계획서<br>
+④ 자기소개서(의사소통, 조직이해, 문제해결, 공직윤리 등)<br>
+⑤ 논문 및 연구개발실적 요약서(금융시장 조사연구 분야에 한함)</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>입사지원 시</b><br>
+	            채용시스템 내 <b>온라인 등록</b></td>
+	          </tr>
+	        <tr>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #c9d9e3; border-radius: 5px; overflow: hidden; margin-top: 10px;">
+	            <tbody>
+	              <tr>
+	                <td align="center" bgcolor="#f4f7f9" style="padding: 10px; font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>문서 진위여부 확인을 위해 <span style="color: #004CFF;">가급적 인터넷 발급본(발급번호 등 진위확인에 필요한 정보 포함)</span><br>
+	                  제출 바라며, 제출기한이 촉박할 수 있으므로 <span style="color: #ED1C24;">관련 서류 미리 발급</span></b></td>
+	                </tr>
+	              </tbody>
+	            </table>
+	            <b>① 경력사항 증빙서류</b><br>
+　- <b>경력증명서* 또는 재직증명서</b>가 원칙이며 <b>발급불가 시</b> <a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-25/kamco_down1_261125.hwp" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 4px 6px;"><b>경력증명서 양식</b></span></a> <b>활용</b>하여<br>
+　&nbsp;&nbsp; 기관/회사 날인 후 제출<br>
+<span style="font-size: 14px;">　　* AI전문가·개인정보보호·정보보안·해외IT 분야는 소프트웨어기술자 경력관리시스템(KOSA) 발급 경력증명서 포함<br>
+　&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 개발사업 분야는 한국건설기술인협회 발급 건설기술인 경력증명서 포함<br>
+　&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 해외 IT 분야는 해외 또는 공공부문 프로젝트 수행 증빙자료 포함</span><br>
+　-<b> 부서, 근무처별 근무기간, 수행업무, 직위(급), 징계사항 등</b> <b style="color: #004CFF;">자격요건을 입증할 수 있는 내용 반드시 포함</b><br>
+<span style="font-size: 14px;">　　※ 폐업한 경우, 홈텍스 내 폐업 관련 사실확인서 제출</span><br>
+<b>② 건강보험자격득실확인서, 국민연금가입자가입증명, 고용보험자격이력내역서 중 1개 및<br>
+&nbsp;&nbsp;&nbsp;&nbsp;
+소득금액증명원(경력사항 포함)</b><br>
+<b>③ 학위 관련 증빙서류 (해당자에 한함)<br>
+</b>　- 학위증명서 등 (학교명은 블라인드 처리)<br>
+<b>④ 자격 관련 증빙서류 (해당자에 한함)<br>
+</b>　- 자격취득확인서, 자격증 사본 등<br>
+<span style="font-size: 14px;">　　※ 자격번호 등 진위확인에 필요한 정보 포함된 서류</span><br>
+<b>⑤ 우대사항 증빙서류 (해당자에 한함)<br>
+</b>　- 취업지원대상자 증명서, 장애인 증명서<br>
+<span style="font-size: 14px;">　　※ 용도, 가점비율, 제출처(한국자산관리공사) 반드시 명시)</span></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>서류전형 합격자 발표 후<br>
+	            사본 제출</b><br>
+	            <span style="font-size: 14px;">(온라인 등록 + 1차면접 시 실물 제출)</span></td>
+	          </tr>
+	        <tr>
+	          <td style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>① 서류전형 합격자 발표 후 제출한 증빙서류 원본 일체<br>
+	            ② 채용신체검사서</b> 원본 1부.<br>
+	            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: separate; border-spacing: 0; border: 1px solid #c9d9e3; border-radius: 5px; overflow: hidden; margin-top: 10px;">
+	              <tbody>
+	                <tr>
+	                  <td align="center" bgcolor="#f4f7f9" style="padding: 10px; font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">입사예정일로부터 2년 이내 국가건강검진결과가 있을 경우, 국민건강보험공단<br>
+	                    홈페이지 내 「채용 건강검진 대체통보서」로 대체 가능</td>
+	                  </tr>
+	                </tbody>
+	              </table>
+	            <b>③ 주민등록등본/초본(초본은 병역이행자에 한함)<br>
+	            ④ 최종학교 졸업 증명서</b></td>
+	          <td align="center" style="padding: 15px; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>임용 시 <br>
+	            최종합격자에 한해 원본 제출</b></td>
+	          </tr>
+	        <tr>
+	          <td colspan="2" bgcolor="#FBFCFD" style="padding: 15px; border-right: 1px solid #e1e1e1; border-top: 1px solid #e1e1e1; font-size: 16px; line-height: 28px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all; color: #222222;"><b>ㆍ</b><b style="color: #ED1C24;">입사지원 시, 1차면접 시 제출서류 내 출생연도, 주소, 주민등록번호 뒷자리 등 직무와 무관한 인적사항은 블라인드 후 제출</b><br>
+	            <b>ㆍ소속부서, 수행업무, 직위(급), 상벌사항이 포함되지 않은 경력증명서 제출의 경우 해당 경력이 인정되지 않을 수 있으니 유의<br>
+	            ㆍ증빙서류는 2026.11.27. 공고일 이후 발급분 제출 요망<br>
+	            ㆍ개인인적사항 관련 증빙서류는 최종합격자에 한해 제출 예정<br>
+	            ㆍ지원자격 검증 등을 위해 추가 서류제출 요청이 있을 수 있으며, 서류 미제출, 확인불가 서류 제출 등으로 지원자격, 우대사항 등<br>
+	            　확인 불가할 경우 합격이 취소될 수 있음</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>7. 공지사항</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0" style="font-family: pretendard, '맑은 고딕', malgun gothic, dotum, gulim; border-collapse: collapse;">
+	        <tbody><tr>
+	          <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">ㆍ<b>채용비위 근절 및 진위여부 확인<br>
+              </b>　- 채용관련 <b style="color: #ED1C24;">인사 청탁자는 전형대상에서 제외하며, 향후 본인 또는 본인과 밀접한 관계가 있는 타인이 부당한 청탁, 압력 또는<br>
+              　&nbsp;&nbsp; 재산상의 이익 제공 등의 부정행위가 발견된 경우에는 합격을 취소함</b><br>
+              　- 지원서 제출 시 관련 정보 수집 및 제3자 정보제공에 동의함에 따라, <b>각종 증빙서류는 관계기관에 사실(진위)여부 확인 예정</b><br>
+ㆍ<b>1차 면접전형 합격자</b>에 대해 <b style="color: #004CFF;">평판 및 경력조회를 진행하며,</b> 사전에 개인정보 수집·이용 및 평판조회 동의절차를 진행 <br>
+ㆍ최종합격자 발표일로부터 15일간 불합격자 이의신청 접수 및 처리(절차 별도 안내)<br>
+ㆍ채용분야별 <b>복수지원은 불가하며, 채용 확정 후 즉시 근무 가능하여야 함</b><br>
+ㆍ<b>채용 관련 정보(경쟁률 등)</b>는 절차 진행에 따라 <b>공개 예정이며, 채용전형별 평가기준은 <a href="https://dym-upload.saramin.co.kr/upload/dym2_5/601/4040/filedown/2026-11-25/kamco_down2_261125.pdf" target="_blank"><span style="background:#153A75; margin: 0px auto; border-radius: 6px;&nbsp; text-align: center; color:#FFFFFF; line-height:20px; font-family: pretendard, malgun gothic, 맑은 고딕; font-size:15px; display: inline-block; cursor: pointer; padding: 4px 6px;"><b>평가기준 보기</b></span></a> 와 같음</b><br>
+ㆍ<b>전형결과 적격자가 없다고 판단되는 경우 채용규모를 축소하거나 채용하지 않을 수 있음</b><br>
+ㆍ최종합격자가 임용을 포기하거나 임용결격사유 등으로 임용이 불가능 할 경우에는 <b>후순위자를 임용예정자(예비후보자)로 결정할 수 있음</b><br>
+ㆍ채용비위가 발생한 것으로 확인된 경우 당사 「직원채용운용세칙」 제16조에 따른 채용비위피해자 구제조치 실시</td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>8. 채용서류의 반환</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0" style="font-family: pretendard, '맑은 고딕', malgun gothic, dotum, gulim; border-collapse: collapse;">
+	        <tbody><tr>
+	          <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">□ 「채용절차의 공정화에 관한 법률」 제11조 및 동법 시행령, 시행규칙에 따라 반환청구기간 내에 청구된 반환청구분에 한하여 반환<br>
+　<b>ㆍ반환대상서류</b> : 1차 면접 이후 채용과정에서 제출한 서류 일체 <br>
+　<b>ㆍ반환청구기간</b> : 채용확정일로부터 30일 이내<br>
+　<b>ㆍ청구방법</b> : 채용전형 홈페이지(<a href="https://kamco.saramin.co.kr" target="_blank" style="color: #004CFF">https://kamco.saramin.co.kr</a>) 「질문하기」에서 반환신청(반환신청서 작성)<br>
+　<b>ㆍ반환방법</b> : 접수 후 14일 이내 요청서류 반환(등기배송)<br>
+<span style="font-size: 14px;">　　* 온라인으로 제출된 입사지원서, 각종 첨부 서류는 채용완료시 일정기간 이후 일괄적으로 DB삭제 진행되어 별도 반환 신청을 받지 않습니다.</span> </td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>9. 유의사항</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0" style="font-family: pretendard, '맑은 고딕', malgun gothic, dotum, gulim; border-collapse: collapse;">
+	        <tbody><tr>
+	          <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>ㆍ지원서 작성 및 제출 관련</b><br>
+　- (<b>인적사항</b>) 개인식별ㆍ연락을 위한 최소한의 정보<span style="font-size: 14px;">(성명, 이메일, 출생월일,휴대전화번호)</span>만 수집하며 평가위원에게는<br>
+　&nbsp;&nbsp; 블라인드 처리되어 제공되지 않음<br>
+　- (<b>블라인드</b>) <b style="color: #004CFF;">입사지원서 및 자기소개서 작성 시, 본인을 확인할 수 있는 개인 인적사항</b><span style="font-size: 14px; color: #004CFF;">(성명, 학교명, 출신지역, 가족관계 등)</span><b style="color: #004CFF;">은</b><br>
+　&nbsp;&nbsp; <b style="color: #004CFF;">일체 기재하지 않도록 유의</b><br>
+<span style="font-size: 14px;">　　※ 정부의 「공공기관 공정채용 가이드북」에 따라 연구직의 경우 연구직을 수행하는데 필요한 직무역량을 파악하기 위해<br>
+　　&nbsp;&nbsp;&nbsp; 학위, 전공, 논문 등을 요구할 수 있음</span><br>
+　- (<b>최종제출</b>) <b>접수마감일</b>에는 동시접속 등으로 <b>접수가 이루어지지 않을 수 있음을 유의</b>하고, 반드시 최종제출 여부 등 접수처리 결과 확인<br>
+　- (<b>허위·오기재 등</b>) 지원서 기재내용이 중대한 허위이거나, 증빙서류 미제출 시 합격 또는 임용이 취소될 수 있으며, 기재 착오 또는<br>
+　&nbsp;&nbsp; 누락 등은 지원자 본인 책임<br>
+<b><br>
+ㆍ채용전형 절차 진행 관련</b><br>
+　- 합격자발표 미확인 등으로 인한 <b>불이익은 지원자 본인 책임</b>이므로, 시험일정과 합격여부를 반드시 확인* <br>
+<span style="font-size: 14px;">　　* 전형 단계별 합격자 발표 : 공사 채용 홈페이지 개별 조회</span><br>
+　- <b>채용전형 시 본인의 신분증(주민등록증, 주민등록증 발급신청확인서, 운전면허증, 기간만료전 여권* 등)을 함께 지참하여야 하며, 미지참시 응시불가</b><br>
+<span style="font-size: 14px;">　　* 신형여권('20.12.21.이후 발급)의 경우 「여권정보증명서」와 함께 제시하여야 인정 가능</span><br>
+　- 본 채용은 블라인드 채용 가이드라인을 준수하여 편견요인에 대한 개인정보는 평가위원에게 제공되지 않음<br>
+　- 본 계획(절차 및 일정)은 공사 사정에 의하여 변경될 수 있으며, 변경된 사항은 공사 홈페이지에 공고<br>
+<b><br>
+ㆍ결격사유 및 부정행위 관련</b><br>
+　- 최종합격자로 결정되었더라도, <b style="color: #004CFF;">신체검사, 결격사유조회, 비위면직자 조회 결과 등에 따라 결격사유가 확인될 경우 합격 취소 또는 고용계약을 해지</b><br>
+　- 채용전형 상 <b style="color: #004CFF;">부정행위자*에 대해서는 당해 전형을 정지 또는 무효로 하고, 합격 또는 임용을 취소(최종합격자에 대해 확인서 징구 예정)</b><br>
+<span style="font-size: 14px;">　　* 입사지원서 중대 허위 기재, 채용에 관한 부당한 청탁행위, 전형 중 부정행위 등 포함</span></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0">
+	    <tbody><tr>
+	      <td><table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; border-radius: 5px; border-collapse: separate; border-spacing: 0; overflow:hidden;">
+	        <tbody><tr>
+	          <td width="6" bgcolor="#153A75" style="border-radius: 12px 0 0 12px; font-size:1px; line-height:1px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">&nbsp;</td>
+	          <td style="padding: 12px 20px; font-size: 22px; color: #153A75; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><b>10. 문의사항</b></td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><table width="100%" border="0" align="center" cellpadding="0" cellspacing="0" style="font-family: pretendard, '맑은 고딕', malgun gothic, dotum, gulim; border-collapse: collapse;">
+	        <tbody><tr>
+	          <td style="font-size: 16px; line-height: 28px; color: #222222; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;">ㆍ문의사항은 채용전형 홈페이지의 “공지” 또는 “질문하기” 를 이용<br>
+	            ㆍ기타 문의사항 안내 : 한국자산관리공사 인재경영실(☎051-794-3119)</td>
+	          </tr>
+	        </tbody></table></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+	<tr>
+	  <td height="65px" style="padding: 0 35px;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+	    <tbody><tr>
+	      <td height="1px" bgcolor="#eeeeee"></td>
+	      </tr>
+	    <tr>
+	      <td height="40px"></td>
+	      </tr>
+	    <tr>
+	      <td align="center" style="color: #E0E0E0; font-size: 14px; line-height: 20px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"> 본 공고의 레이아웃은 사람인의 AI 디자인 엔진을 통해 자동 생성된 템플릿입니다. </td>
+	      </tr>
+	    <tr>
+	      <td height="15px"></td>
+	      </tr>
+	    <tr>
+	      <td align="center" style="color: #777777; font-size: 14px; line-height: 20px; font-family: pretendard, malgun gothic, '맑은 고딕'; word-break: keep-all;"><img src="https://www.saramin.co.kr/favicon.ico" style="width: 16px; height: 16px; margin-right: 8px; opacity: 0.6;" alt="saramin"> <span style="font-size: 11px; font-weight: 900; color: #E0E0E0; letter-spacing: 0.4em; text-transform: uppercase;">Saramin Recruitment Template</span></td>
+	      </tr>
+	    </tbody></table></td>
+    </tr>
+	<tr>
+	  <td height="65px"></td>
+    </tr>
+</tbody></table>
+</div>
+
+		</div>
+		
+			<div class="btn-area">
+				<a class="btn-lg btn-default" href="/service/kamco/4040/applicant/apply/pre_confirm.asp" title="입사지원서 작성 바로가기">입사지원서 작성 바로가기</a>
+			</div>
+		
+	</div><!--e:recurit -->
+</div><!-- e:contents -->
+</div><!-- e:container -->
+			<!-- //content -->
+
+<!--div id="divpop" style="position: absolute; left: 95px; top: 134px; z-index: 1; width:450px; height:250px; visibility: visible;">
+  <table width="450px" height="115px" cellpadding="10" cellspacing="2" bgcolor="#000000">
+    <tr>
+      <td align="center" bgcolor="#FFFFFF" style="border:0px #666666 solid; text-align: center; font-weight: bold;" height="115"><table width="420" border="0" align="center" cellpadding="5" cellspacing="1" bgcolor="#FFFFFF">
+      	<tr>
+            <td bgcolor="#FFFFFF" align="left">
+            <img src="https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/popup_notice.jpg">
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#eaeaea"><table width="420" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="border:0px #666666 solid; font-weight: bold;">
+                  <center><br>
+                    <strong>경북신용보증재단 채용에 관심을 주셔서 감사합니다.<br>
+                    입사지원은 <font color="#FF0000">2014년 11월 4일(화) </font> 부터 가능하니 참고하시기 바랍니다.<br />
+                    감사합니다.</strong><br />
+                    </center>
+                  </font>
+                  </td>
+                </tr>
+              </table></td>
+          </tr>
+        </table>
+        </td>
+    </tr>
+	<tr >
+		<td align="right"  bgcolor="#ffffff">
+          <input type="checkbox" name="chkbox" value="checkbox" id="checkbox1">
+          <font color=#000000>오늘 하루 이 창을 열지 않음</font>&nbsp;&nbsp;&nbsp;<a href="javascript:closeWin();"><B><font color=#000000>[닫기]</font></B></a>
+		</td>
+	</tr>
+  </table>
+</div-->
+
+<script type="text/javascript">
+//function setCookie( name, value, expiredays ) {
+//    var todayDate = new Date();
+//        todayDate.setDate( todayDate.getDate() + expiredays );
+//        document.cookie = name + "=" + escape( value ) + "; path=/; expires=" + todayDate.toGMTString() + ";"
+//    }
+//
+//function closeWin() {
+//    if ( document.getElementById("checkbox1").checked ){
+//        setCookie( "maindiv", "done" , 1 );
+//    }
+//    document.all['divpop'].style.visibility = "hidden";
+//}
+//cookiedata = document.cookie;
+//if ( cookiedata.indexOf("maindiv=done") < 0 ){
+//    document.all['divpop'].style.visibility = "visible";
+//    }
+//    else {
+//        document.all['divpop'].style.visibility = "hidden";
+//}
+$(document).ready(function(){
+	//window.open('https://hftop.saramin.co.kr/common/applicant/apply/empty_pop.asp?url=https://www.saraminimage.co.kr/dym_images/dym2_5/service/kamco/4040/hftop_202004_recruit01.jpg','pop2','width=780px, height=800px, menubar=no,location=no,scrollbars=yes');
+});
+</script>
+			<script>
+
+    function wysiwygContentsBind1(idStr, fn) {           //위즈윅 에디터에서 불러온 데이터를 iframe안으로 넣음
+
+    if ($("#" + idStr).length > 0 && idStr != "") {
+        $(document).ready(function () {
+            var iframeid = idStr + "iframe",
+                ifr = $("#" + idStr).eq(0).clone().html();
+            $("#" + idStr).html($("<iframe/>", {
+                "id": iframeid,
+                "border": "0px",
+                "frameBorder": "0",
+                "scrolling": "no",
+                "width": "630px"
+            }));
+            setTimeout(function () {
+					var version = getInternetExplorerVersion()+"";
+					if (version == "8" || version == "7" || version == "8"){
+						$("#" + iframeid).contents().find("body").html(ifr).end().end().css({
+							"height": $("#" + iframeid).contents().find('body').prop("offsetHeight")-$("#" + iframeid).contents().find('body').prop("clientHeight") +$("#" + iframeid).contents().find('body').prop("scrollHeight")
+						});
+					}else if(version == "9" || version == "10" || version == "11"){
+						$("#" + iframeid).contents().find("body").html(ifr).end().end().css({
+							"height": $("#" + iframeid).contents().find('body').prop("offsetHeight") + 50
+						});
+					}else{
+						$("#" + iframeid).contents().find("body").html(ifr).end().end().css({
+							"height": $("#" + iframeid).contents().find('body').prop("offsetHeight") + 150
+						});
+
+					}
+
+                fn && fn();
+            }, 200);
+        });
+    }
+}
+$(document).ready(function(){
+	wysiwygContentsBind1("contentsDiv1");
+});
+</script>
+
+
+		</div>
+		<!-- e:container section(close) -->
+		
+
+	<!-- e:footer(open) -->
+	<footer>
+		<div class="footer-inner">
+			<div>
+				<p style="font-weight: 700; font-size: 13px; margin-bottom: 5px;">
+
+					<a href="/service/kamco/4040/applicant/privacy/pop_pi_process.asp" onclick="privacyStatementPopup.call(this);  return false;"  target="_blank">개인정보처리방침</a> |
+					<a href="/service/kamco/4040/applicant/privacy/pop_noemail_collection.asp" onclick="UnauthorizedCollectionEmailPopup.call(this);  return false;" target="_blank">이메일무단수집거부</a>
+				</p>
+				<p class="f-copy" style="margin-bottom: 5px;">Copyright @ Saramin Co., Ltd. All rights reserved.</p>
+			</div>
+			<div>
+				<p class="f-copy">이 사이트는 Chrome에 최적화 되어있습니다.</p>
+				<p class="f-copy">본 채용홈페이지 메인레이아웃은 사람인의 AI디자인 엔진을 통해 생성된 템플릿입니다.</p>
+			</div>
+			<div>
+				<div class="isms-wrap">
+					<div class="isms-txt" style="text-align: right; font-size: 12px; color: #888; line-height: 1.4; font-weight: 500;">
+						정보보호관리체계(ISMS)<br/>인증 취득
+					</div>
+					<div class="isms-logo"><img src="https://www.saraminimage.co.kr/dym_images/dym2_5/common/renewal/images/common/2019_isms2.png" height="38"></div>
+					<div class="isms-hover-txt">[인증범위]<br/>채용시스템 및 대행 서비스 운영<br/>[유효기간] 2025.11.05 ~ 2028.11.04</div>
+				</div>
+			</div>
+		</div>
+	</footer>
+	<!-- e:footer(close) -->
+
+	<script type="text/javascript">window.dym25ApplicantActivationRequiredThisRequest = false;</script>
+	<script type="text/javascript" src="/common/js/init_applicant.js?2026082702"></script>
+
+	</div>
+	<!-- e:renewal-wrapper(close)-->
+
+    <link href="/common/aihub/chatbot/css/chatbot.css" rel="stylesheet" type="text/css">
+    <script type="text/javascript" src="/common/aihub/chatbot/js/chatbot.js"></script>
+	<script>window.RECRUIT_NO = '4040';</script>
+
+	</body>
+</html>
