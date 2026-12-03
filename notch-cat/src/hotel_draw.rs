@@ -270,6 +270,17 @@ unsafe fn draw_hotel_panel(
                 a,
                 Align::Left,
             );
+            let change = if let (Some(prev), Some(o)) = (rep.and_then(|r| r.previous), lowest) {
+                if o.total < prev {
+                    format!(" · {} ↓", hotel::amount(prev - o.total, &b.currency))
+                } else if o.total > prev {
+                    format!(" · {} ↑", hotel::amount(o.total - prev, &b.currency))
+                } else {
+                    String::new()
+                }
+            } else {
+                String::new()
+            };
             let (day, min) = hotel::now();
             let status = if !b.enabled {
                 "감시 멈춤".into()
@@ -278,7 +289,7 @@ unsafe fn draw_hotel_panel(
             } else if rep.is_some_and(|r| r.busy) {
                 "확인 중".into()
             } else if let Some(o) = lowest {
-                hotel::amount(o.total, &o.currency)
+                format!("{}{change}", hotel::amount(o.total, &o.currency))
             } else if rep.is_some_and(|r| !r.candidates.is_empty()) {
                 "호텔 선택 필요".into()
             } else {
@@ -297,45 +308,42 @@ unsafe fn draw_hotel_panel(
             g.text(
                 &format!(
                     "{} → {} · {}명 · {}객실",
-                    b.arrival,
-                    b.departure,
+                    b.arrival.get(5..).unwrap_or(&b.arrival),
+                    b.departure.get(5..).unwrap_or(&b.departure),
                     b.adults as usize + b.ages.len(),
                     b.rooms
                 ),
                 &g.f_tiny,
                 l + 14.0,
                 y + 35.0,
-                350.0,
+                180.0,
                 FG,
                 a * 0.7,
                 Align::Left,
             );
-            let change = if let (Some(prev), Some(o)) = (rep.and_then(|r| r.previous), lowest) {
-                if o.total < prev {
-                    format!("{} ↓", hotel::amount(prev - o.total, &b.currency))
-                } else if o.total > prev {
-                    format!("{} ↑", hotel::amount(o.total - prev, &b.currency))
-                } else {
-                    "변동 없음".into()
-                }
-            } else {
-                String::new()
-            };
-            g.text(
-                &format!(
-                    "{}곳 비교 · {}{}",
-                    ranked.len(),
-                    lowest.map(|o| o.provider.as_str()).unwrap_or("조회 중"),
-                    if change.is_empty() {
-                        String::new()
+            // 첫 화면에서 바로: 업체별 최저가 싼 순서 4곳(2026-12-04 사용자 요청, 원화는 만 원 단위로 줄임)
+            let top: Vec<String> = ranked
+                .iter()
+                .take(4)
+                .map(|o| {
+                    let v = if o.currency == "KRW" {
+                        format!("{:.1}만", o.total as f64 / 10000.0)
                     } else {
-                        format!(" · {change}")
-                    }
-                ),
+                        hotel::amount(o.total, &o.currency)
+                    };
+                    format!("{} {v}", o.provider)
+                })
+                .collect();
+            g.text(
+                &if top.is_empty() {
+                    "조회 중".to_string()
+                } else {
+                    top.join(" · ")
+                },
                 &g.f_tiny,
-                l + 365.0,
+                l + 200.0,
                 y + 35.0,
-                r - l - 379.0,
+                r - l - 214.0,
                 FG,
                 a * 0.75,
                 Align::Right,
