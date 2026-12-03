@@ -3,7 +3,7 @@
 # 무엇을 물을지는 Worker(/jobs)가 정한다. 탭은 받은 질의를 그대로 보내고 답을 그대로 올리기만 한다.
 # 열쇠는 공개 저장소에 두지 않는다: ~/.notch-hotel-key. 없으면 이 탭의 GitHub 인증으로 비공개 기억 저장소에서 한 번 읽어 둔다.
 #   python tools/hotel_relay.py [열쇠]   (열쇠를 주면 그것을 쓴다 — PC 에서 시험할 때)
-import json, os, subprocess, sys, urllib.request, uuid
+import json, os, re, subprocess, sys, urllib.request, uuid
 
 W = 'https://notch-hotel.distributionjn.workers.dev/'
 KEYF = os.path.expanduser('~/.notch-hotel-key')
@@ -16,6 +16,15 @@ def key():
     out = subprocess.run(['git', 'credential', 'fill'], input='protocol=https\nhost=github.com\n\n', capture_output=True, text=True,
                          env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}).stdout
     tok = dict(l.split('=', 1) for l in out.splitlines() if '=' in l).get('password')
+    if not tok:  # 탭은 저장 도우미 없이 주소에 토큰을 넣어 push 할 수 있다(2026-12-04: 중계가 한 번도 안 와서 추가)
+        src = subprocess.run(['git', '-C', os.path.expanduser('~/jjk'), 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
+        m = re.match(r'https://(?:[^:@/]+:)?([^:@/]+)@github\.com/', src)
+        tok = m.group(1) if m else None
+    if not tok:
+        try:
+            tok = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True, timeout=20).stdout.strip() or None
+        except Exception:
+            tok = None
     if not tok:
         return None
     req = urllib.request.Request('https://api.github.com/repos/jaenamking1-collab/claude-memory/contents/notch/hotel-key.txt',
@@ -38,12 +47,17 @@ def main():
         k = sys.argv[1] if len(sys.argv) > 1 else key()
     except Exception as e:
         print('숙소 중계: 열쇠를 못 읽음', e, file=sys.stderr)
-        return
+        return '열쇠오류 ' + type(e).__name__
     if not k:
         print('숙소 중계: 열쇠 없음', file=sys.stderr)
-        return
+        return '열쇠없음'
     base = W + k + '/'
-    for job in call(base + 'jobs'):
+    try:
+        jobs = call(base + 'jobs')
+    except Exception as e:
+        return '공유판오류 ' + type(e).__name__
+    ok = bad = 0
+    for job in jobs:
         if not job.get('url', '').startswith('https://hermes-hotel-svc-api.naver.com/'):
             continue  # Worker 가 엉뚱한 곳을 시키면 따르지 않는다
         try:
@@ -52,9 +66,15 @@ def main():
             r = call(base + 'naver', {'id': job['id'], 'vars': job['body']['variables'], 'data': data})
             n = len(((data.get('data') or {}).get('domesticHotelRates') or {}).get('rates') or [])
             print('숙소 중계', job['id'], n, '건', r, file=sys.stderr)
+            ok += 1
         except Exception as e:
             print('숙소 중계 실패', job['id'], e, file=sys.stderr)
+            bad += 1
+    return f'성공{ok} 실패{bad}'
 
 
 if __name__ == '__main__':
-    main()
+    # 결과 한 줄을 남겨 tab_loop.sh 가 생존 표시(tab_alive.txt)에 붙인다 — 밖에서 탭 중계가 도는지 보려고. 열쇠·주소는 넣지 않는다.
+    st = main()
+    with open(os.path.expanduser('~/.tab_hotel_status'), 'w', encoding='utf-8') as f:
+        f.write(__import__('time').strftime('%H:%M ') + st)
