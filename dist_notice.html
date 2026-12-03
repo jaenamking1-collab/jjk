@@ -51,12 +51,17 @@
      (CLS 0.161~0.236 실측). 로딩 중에도 자리를 잡아둔다. 세로로 쌓이는 모바일은 제외. */
   @media (min-width:821px){ .p-notice, .p-cal, .p-sched{min-height:620px;} }
   /* 왼쪽 공지 표는 **달력 높이에 맞춘다**(2026-10-01 요청) — 높이는 fitNoticeToCal()이 달력 아래끝에 맞춘다.
-     CSS 로 줄 높이를 따르게 하면 오른쪽 일정 패널이 더 길 때 그쪽을 따라간다. 패널은 표에서 끝낸다. */
-  @media (min-width:821px){ .p-notice{align-self:flex-start; min-height:0;} }
+     CSS 로 줄 높이를 따르게 하면 오른쪽 일정 패널이 더 길 때 그쪽을 따라간다.
+     2026-12-03: 패널은 옆 패널 높이까지 늘이고, 표 아래 남는 칸은 #noticeGuide(이용 안내)가 채운다(사용자 요청). */
+  .p-notice{display:flex; flex-direction:column;}
+  #noticeGuide{flex:1; margin-top:10px; background:#fff; border:1px solid #bbf7d0; border-radius:8px; padding:8px 10px;}
+  #noticeGuide:empty{display:none;}
+  .cal-buy .cal-buy-sub{display:block;}
+  @media (max-width:820px){ .cal-buy .cal-buy-sub, .cal-buy .cal-buy-ic{display:none;} .cal-buy .cal-buy-main{font-size:10px !important; white-space:normal !important;} }
   /* 공지 표 — 운용사 8곳을 카드로 쌓으니 달력보다 길고 빈 공간이 많았다(2026-10-01 요청) */
   .nt-table{width:100%; border-collapse:collapse; font-size:12px; background:#fff; border:2px solid #111827;}   /* 선은 오른쪽 운용사별 일정 표와 같게 */
   .nt-table th{background:#e2e8f0; color:#111827; font-weight:700; padding:6px 3px; text-align:center; font-size:11px; border:1px solid #111827;}
-  .nt-table td{padding:6px 2px; border:1px solid #64748b; vertical-align:middle;}
+  .nt-table td{padding:4px 2px; border:1px solid #64748b; vertical-align:middle;}
   .nt-table tr.nt-first td{border-top:2px solid #111827;}   /* 운용사 묶음 사이는 굵은 선, 안쪽(월중·월말 사이)은 얇은 선 — 구분이 쉽게(2026-10-01 요청) */
   .nt-brand{font-size:12px; vertical-align:middle; background:#fafffb; white-space:nowrap;}
   .nt-label{font-size:9.5px; color:var(--text2); font-weight:400; margin-top:1px; letter-spacing:-0.5px;}   /* 회사명은 한 줄로 — HANARO 'NH-Amundi자산운용'이 두 줄로 꺾였다(2026-10-01) */
@@ -224,6 +229,7 @@
         <button onclick="noticeShiftMonth(1)" title="다음 달" class="nav-btn">→</button>
       </div>
       <div id="noticeGrid"><div class="notice-loading">불러오는 중...</div></div>
+      <div id="noticeGuide"></div>
     </div>
     <div class="panel p-cal tab-active">
       <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
@@ -416,6 +422,24 @@ function monthSwitchNote() {
   return `지난달 분배금 공지는 <b>월말 지급일 다음 날까지</b> 보이고, 그 다음 날부터 이번 달로 넘어갑니다`;
 }
 
+// 변하지 않는 안내 — 공지 표 아래 남는 칸을 채운다(portfolio.html 과 쌍, 한쪽을 고치면 다른 쪽도). 2026-12-03 사용자 요청.
+function renderNoticeGuide() {
+  const el = document.getElementById('noticeGuide');
+  if (!el) return;
+  // 칸이 좁아(약 22자) 줄마다 한 줄로 끝나게 짧게 쓴다 — 길면 상자가 패널을 밀어 달력보다 길어진다.
+  const now = new Date(), curM = now.getMonth() + 1, prevM = curM === 1 ? 12 : curM - 1, pd = distPrevPayDay();
+  const dow = d => '일월화수목금토'[new Date(now.getFullYear(), curM - 1, d).getDay()];
+  const sw = (pd && now.getDate() <= pd + 1)
+    ? `<b>${prevM}월 공지</b>는 ${curM}/${pd + 1}(${dow(pd + 1)})까지 · 다음 날 <b>${curM}월</b>로`
+    : '지난달 공지는 <b>월말 지급일 다음 날</b>까지';
+  const row = (ic, html) => `<div style="display:flex;gap:6px;align-items:baseline"><span style="flex-shrink:0;width:16px;text-align:center;font-size:12px">${ic}</span><span style="flex:1;min-width:0;font-size:11px;line-height:1.45;color:var(--text)">${html}</span></div>`;
+  el.innerHTML = `<div style="font-size:11.5px;font-weight:800;color:#15803d;margin-bottom:4px">📘 이용 안내</div>
+    <div style="display:flex;flex-direction:column;gap:3px">
+      ${row('🛒', '<b>분배락일 전날</b>까지 사야 받음 · 달력 <b style="color:#c2410c">매수 마감</b>')}
+      ${row('📆', sw)}
+      ${row('❔', '<b>회색 점선 칸·?</b> 표시는 공시 전 <b>예정</b>')}
+    </div>`;  fitNoticeToCal();   // 상자 높이가 바뀌었으니 표 높이를 다시 맞춘다
+}
 // 공지 표 아래끝 = 달력 아래끝(넓은 화면만). 달력이 표보다 짧으면 표 높이 그대로(잘리지 않음).
 function fitNoticeToCal() {
   const t = document.querySelector('#noticeGrid .nt-table'), c = document.getElementById('distMasterCalendar');
@@ -423,7 +447,11 @@ function fitNoticeToCal() {
   t.style.height = '';
   equalizeSingleRows(t, true);
   if (window.innerWidth > 820) {
-    const want = Math.round(c.getBoundingClientRect().bottom - t.getBoundingClientRect().top);
+    // 표 아래 이용 안내 상자(#noticeGuide) 몫을 빼고 늘린다 — 표+안내 = 달력 높이(2026-12-03)
+    const g = document.getElementById('noticeGuide');
+    let gh = 0;
+    if (g && g.innerHTML) { g.style.flex = 'none'; gh = g.offsetHeight + 10; g.style.flex = ''; }
+    const want = Math.round(c.getBoundingClientRect().bottom - t.getBoundingClientRect().top) - gh;
     if (want > t.offsetHeight) t.style.height = want + 'px';
   }
   equalizeSingleRows(t);
@@ -759,6 +787,22 @@ function renderMasterCalendar(allData){
     cur.setDate(cur.getDate() + 1);
   }
 
+  // 매수 마감 = 분배락일 전 영업일. 늘 비어 있던 그 칸에 '이날까지 사야 받는다'를 적는다(2026-12-03 사용자: 공지사항 안내 대신 달력에).
+  // 그날 분배락이 전부 예정이면 마감도 예정(회색 점선) — 확정처럼 읽히면 안 된다. portfolio.html 과 쌍.
+  const buyCut = {};
+  Object.keys(marks).forEach(k => {
+    const rk = marks[k].filter(x => x.label === '분배락일');
+    if (!rk.length) return;
+    const [mm, dd] = k.split('-').map(Number);
+    const p = prevBizDay(mm, dd), key = `${p.m}-${p.d}`, pl = rk.every(x => x.uncertain);
+    buyCut[key] = { plan: buyCut[key] ? (buyCut[key].plan && pl) : pl };
+  });
+  const buyHtml = b => !b ? '' : `<div class="cal-buy" style="margin-top:4px;padding:4px 3px;border-radius:6px;text-align:center;line-height:1.25;${b.plan
+      ? 'background:#f8fafc;border:1px dashed #cbd5e1;color:#64748b'
+      : 'background:linear-gradient(135deg,#fff7ed,#ffedd5);border:1px solid #fdba74;color:#c2410c'}">
+      <div class="cal-buy-main" style="font-size:12px;font-weight:800;white-space:nowrap"><span class="cal-buy-ic">🛒 </span>매수 마감${b.plan ? ' 예정' : ''}</div>
+      <div class="cal-buy-sub" style="font-size:10px;font-weight:600">이날까지 사야 받아요</div></div>`;
+
   const cellHtml = (cell) => {
     if (!cell) return '<div class="cal-cell"></div>';
     const { y, m, d, next } = cell;
@@ -806,7 +850,7 @@ function renderMasterCalendar(allData){
     }).join('');
     return `<div class="cal-cell" style="${bg}${border}">
       <div class="cal-date" style="font-weight:${ms.length||isToday||hol?'700':'400'};color:${dateColor}">${m}/${d}${hol ? `<span class="cal-hol">${hol}</span>` : ''}</div>
-      <div style="margin-top:auto">${eventHtml}</div>
+      <div style="margin-top:auto">${buyHtml(buyCut[`${m}-${d}`])}${eventHtml}</div>
     </div>`;
   };
 
@@ -1283,22 +1327,9 @@ function renderNoticeBoard() {
       <span style="flex:1;min-width:0;font-size:11px;line-height:1.35;color:var(--text)"><b>${c.name}</b> 운용사 사이트가 외부 서버 접속을 막고 있어 <b>${VIA_NOTE[c.data._fallback]}</b>로 보여드립니다 · 공시일은 늦게 반영될 수 있고 분배율은 계산값입니다</span>
       <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">임시</span>
     </div>`).join('');
-  const fixed = status + viaNote + `
-    <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px;border-bottom:1px solid #64748b;background:#ecfeff">
-      <span style="flex-shrink:0;background:#0891b21a;color:#0891b2;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px">안내</span>
-      <span style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text)"><b>분배락일 전날</b>까지 사야 받습니다</span>
-      <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">상시</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px;border-bottom:1px solid #64748b;background:#ecfeff">
-      <span style="flex-shrink:0;background:#0891b21a;color:#0891b2;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px">안내</span>
-      <span style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text)">${monthSwitchNote()}</span>
-      <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">상시</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px;border-bottom:1px solid #64748b;background:#ecfeff">
-      <span style="flex-shrink:0;background:#0891b21a;color:#0891b2;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px">안내</span>
-      <span style="flex:1;min-width:0;font-size:11px;line-height:1.3;color:var(--text)">달력의 <b>회색 점선 칸</b>(회사명 뒤 <b>?</b>)은 공시 전이라 달력으로 계산한 <b>예정</b>입니다 · 공시일은 예측하지 않습니다</span>
-      <span style="flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--text3)">상시</span>
-    </div>`;
+  // 상시 안내 3줄은 공지사항에서 빼고(2026-12-03 사용자) 왼쪽 공지 표 아래 빈 칸에 상자 하나로 모은다.
+  const fixed = status + viaNote;
+  renderNoticeGuide();
   // 변경 공지는 살아 있는 내용이라 회색이 아닌 본문색(회색은 '죽은 값' 전용 규칙).
   const changed = (_noticeChanges || []).filter(a => Date.now() - a.ms < 864e5).slice(0, 3).map(a => `
     <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px;border-bottom:1px solid #64748b">
