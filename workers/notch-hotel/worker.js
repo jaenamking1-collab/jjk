@@ -118,7 +118,7 @@ export function apply(b, offers, t = Date.now()) {
   const ranked = prices(offers, b.currency);
   if (!ranked.length) return [n, null];
   n.last_price = ranked[0].total;
-  if (!b.paid) { n.paid = ranked[0].total; n.paid_auto = true; return [n, null]; } // 첫 값은 기준만 잡는다
+  if (!b.paid) { n.paid = ranked[0].total; n.paid_auto = true; n.paid_by = ranked[0].provider; return [n, null]; } // 첫 값은 기준만 잡고 어느 업체 값인지 남긴다
   if (quiet(kst(t)[1])) return [n, null]; // 밤에는 알린 것으로 적지 않는다 → 아침에 다시 판단
   const o = ranked.find(o => lower(b, o));
   if (!o) return [n, null];
@@ -341,3 +341,5 @@ function valid(b) {
   return !!ok && JSON.stringify(b).length < 20000;
 }
 export { valid };
+
+export { check }; // 시험·진단용(node 로 같은 조건을 다시 조회해 볼 때)

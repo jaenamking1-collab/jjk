@@ -44,7 +44,7 @@ test('마이리얼트립은 같은 조건일 때만 세금 포함 총액', () =>
 test('첫 값은 기준만, 밤엔 알리지도 적지도 않고, 아침에 알린다, 같은 값은 다시 안 알린다', () => {
   const offers = [...parseTrivago(tv, B())[1], ...parseMrt(mrt, B())];
   let [b, a] = apply({ ...B(), paid: 0 }, offers, at(12, 0));
-  assert.equal(a, null); assert.equal(b.paid, 720154); assert.ok(b.paid_auto);
+  assert.equal(a, null); assert.equal(b.paid, 720154); assert.ok(b.paid_auto); assert.equal(b.paid_by, 'roomsXXL');
   const cheap = [{ ...offers[0], total: 700000 }];
   [b, a] = apply(b, cheap, at(23, 0)); assert.equal(a, null); assert.equal(b.alerted, undefined);
   [b, a] = apply(b, cheap, at(7, 59)); assert.equal(a, null);
