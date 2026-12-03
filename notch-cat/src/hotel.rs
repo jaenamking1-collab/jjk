@@ -35,6 +35,7 @@ pub struct Booking {
     pub domestic: bool,
     pub enabled: bool,
     pub trivago_id: String,
+    pub trivago_query: String,
     pub mrt_id: u64,
     pub bound: Option<Binding>,
     pub alerted: Option<u64>,
@@ -79,6 +80,7 @@ pub struct Report {
     pub busy: bool,
     pub started: Option<Instant>,
     pub resolved_trivago: String,
+    pub resolved_trivago_query: String,
     pub resolved_mrt: u64,
     pub previous: Option<u64>,
 }
@@ -206,7 +208,7 @@ pub fn safe_url(s: &str) -> bool {
 
 impl Booking {
     pub fn value(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price})
+        json!({"id":self.id,"name":self.name,"arrival":self.arrival,"departure":self.departure,"adults":self.adults,"ages":self.ages,"rooms":self.rooms,"paid":self.paid,"currency":self.currency,"original":self.original,"conditions":self.conditions,"min_drop":self.min_drop,"stop":self.stop,"domestic":self.domestic,"enabled":self.enabled,"trivago_id":self.trivago_id,"trivago_query":self.trivago_query,"mrt_id":self.mrt_id,"bound":self.bound.as_ref().map(|b|json!({"key":b.key,"signature":b.signature})),"alerted":self.alerted,"last_price":self.last_price})
     }
     pub fn parse(v: &Value) -> std::result::Result<Self, String> {
         let ages = v["ages"]
@@ -233,6 +235,7 @@ impl Booking {
             domestic: v["domestic"].as_bool().unwrap_or(false),
             enabled: v["enabled"].as_bool().unwrap_or(true),
             trivago_id: text(v, "trivago_id"),
+            trivago_query: text(v, "trivago_query"),
             mrt_id: num(v, "mrt_id"),
             bound: v["bound"].as_object().map(|_| Binding {
                 key: text(&v["bound"], "key"),
@@ -375,7 +378,10 @@ pub fn choose(shared: &Shared, id: u64, c: &Candidate) -> std::result::Result<()
             .find(|b| b.id == id)
             .ok_or("등록된 예약이 없습니다")?;
         match c.provider.as_str() {
-            "trivago" => b.trivago_id = c.id.clone(),
+            "trivago" => {
+                b.trivago_id = c.id.clone();
+                b.trivago_query = c.name.clone();
+            }
             "마이리얼트립" => {
                 b.mrt_id =
                     c.id.parse()
@@ -683,23 +689,95 @@ fn name_key(s: &str) -> String {
         .flat_map(char::to_lowercase)
         .collect()
 }
-fn unique_hotel(name: &str, provider: &str, cs: &[Candidate]) -> Option<String> {
-    let key = name_key(name);
-    let hits = cs
+fn name_aliases(name: &str) -> Vec<String> {
+    let mut out = vec![name_key(name)];
+    if let Some((current, old)) = name.split_once("(구:") {
+        out.push(name_key(current));
+        if let Some(old) = old.split(')').next() {
+            out.push(name_key(old));
+        }
+    } else if let Some(old) = name.split("구:").nth(1).and_then(|s| s.split(')').next()) {
+        out.push(name_key(old));
+    }
+    out.retain(|s| !s.is_empty());
+    out.sort();
+    out.dedup();
+    out
+}
+fn unique_hotel_names(names: &[String], provider: &str, cs: &[Candidate]) -> Option<Candidate> {
+    let keys = names
         .iter()
-        .filter(|c| c.provider == provider)
-        .filter(|c| {
-            if name_key(&c.name) == key {
-                return true;
-            }
-            c.name
-                .split("구:")
-                .nth(1)
-                .and_then(|s| s.split(')').next())
-                .is_some_and(|s| name_key(s) == key)
-        })
+        .flat_map(|s| name_aliases(s))
         .collect::<Vec<_>>();
-    (hits.len() == 1).then(|| hits[0].id.clone())
+    let mut hits: Vec<&Candidate> = vec![];
+    for c in cs.iter().filter(|c| c.provider == provider) {
+        if name_aliases(&c.name).iter().any(|k| keys.contains(k))
+            && !hits.iter().any(|old| old.id == c.id)
+        {
+            hits.push(c);
+        }
+    }
+    (hits.len() == 1).then(|| hits[0].clone())
+}
+#[cfg(test)]
+fn unique_hotel(name: &str, provider: &str, cs: &[Candidate]) -> Option<String> {
+    unique_hotel_names(&[name.to_string()], provider, cs).map(|c| c.id)
+}
+pub fn pending_candidates(b: &Booking, r: &Report) -> Vec<Candidate> {
+    r.candidates
+        .iter()
+        .filter(|c| match c.provider.as_str() {
+            "trivago" => b.trivago_id.is_empty(),
+            "마이리얼트립" => b.mrt_id == 0,
+            _ => false,
+        })
+        .cloned()
+        .collect()
+}
+fn provider_key(name: &str) -> String {
+    let k = name_key(name);
+    match k.as_str() {
+        "agoda" | "agodacom" | "아고다" => "agoda".into(),
+        "tripcom" | "트립닷컴" => "tripcom".into(),
+        "hotelscom" | "호텔스닷컴" => "hotelscom".into(),
+        "bookingcom" | "부킹닷컴" => "bookingcom".into(),
+        "expedia" | "expediacom" | "익스피디아" => "expedia".into(),
+        "myrealtrip" | "myrealtripcom" | "마이리얼트립" => "myrealtrip".into(),
+        _ => k,
+    }
+}
+fn merge_candidates(report: &mut Report, candidates: Vec<Candidate>) {
+    for c in candidates {
+        if !report
+            .candidates
+            .iter()
+            .any(|old| old.provider == c.provider && old.id == c.id)
+        {
+            report.candidates.push(c);
+        }
+    }
+}
+fn add_trivago_result(report: &mut Report, b: &mut Booking, v: &Value, names: &[String]) {
+    let (cs, _) = parse_trivago(v, b);
+    if b.trivago_id.is_empty() {
+        if let Some(c) = unique_hotel_names(names, "trivago", &cs) {
+            b.trivago_id = c.id;
+            b.trivago_query = c.name;
+        }
+    } else if let Some(c) = cs.iter().find(|c| c.id == b.trivago_id) {
+        b.trivago_query = c.name.clone();
+    }
+    let (_, offers) = parse_trivago(v, b);
+    report.offers.extend(offers);
+    merge_candidates(report, cs);
+}
+fn mrt_context_matches(v: &Value, b: &Booking) -> bool {
+    v["success"] == true
+        && v["property"]["gid"].as_u64() == Some(b.mrt_id)
+        && v["searchParams"]["checkIn"] == b.arrival
+        && v["searchParams"]["checkOut"] == b.departure
+        && v["searchParams"]["adultCount"].as_u64() == Some(b.adults as u64)
+        && v["searchParams"]["childCount"].as_u64() == Some(b.ages.len() as u64)
 }
 pub fn prices(report: &Report, currency: &str) -> Vec<Offer> {
     let mut out: Vec<Offer> = vec![];
@@ -710,7 +788,7 @@ pub fn prices(report: &Report, currency: &str) -> Vec<Offer> {
     {
         if let Some(old) = out
             .iter_mut()
-            .find(|old| old.provider.eq_ignore_ascii_case(&o.provider))
+            .find(|old| provider_key(&old.provider) == provider_key(&o.provider))
         {
             if o.total < old.total {
                 *old = o.clone();
@@ -724,50 +802,144 @@ pub fn prices(report: &Report, currency: &str) -> Vec<Offer> {
 }
 fn check(original: &Booking) -> Report {
     let mut b = original.clone();
-    let mut r = Report::default();
+    let mut report = Report::default();
     let mut errors = vec![];
-    match Mcp::open(TRIVAGO).and_then(|mut m|m.call("trivago-accommodation-search",json!({"query":b.name,"arrival":b.arrival,"departure":b.departure,"adults":b.adults,"children":b.ages.len(),"children_ages":b.ages.iter().map(u8::to_string).collect::<Vec<_>>().join("-"),"rooms":b.rooms,"country":"KR","currency":b.currency,"language":"KO_KR"}))){
-        Ok(v)=>{
-            let(cs,_)=parse_trivago(&v,&b);
-            if b.trivago_id.is_empty(){if let Some(id)=unique_hotel(&b.name,"trivago",&cs){b.trivago_id=id;}}
-            let(_,offers)=parse_trivago(&v,&b);r.candidates.extend(cs);r.offers.extend(offers);
-        },Err(e)=>errors.push(format!("trivago: {e}")),
+    let mut names = vec![b.name.clone()];
+    if !b.trivago_query.is_empty() {
+        names.push(b.trivago_query.clone());
     }
-    // 아동 나이·여러 객실을 받지 않는 상세 API는 해당 조건의 가격 비교에서 제외한다.
-    if b.rooms == 1 && b.ages.is_empty() && b.currency == "KRW" {
-        match Mcp::open(MRT).and_then(|mut m|{
-            if b.mrt_id==0{
-                let v=m.call("searchStays",json!({"keyword":b.name,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":0,"isDomestic":b.domestic,"size":5}))?;
-                for stay in v["stays"].as_array().into_iter().flatten(){if let Some(id)=stay["gid"].as_u64(){r.candidates.push(Candidate{provider:"마이리얼트립".into(),id:id.to_string(),name:text(stay,"name"),detail:text(stay,"description")});}}
-                if let Some(id)=unique_hotel(&b.name,"마이리얼트립",&r.candidates){b.mrt_id=id.parse().unwrap_or(0);}
+    let query = if b.trivago_query.is_empty() {
+        b.name.clone()
+    } else {
+        b.trivago_query.clone()
+    };
+    let common = json!({"arrival":b.arrival,"departure":b.departure,"adults":b.adults,"children":b.ages.len(),"children_ages":b.ages.iter().map(u8::to_string).collect::<Vec<_>>().join("-"),"rooms":b.rooms,"country":"KR","currency":b.currency,"language":"KO_KR"});
+    let mut trivago = match Mcp::open(TRIVAGO) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            errors.push(format!("트리바고: {e}"));
+            None
+        }
+    };
+    let mut first = None;
+    if let Some(m) = trivago.as_mut() {
+        let mut args = common.clone();
+        args["query"] = json!(query);
+        match m.call("trivago-accommodation-search", args) {
+            Ok(v) => {
+                add_trivago_result(&mut report, &mut b, &v, &names);
+                first = Some(v);
             }
-            if b.mrt_id>0{
-                let v=m.call("getStayDetail",json!({"gid":b.mrt_id,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":0}))?;
-                r.offers.extend(parse_mrt(&v,&b));
-            }Ok(())
-        }){Ok(())=>{},Err(e)=>errors.push(format!("마이리얼트립: {e}"))}
+            Err(e) => errors.push(format!("트리바고: {e}")),
+        }
     }
-    r.resolved_trivago = b.trivago_id;
-    r.resolved_mrt = b.mrt_id;
-    r.offers.sort_by_key(|o| o.total);
+    if !b.trivago_query.is_empty() {
+        names.push(b.trivago_query.clone());
+    }
+    let mut identity = None;
+    match Mcp::open(MRT).and_then(|mut m|{
+        if b.mrt_id==0{
+            let keyword=if b.trivago_query.is_empty(){b.name.clone()}else{b.trivago_query.clone()};
+            let v=m.call("searchStays",json!({"keyword":keyword,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":b.ages.len(),"isDomestic":b.domestic,"size":5}))?;
+            let cs=v["stays"].as_array().into_iter().flatten().filter_map(|s|s["gid"].as_u64().map(|id|Candidate{provider:"마이리얼트립".into(),id:id.to_string(),name:text(s,"name"),detail:text(s,"description")})).collect::<Vec<_>>();
+            if let Some(c)=unique_hotel_names(&names,"마이리얼트립",&cs){b.mrt_id=c.id.parse().unwrap_or(0);}
+            merge_candidates(&mut report,cs);
+        }
+        if b.mrt_id>0{
+            let v=m.call("getStayDetail",json!({"gid":b.mrt_id,"checkIn":b.arrival,"checkOut":b.departure,"adultCount":b.adults,"childCount":b.ages.len()}))?;
+            if mrt_context_matches(&v,&b){
+                let name=text(&v["property"],"name");if !name.is_empty(){names.push(name);}
+                report.offers.extend(parse_mrt(&v,&b));identity=Some(v);
+            }
+        }Ok(())
+    }){Ok(())=>{},Err(e)=>errors.push(format!("마이리얼트립: {e}"))}
+    // 사용자 별칭으로 놓친 호텔을 이미 확인된 다른 서비스의 정식 명칭으로 다시 찾는다.
+    if let Some(v) = &first {
+        add_trivago_result(&mut report, &mut b, v, &names);
+    }
+    let trivago_count = prices(&report, &b.currency)
+        .iter()
+        .filter(|o| provider_key(&o.provider) != "myrealtrip")
+        .count();
+    // 동일한 날짜·인원·객실·통화로만 보조 검색한다. 조건을 바꿔 업체 수를 채우지 않는다.
+    if first.is_some() && trivago_count < 3 {
+        if let (Some(m), Some(detail)) = (trivago.as_mut(), identity.as_ref()) {
+            let lat = detail["location"]["latitude"].as_f64();
+            let lon = detail["location"]["longitude"].as_f64();
+            let mut args = common.clone();
+            let call = if let (Some(lat), Some(lon)) = (lat, lon) {
+                if lat.is_finite()
+                    && lon.is_finite()
+                    && (-90.0..=90.0).contains(&lat)
+                    && (-180.0..=180.0).contains(&lon)
+                {
+                    args["latitude"] = json!(lat);
+                    args["longitude"] = json!(lon);
+                    Some("trivago-accommodation-radius-search")
+                } else {
+                    None
+                }
+            } else {
+                names
+                    .last()
+                    .filter(|name| name_key(name) != name_key(&query))
+                    .map(|name| {
+                        args["query"] = json!(name);
+                        "trivago-accommodation-search"
+                    })
+            };
+            if let Some(tool) = call {
+                match m.call(tool, args) {
+                    Ok(v) => add_trivago_result(&mut report, &mut b, &v, &names),
+                    Err(e) => errors.push(format!("트리바고 보조 검색: {e}")),
+                }
+            }
+        }
+    }
+    report.resolved_trivago = b.trivago_id.clone();
+    report.resolved_trivago_query = b.trivago_query.clone();
+    report.resolved_mrt = b.mrt_id;
+    report.offers.sort_by_key(|o| o.total);
     let (day, min) = now();
-    r.checked = format!(
+    report.checked = format!(
         "{} {:02}:{:02} (한국)",
         crate::gcal::date_str(day),
         min / 60,
         min % 60
     );
-    r.due = Some(Instant::now() + if errors.is_empty() { EVERY } else { RETRY });
-    r.message = if !errors.is_empty() {
+    report.due = Some(Instant::now() + if errors.is_empty() { EVERY } else { RETRY });
+    let ranked = prices(&report, &b.currency);
+    let pending = pending_candidates(&b, &report);
+    report.message = if !errors.is_empty() {
         errors.join(" / ")
-    } else if r.offers.is_empty() && !r.candidates.is_empty() {
-        "호텔 이름이 겹칩니다. 예약한 호텔만 한 번 선택해 주세요".into()
-    } else if r.offers.is_empty() {
+    } else if !pending.is_empty() {
+        format!(
+            "현재 {}곳 · 미연결 가격 서비스의 호텔을 선택해 주세요",
+            ranked.len()
+        )
+    } else if ranked.is_empty() {
         "현재 조회 가능한 가격이 없습니다".into()
     } else {
-        "1시간마다 갱신 · 알림 08:00~23:00 (한국)".into()
+        format!(
+            "현재 {}곳 비교 · 1시간마다 갱신 · 알림 08:00~23:00",
+            ranked.len()
+        )
     };
-    r
+    // 개인 호텔명·투숙 날짜·요금은 기록하지 않고 실제 비교 업체 수만 진단한다.
+    crate::log(&format!(
+        "숙소 가격: 비교 {}곳 · 트리바고 경유 {}곳 · 마이리얼트립 {}곳 · 미연결 {}건",
+        ranked.len(),
+        ranked
+            .iter()
+            .filter(|o| provider_key(&o.provider) != "myrealtrip")
+            .count(),
+        ranked
+            .iter()
+            .filter(|o| provider_key(&o.provider) == "myrealtrip")
+            .count(),
+        pending.len()
+    ));
+    report
 }
 pub fn eligible(b: &Booking, o: &Offer) -> bool {
     o.comparable
@@ -839,6 +1011,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                 report.previous = b.last_price;
                 let mut updated = b.clone();
                 updated.trivago_id = report.resolved_trivago.clone();
+                updated.trivago_query = report.resolved_trivago_query.clone();
                 updated.mrt_id = report.resolved_mrt;
                 let ranked = prices(&report, &b.currency);
                 if let Some(o) = ranked.first() {
@@ -1156,20 +1329,143 @@ mod tests {
         assert!(!lower(&b, &ranked[0]));
     }
     #[test]
+    fn confirmed_former_hotel_name_restores_missing_comparison_source() {
+        let v: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/trivago.json")).unwrap();
+        let mrt: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/myrealtrip.json")).unwrap();
+        let mut b = booking();
+        b.mrt_id = 2680934;
+        let mut r = Report::default();
+        r.offers.extend(parse_mrt(&mrt, &b));
+        let mut names = vec![b.name.clone()];
+        add_trivago_result(&mut r, &mut b, &v, &names);
+        assert!(b.trivago_id.is_empty());
+        assert_eq!(prices(&r, "KRW").len(), 1);
+        assert_eq!(pending_candidates(&b, &r).len(), 1);
+        assert!(mrt_context_matches(&mrt, &b));
+        names.push(text(&mrt["property"], "name"));
+        add_trivago_result(&mut r, &mut b, &v, &names);
+        assert_eq!(b.trivago_id, "100-155465");
+        assert_eq!(b.trivago_query, "롯데 호텔 서울");
+        assert!(pending_candidates(&b, &r).is_empty());
+        let ranked = prices(&r, "KRW");
+        assert_eq!(ranked.len(), 4);
+        assert_eq!(
+            ranked
+                .iter()
+                .map(|o| o.provider.as_str())
+                .collect::<Vec<_>>(),
+            vec!["roomsXXL", "마이리얼트립", "Trip.com", "Klook"]
+        );
+        assert!(ranked.windows(2).all(|w| w[0].total <= w[1].total));
+        // 이미 연결한 호텔은 이름이 비슷한 다른 지점으로 바꾸지 않는다.
+        b.trivago_id = "100-another-property".into();
+        r.offers.clear();
+        add_trivago_result(&mut r, &mut b, &v, &names);
+        assert!(r.offers.is_empty());
+        assert_eq!(b.trivago_id, "100-another-property");
+        let mut wrong = mrt.clone();
+        wrong["searchParams"]["checkIn"] = json!("2027-01-21");
+        assert!(!mrt_context_matches(&wrong, &b));
+    }
+    #[test]
+    fn partial_connections_remain_selectable_and_existing_data_survives() {
+        let mut b = booking();
+        b.alerted = Some(800000);
+        b.last_price = Some(810000);
+        let mut old = b.value();
+        old.as_object_mut().unwrap().remove("trivago_query");
+        let mut restored = Booking::parse(&old).unwrap();
+        assert!(restored.trivago_query.is_empty());
+        assert_eq!(restored.mrt_id, b.mrt_id);
+        assert_eq!(restored.alerted, b.alerted);
+        assert_eq!(restored.last_price, b.last_price);
+        assert_eq!(restored.conditions, b.conditions);
+        let mut r = Report::default();
+        r.offers.push(offer());
+        r.candidates = vec![
+            Candidate {
+                provider: "trivago".into(),
+                id: "100-1".into(),
+                name: "동명이인 호텔".into(),
+                detail: "지점 1".into(),
+            },
+            Candidate {
+                provider: "trivago".into(),
+                id: "100-2".into(),
+                name: "동명이인 호텔".into(),
+                detail: "지점 2".into(),
+            },
+            Candidate {
+                provider: "마이리얼트립".into(),
+                id: b.mrt_id.to_string(),
+                ..Default::default()
+            },
+        ];
+        assert!(unique_hotel("동명이인 호텔", "trivago", &r.candidates).is_none());
+        assert_eq!(prices(&r, "KRW").len(), 1);
+        assert_eq!(pending_candidates(&restored, &r).len(), 2);
+        restored.trivago_id = "100-2".into();
+        restored.trivago_query = "정식 호텔 이름".into();
+        assert!(pending_candidates(&restored, &r).is_empty());
+        assert_eq!(
+            Booking::parse(&restored.value()).unwrap().trivago_query,
+            "정식 호텔 이름"
+        );
+    }
+    #[test]
+    fn retailer_aliases_count_once_without_merging_distinct_brands() {
+        let mut r = Report::default();
+        for (name, total) in [
+            ("Agoda", 800000),
+            ("아고다", 790000),
+            ("Agoda.com", 795000),
+            ("Hotels.com", 810000),
+            ("Expedia", 820000),
+            ("Trip.com", 830000),
+        ] {
+            let mut o = offer();
+            o.provider = name.into();
+            o.total = total;
+            r.offers.push(o);
+        }
+        let ranked = prices(&r, "KRW");
+        assert_eq!(ranked.len(), 4);
+        assert_eq!(ranked[0].total, 790000);
+        assert_eq!(ranked[0].provider, "아고다");
+        assert_ne!(provider_key("Trip.com"), provider_key("Tripadvisor"));
+        assert_ne!(provider_key("Hotels.com"), provider_key("Expedia"));
+    }
+    #[test]
     #[ignore]
     fn approved_live_sample() {
         // 사용자가 외부 전송을 명시적으로 허용한 공개 호텔·가상 날짜·인원이다.
-        let mut t = Mcp::open(TRIVAGO).unwrap();
-        let v=t.call("trivago-accommodation-search",json!({"query":"Lotte Hotel Seoul","arrival":"2027-01-20","departure":"2027-01-22","adults":2,"children":0,"rooms":1,"country":"KR","currency":"KRW","language":"KO_KR"})).unwrap();
-        assert!(v["accommodations"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty()));
-        let mut m = Mcp::open(MRT).unwrap();
-        let v=m.call("searchStays",json!({"keyword":"롯데호텔 서울","checkIn":"2027-01-20","checkOut":"2027-01-22","adultCount":2,"childCount":0,"isDomestic":true,"size":3})).unwrap();
-        let gid = v["stays"][0]["gid"].as_u64().unwrap();
-        let v=m.call("getStayDetail",json!({"gid":gid,"checkIn":"2027-01-20","checkOut":"2027-01-22","adultCount":2,"childCount":0})).unwrap();
         let mut b = booking();
-        b.mrt_id = gid;
-        assert!(!parse_mrt(&v, &b).is_empty());
+        b.name = "롯데호텔 서울".into();
+        b.mrt_id = 2680934;
+        let r = check(&b);
+        assert!(
+            !r.resolved_trivago.is_empty(),
+            "트리바고 숙소 연결 필요: {}",
+            r.message
+        );
+        assert_eq!(r.resolved_mrt, b.mrt_id);
+        let ranked = prices(&r, &b.currency);
+        println!(
+            "가상 시험 업체 {}곳: {}",
+            ranked.len(),
+            ranked
+                .iter()
+                .map(|o| o.provider.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert!(
+            ranked.len() >= 3,
+            "가상 시험에 반환된 가격 {}곳: {}",
+            ranked.len(),
+            r.message
+        );
     }
 }

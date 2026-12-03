@@ -61,7 +61,16 @@ unsafe fn draw_hotel_panel(
     };
     let pages;
     if let Some(b) = selected.and_then(|id| state.bookings.iter().find(|b| b.id == id)) {
+        let report = state.reports.get(&b.id).cloned().unwrap_or_default();
+        let pending = hotel::pending_candidates(b, &report);
         button("‹", [l, 18.0, l + 38.0, 46.0], Hit::HotelBack);
+        if !pending.is_empty() {
+            button(
+                "업체 연결",
+                [r - 300.0, 18.0, r - 197.0, 46.0],
+                Hit::HotelResolve(b.id),
+            );
+        }
         button("수정", [r - 70.0, 18.0, r, 46.0], Hit::HotelEdit(b.id));
         button(
             if b.enabled {
@@ -78,12 +87,11 @@ unsafe fn draw_hotel_panel(
             &g.f_sub,
             l + 48.0,
             23.0,
-            r - l - 245.0,
+            r - l - if pending.is_empty() { 245.0 } else { 360.0 },
             FG,
             a,
             Align::Left,
         );
-        let report = state.reports.get(&b.id).cloned().unwrap_or_default();
         let ranked = hotel::prices(&report, &b.currency);
         pages = ranked.len().div_ceil(4).max(1);
         page = page.min(pages - 1);
@@ -122,21 +130,6 @@ unsafe fn draw_hotel_panel(
                 FG,
                 a * 0.85,
             );
-            if !report.candidates.is_empty() {
-                let rect = [l, 230.0, l + 180.0, 260.0];
-                g.rrect(l, 230.0, 180.0, 30.0, 15.0, LIME, a * 0.2);
-                g.text(
-                    "예약한 호텔 선택",
-                    &g.f_bar,
-                    l,
-                    237.0,
-                    180.0,
-                    LIME,
-                    a,
-                    Align::Center,
-                );
-                hits.push((rect, Hit::HotelResolve(b.id)));
-            }
         }
         for (k, o) in ranked.iter().enumerate().skip(page * 4).take(4) {
             let y = 90.0 + (k % 4) as f32 * 68.0;
@@ -194,7 +187,11 @@ unsafe fn draw_hotel_panel(
             hits.push((rect, Hit::HotelOffer(b.id, k)));
         }
         g.text(
-            &format!("{} · 총 숙박 요금 · 누르면 예약 사이트", report.checked),
+            &format!(
+                "{} · {}곳 비교 · 총 숙박 요금 · 누르면 예약 사이트",
+                report.checked,
+                ranked.len()
+            ),
             &g.f_tiny,
             l,
             369.0,
@@ -309,9 +306,14 @@ unsafe fn draw_hotel_panel(
             };
             g.text(
                 &format!(
-                    "{} · {}",
-                    lowest.map(|o| o.provider.as_str()).unwrap_or(""),
-                    change
+                    "{}곳 비교 · {}{}",
+                    ranked.len(),
+                    lowest.map(|o| o.provider.as_str()).unwrap_or("조회 중"),
+                    if change.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {change}")
+                    }
                 ),
                 &g.f_tiny,
                 l + 365.0,
