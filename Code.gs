@@ -9249,7 +9249,8 @@ function applyDivFixes(srcId) {
     const c = sh.getRange(+r[0], +r[1]), cur = c.getValue();
     const same = (x, y) => (String(y).trim() !== '' && !isNaN(+y)) ? Math.abs((+x || 0) - +y) <= 0.5 : String(x).trim() === String(y).trim();
     if (!same(cur, r[2])) { skip++; console.log(c.getA1Notation() + ' 건너뜀 — 지금 값이 예상과 다름'); return; }
-    if (String(r[3]).trim() === '') c.clearContent().clearNote(); else c.setValue(+r[3]);
+    // 메모 열이 있으면 칸 메모도 바꾼다 — 자동 입력 메모('자동: N주 × …')가 고친 값과 어긋나 남지 않게(2026-12-03)
+    if (String(r[3]).trim() === '') c.clearContent().clearNote(); else { c.setValue(+r[3]); if (String(r[4] || '').trim()) c.setNote(String(r[4]).trim()); }
     ok++; console.log(c.getA1Notation() + ' 고침');
   });
   console.log('고침 ' + ok + ' · 건너뜀 ' + skip);
