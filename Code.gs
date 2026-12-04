@@ -6000,7 +6000,7 @@ function _ccVerdict(fund, bench, opts) {
     const ym = t => Utilities.formatDate(new Date(t * 1000), 'Asia/Seoul', 'yyyy-MM');
     const inWin = fund.filter(b => b.t >= all.from && b.t <= all.to + 86400);
     const months = {}, paid = {};
-    inWin.forEach(b => { months[ym(b.t)] = 1; if (b.d > 0) paid[ym(b.t)] = 1; });
+    inWin.forEach(b => { months[ym(b.t)] = 1; if (b.d > 0) { paid[ym(b.t)] = 1; paid[ym(b.t + 5 * 86400)] = 1; } });   // 달 말일 분배락은 다음 달 몫(JEPQ 1월분 = 12/31)
     const full = Object.keys(months).sort().slice(1, -1);   // 처음·끝 달은 일부라 뺀다
     const miss = full.filter(m => !paid[m]);
     if (miss.length > 1) return { verdict: '판정 보류', why: '야후 분배금이 ' + miss.length + '개월 빠짐(' + miss.slice(0, 3).join(',') + (miss.length > 3 ? '…' : '') + ')' };
