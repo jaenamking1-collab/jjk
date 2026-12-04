@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
 ];
 
 function runMaint(name, arg) {
@@ -4391,6 +4391,117 @@ function _sendTelegram(text, link) {
   if (!ok) { _tgWhy = 'sendMessage ' + res.getResponseCode() + ' ' + ((JSON.parse(res.getContentText() || '{}')).description || ''); console.log('텔레그램 발송 실패 — ' + _tgWhy); }
   return ok;
 }
+// ── 노치 숙소 가격 → 텔레그램 (2026-12-04 사용자 요청) ─────────────────────────
+// 숙소 목록·가격은 Cloudflare notch-hotel 공유판에 있다(노치·집 탭이 채운다). 여기서는 읽어서 텔레그램만 보낸다.
+// 사용자: 쿠폰(보통 7~8%)은 매번 다르고 일일이 찾을 수 없다 → 표시가에서 8%를 뺀 값이 예약가 아래로 오면 미리 알린다.
+//         숙소값은 갑자기 내려갈 수 있다 → 직전 확인보다 5% 넘게 내리면 알린다.
+// 공유판 열쇠는 공개 저장소에 둘 수 없다 → _hotelKeyInit 이 만든 자물쇠(RSA 공개키)로 잠가 _hotelKeyPut 으로 넣는다.
+const HOTEL_W = 'https://notch-hotel.distributionjn.workers.dev/';
+const HOTEL_COUPON = 0.08;
+
+function _hotelRand(bits) {
+  let h = '';
+  while (h.length * 4 < bits) h += Utilities.getUuid().replace(/-/g, '').replace(/^(.{12})./, '$1').replace(/^(.{15})./, '$1');
+  return BigInt('0x' + h.slice(0, bits / 4));
+}
+function _hotelPow(b, e, m) { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; e >>= 1n; b = b * b % m; } return r; }
+function _hotelPrime(bits) {
+  const small = [3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n];
+  for (;;) {
+    const n = _hotelRand(bits) | (1n << BigInt(bits - 1)) | 1n;
+    if (small.some(p => n % p === 0n)) continue;
+    let d = n - 1n, r = 0;
+    while ((d & 1n) === 0n) { d >>= 1n; r++; }
+    let ok = true;
+    for (let k = 0; k < 24 && ok; k++) {
+      const a = _hotelRand(bits - 8) + 2n;
+      let x = _hotelPow(a, d, n);
+      if (x === 1n || x === n - 1n) continue;
+      ok = false;
+      for (let i = 1; i < r; i++) { x = x * x % n; if (x === n - 1n) { ok = true; break; } }
+    }
+    if (ok) return n;
+  }
+}
+function _hotelInv(a, m) {
+  let [r0, r1, t0, t1] = [m, a % m, 0n, 1n];
+  while (r1) { const q = r0 / r1; [r0, r1] = [r1, r0 - q * r1]; [t0, t1] = [t1, t0 - q * t1]; }
+  return ((t0 % m) + m) % m;
+}
+/** maint: 자물쇠(공개키 n, 16진)를 만들어 돌려준다. 이미 있으면 같은 것을 돌려준다(여러 번 돌려도 같음) */
+function _hotelKeyInit() {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('HOTEL_KEY')) return '이미 열쇠 있음';
+  let s = pr.getProperty('HOTEL_RSA');
+  if (!s) {
+    const e = 65537n;
+    let p, q, phi;
+    do { p = _hotelPrime(1024); q = _hotelPrime(1024); phi = (p - 1n) * (q - 1n); } while (p === q || phi % e === 0n);
+    s = (p * q).toString(16) + ' ' + _hotelInv(e, phi).toString(16);
+    pr.setProperty('HOTEL_RSA', s);
+  }
+  const n = s.split(' ')[0];
+  console.log('자물쇠 ' + n);
+  return n;
+}
+/** maint: 자물쇠로 잠근 열쇠(16진)를 풀어 HOTEL_KEY 에 둔다 */
+function _hotelKeyPut(arg) {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('HOTEL_KEY')) return '이미 열쇠 있음';
+  const s = pr.getProperty('HOTEL_RSA');
+  if (!s) return '자물쇠 없음';
+  const [n, d] = s.split(' ').map(x => BigInt('0x' + x));
+  const h = _hotelPow(BigInt('0x' + String(arg).trim()), d, n).toString(16).padStart(512, '0');
+  const bytes = h.match(/../g).map(x => parseInt(x, 16));
+  const z = bytes.indexOf(0, 2);
+  const k = bytes.slice(z + 1).map(c => String.fromCharCode(c)).join('');
+  if (bytes[1] !== 2 || !/^[A-Za-z0-9_-]{20,64}$/.test(k)) return '풀기 실패';
+  pr.setProperty('HOTEL_KEY', k);
+  pr.deleteProperty('HOTEL_RSA');
+  return '열쇠 저장(' + k.length + '자)';
+}
+
+const _won = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
+/** keepWarm 이 부른다(1시간마다 — 사용자 2026-12-04 '1시간에 한 번이면 됨'). force: 시간·중복 조건 무시하고 지금 상태를 한 번 보낸다(maint 시험용) */
+function hotelAlertTick(force) {
+  const pr = PropertiesService.getScriptProperties(), key = pr.getProperty('HOTEL_KEY');
+  if (!key) return '열쇠 없음';
+  const now = Date.now(), hh = Number(Utilities.formatDate(new Date(), 'Asia/Seoul', 'H'));
+  if (!force && (now - Number(pr.getProperty('hotelAt') || 0) < 55 * 60000 || hh < 8 || hh >= 23)) return '쉼';
+  pr.setProperty('hotelAt', String(now));
+  const res = UrlFetchApp.fetch(HOTEL_W + key + '/state', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return '공유판 ' + res.getResponseCode();
+  const st = JSON.parse(res.getContentText());
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), sent = [];
+  (st.bookings || []).forEach(b => {
+    if (!b.enabled || !(b.departure > today)) return;
+    const best = {};
+    (((st.reports || {})[b.id] || {}).offers || []).forEach(o => {
+      if (o.currency === b.currency && o.total > 0 && (!best[o.provider] || o.total < best[o.provider].total)) best[o.provider] = o;
+    });
+    const ranked = Object.keys(best).map(k => best[k]).sort((x, y) => x.total - y.total);
+    if (!ranked.length || b.currency !== 'KRW') return;
+    const low = ranked[0].total, paid = Number(b.paid) || 0;
+    const lvl = paid && low < paid ? 2 : paid && low * (1 - HOTEL_COUPON) <= paid ? 1 : 0;
+    const pk = 'hotelLast_' + b.id, prev = JSON.parse(pr.getProperty(pk) || '{"lvl":0}');
+    const drop = prev.low && low <= prev.low * 0.95;
+    const deeper = lvl >= 1 && prev.nlow && low < prev.nlow - 10000;
+    const go = force || lvl > prev.lvl || drop || deeper;
+    pr.setProperty(pk, JSON.stringify({ low: low, lvl: lvl, nlow: go ? low : prev.nlow || null }));
+    if (!go) return;
+    const why = lvl === 2 ? '예약가보다 싸졌습니다. 다시 예약할지 보세요.'
+      : lvl === 1 ? '쿠폰 ' + HOTEL_COUPON * 100 + '%를 쓰면 예약가 아래로 내려갈 수 있습니다.'
+      : drop ? '직전 확인보다 ' + Math.round((1 - low / prev.low) * 100) + '% 내렸습니다.'
+      : '지금 가격입니다.';
+    const lines = ranked.slice(0, 4).map((o, i) => (i + 1) + '. ' + o.provider + ' ' + _won(o.total) + ' (쿠폰 ' + HOTEL_COUPON * 100 + '% 시 ' + _won(o.total * (1 - HOTEL_COUPON)) + ')');
+    const text = '🏨 ' + b.name + ' ' + b.arrival.slice(5) + '~' + b.departure.slice(5) + '\n' + why + '\n예약가 ' + (paid ? _won(paid) : '없음') + '\n' + lines.join('\n');
+    const ok = _sendTelegram(text, b.original || 'https://hotels.naver.com/');
+    sent.push(b.name + (ok ? ' 보냄' : ' 실패 ' + _tgWhy));
+  });
+  return sent.length ? sent.join(' · ') : '보낼 것 없음';
+}
+function _hotelAlertTest() { return hotelAlertTick(true); }
+
 // 토큰이 생기면 keepWarm 이 한 번 시험 메시지를 보내고 결과를 복구로그에 남긴다(사람이 ▶ 누를 필요 없게)
 // 편집기 '스크립트 속성' 화면은 속성이 50개를 넘으면 읽기 전용이 된다(2026-10-23) → 사용자는 DB 시트 config 탭에
 // 'telegram_token | <토큰>' 한 줄을 넣고, 여기서 속성으로 옮긴 뒤 그 줄을 지운다(토큰이 시트에 남지 않게).
@@ -7034,6 +7145,7 @@ function keepWarm() {
       pr.setProperty('sectorNoonDay', today);
     }
   } catch (e) { console.log('섹터 등락표 실패 — ' + e); }
+  try { hotelAlertTick(); } catch (e) { console.log('숙소 알림 실패 — ' + e); }   // 노치 숙소 가격 → 텔레그램(1시간마다, 2026-12-04)
   const _kwS = Math.round((Date.now() - _kw0) / 1000), sec = (a, b) => Math.round((b - a) / 1000) + '초';
   if (_kwS >= 20) _fixLog('keepWarm ' + _kwS + '초 — 앞부분 ' + sec(_kw0, _kwA) + ' · 수식채우기 ' + sec(_kwA, _kwB)
     + ' · IMPORTDATA ' + sec(_kwB, _kwC) + ' · 월별성과 ' + sec(_kwC, _kwD) + ' · 나머지 ' + sec(_kwD, Date.now()));
