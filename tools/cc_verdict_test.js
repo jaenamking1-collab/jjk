@@ -16,12 +16,12 @@ const V = (f, b) => _ccVerdict(bars(f), bars(b));
 assert.strictEqual(V(bench, bench).verdict, '유지');
 // 오를 땐 1/3만, 내릴 땐 다 맞음 → 2년·1년 모두 새 돈 멈춤 → 교체 후보
 assert.strictEqual(V(bench.map(b => b > 0 ? b / 3 : b), bench).verdict, '교체 후보');
-// 내릴 땐 60%만 맞고 오를 땐 85% → 연 차이 −2~−5%p, 방어 있음 → 지켜보기
-const mid = V(bench.map(b => b > 0 ? b * 0.85 : b * 0.6), bench);
+// 오를 때·내릴 때 85%씩 → 연 차이 −2~−5%p(−4.3), 방어 있음 → 지켜보기
+const mid = V(bench.map(b => b > 0 ? b * 0.85 : b * 0.85), bench);
 assert.ok(mid.gap < -0.02 && mid.gap >= -0.05, '지켜보기 구간이어야 함: ' + mid.gap);
 assert.strictEqual(mid.verdict, '지켜보기');
 // 방어가 있어도 연 5%p 넘게 뒤처지면 새 돈 멈춤 쪽(2년·1년 모두면 교체 후보) — GPT 4차 검증: 연 차이를 독립 기준으로
-assert.strictEqual(V(bench.map(b => b > 0 ? b * 0.4 : b * 0.8), bench).verdict, '교체 후보');
+assert.strictEqual(V(bench.map(b => b > 0 ? b * 0.8 : b * 0.85), bench).verdict, '교체 후보');
 // 반년 미만 → null
 assert.strictEqual(V(bench.slice(0, 20), bench.slice(0, 20)), null);
 // 분배금(d)은 분배락일 종가로 재투자된다: 가격은 매주 1% 덜 오르지만 같은 날 그만큼 분배 → 지수와 같음

@@ -770,7 +770,7 @@ function ccLine(cc) {
   if (!cc) return '';
   if (cc.why) return `<span class="muted">${esc(cc.why)}</span>`;
   const pc = v => v == null ? '-' : Math.round(v*100) + '%';
-  return `오를 때 <b>${pc(cc.up)}</b> 따라감 · 내릴 때 <b>${pc(cc.down)}</b> 맞음 · 연 ${perfP(cc.gap,'%p')} (${cc.weeks}주)`;
+  return `오를 때 <b>${pc(cc.up)}</b> 따라감 · 내릴 때 <b>${pc(cc.down)}</b> 맞음 · 연 ${perfP(cc.gap,'%p')} (1년 ${cc.y1gap==null?'-':perfP(cc.y1gap,'%p')}) · 최대낙폭 <b>${Math.round(cc.mddF*100)}%</b> (지수 ${Math.round(cc.mddB*100)}%) (${cc.weeks}주)`;
 }
 async function loadPerf() {
   try { perf = await api({ action:'getPerfScores' }); } catch (e) { perf = { success:false, error:String(e) }; }
@@ -826,7 +826,7 @@ function viewPerf() {
       </button>${det}`;
   }).join('');
   return (stale ? `<div class="card" style="background:#fef2f2;color:#991b1b;padding:10px">🚨 월별 성과 계산이 멈췄습니다 — 마지막 성공 ${last}</div>` : '')
-    + `<div class="muted" style="padding:2px 2px 8px;font-size:12px">점수 = 원금40·분배35·기준대비25 · 마지막 계산 ${last}<br>커버드콜 판정: 유지 / 지켜보기 / 새 돈 멈춤(내릴 때 95%↑ 맞고 오를 때 85%↓) / 교체 후보(2년·1년 모두 멈춤) — 종목을 누르면 근거</div>`
+    + `<div class="muted" style="padding:2px 2px 8px;font-size:12px">점수 = 원금40·분배35·기준대비25 · 마지막 계산 ${last}<br>커버드콜 판정(분배 재투자 총수익 2년, 지수 ETF 대비): 유지(연 −2%p 안) / 지켜보기(−5%p 안 + 하락 방어) / 새 돈 멈춤 / 교체 후보(2년·1년 모두 멈춤) — 종목을 누르면 근거</div>`
     + `<div class="card">${rows || '<div class="empty">보유 종목 없음</div>'}</div>`;
 }
 
