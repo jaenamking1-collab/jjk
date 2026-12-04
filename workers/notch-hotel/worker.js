@@ -130,6 +130,7 @@ export function prices(offers, cur) {
   }
   return [...best.values()].sort((a, b) => a.total - b.total);
 }
+export const COUPON = 0.08;
 export const lower = (b, o) => o.currency === b.currency && o.total > 0 && (b.alerted ?? b.paid) - o.total >= b.min_drop;
 export function amount(n, cur) {
   const d = DIGITS[cur] ?? 2, f = 10 ** d;
@@ -150,9 +151,23 @@ export function apply(b, offers, t = Date.now()) {
   if (!b.paid) { n.paid = ranked[0].total; n.paid_auto = true; n.paid_by = ranked[0].provider; return [n, null]; } // 첫 값은 기준만 잡고 어느 업체 값인지 남긴다
   if (quiet(kst(t)[1])) return [n, null]; // 밤에는 알린 것으로 적지 않는다 → 아침에 다시 판단
   const o = ranked.find(o => lower(b, o));
-  if (!o) return [n, null];
-  n.alerted = o.total;
-  return [n, { ...note(b, o), t, bid: b.id, total: o.total, provider: o.provider }];
+  const low = ranked[0], prevSeen = b.seen_low;
+  n.seen_low = low.total; // 낮에 본 최저가(밤 값은 적지 않는다 → 밤사이 내린 것도 아침에 '급락'으로 잡힌다)
+  if (o) {
+    n.alerted = o.total; n.coupon_zone = true;
+    return [n, { ...note(b, o), t, bid: b.id, total: o.total, provider: o.provider }];
+  }
+  // 2026-12-04 사용자: 쿠폰(보통 7~8%)은 매번 달라 못 찾는다 → 표시가에서 COUPON 을 빼면 기준 아래인 구간에 처음 들어오면 알린다.
+  //                    숙소값은 갑자기 내릴 수 있다 → 직전(낮) 최저가보다 5% 넘게 내리면 알린다. 텔레그램(jjk Code.gs hotelAlertTick)과 같은 기준.
+  const base = b.alerted ?? b.paid;
+  const zone = low.total * (1 - COUPON) <= base;
+  n.coupon_zone = zone;
+  const drop = prevSeen && low.total <= prevSeen * 0.95;
+  if (!(zone && !b.coupon_zone) && !drop) return [n, null];
+  const why = zone && !b.coupon_zone ? `쿠폰 ${COUPON * 100}%면 기준 아래 가능` : `직전보다 ${Math.round((1 - low.total / prevSeen) * 100)}% 내림`;
+  return [n, { app: '숙소 가격 · 참고 최저가', title: `${b.name} · ${why}`,
+    body: `${amount(low.total, low.currency)} · ${low.provider} · 쿠폰 ${COUPON * 100}% 적용 시 약 ${amount(Math.round(low.total * (1 - COUPON)), low.currency)} · 기준 ${amount(base, b.currency)}`,
+    t, bid: b.id, total: low.total, provider: low.provider }];
 }
 
 // ── MCP 호출 ─────────────────────────────────────
