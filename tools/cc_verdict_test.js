@@ -32,3 +32,20 @@ assert.ok(Math.abs(same.gap) < 1e-9, '분배 재투자 후 차이 0 이어야 �
 const dd = V([0.1, ...Array(30).fill(0), -0.12, 0.02, ...Array(5).fill(0)], [0.1, ...Array(30).fill(0), -0.10, -0.01, ...Array(5).fill(0)]);
 assert.ok(Math.abs(dd.mddB + 0.109) < 1e-9 && Math.abs(dd.mddF + 0.12) < 1e-9, '낙폭 ' + dd.mddF + ' / ' + dd.mddB);
 console.log('cc_verdict_test 통과 7/7');
+
+// ── 재투자 월 분배금 판정(_incomeVerdict) ──
+const s2 = src.indexOf('function _incomeVerdict(');
+const _incomeVerdict = new Function(src.slice(s2, s2 + src.slice(s2).search(/\r?\n\}\r?\n/)) + '\n}\nreturn _incomeVerdict;')();
+const DAY = 86400, M0 = Date.UTC(2024, 0, 15) / 1000;
+// 30일마다 한 번 분배, 가격 경로 price(i)·주당 분배금 dps(i)
+const mk = (n, price, dps) => Array.from({ length: n }, (_, i) => ({ t: M0 + i * 30.44 * DAY, c: price(i), d: i ? dps(i) : 0 }));
+// 가격 그대로·분배율 1%/월 → 재투자로 보유 주가 늘어 월 분배금 증가 → 키우는 중
+assert.strictEqual(_incomeVerdict(mk(30, () => 100, () => 1)).verdict, '키우는 중');
+// 가격이 매달 3% 빠지고 분배도 같이 줄면(분배율 1%) → 재투자해도 월 분배금 감소 → 제살깎기
+assert.strictEqual(_incomeVerdict(mk(30, i => 100 * Math.pow(0.97, i), i => Math.pow(0.97, i))).verdict, '제살깎기');
+// 분배 이력이 짧으면 보류
+assert.strictEqual(_incomeVerdict(mk(8, () => 100, () => 1)).verdict, '판정 보류');
+// 야후가 한 달을 빠뜨려도 판정이 흔들리지 않는다(빠진 달은 평균으로 메움)
+const gap = mk(30, () => 100, () => 1); gap[10].d = 0;
+assert.ok(Math.abs(_incomeVerdict(gap).gi - _incomeVerdict(mk(30, () => 100, () => 1)).gi) < 0.02);
+console.log('income_verdict_test 통과 4/4');

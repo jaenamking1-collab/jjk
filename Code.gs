@@ -5925,7 +5925,7 @@ function _perfFetch(symbols) {
 function _ccDaily(symbols) {
   const out = {};
   const opt = { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } };
-  const url = s => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=2y&interval=1d&events=div';
+  const url = s => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=3y&interval=1d&events=div';
   for (let i = 0; i < symbols.length; i += 30) {
     const list = symbols.slice(i, i + 30);
     UrlFetchApp.fetchAll(list.map(s => Object.assign({ url: url(s) }, opt))).forEach((res, k) => {
@@ -6008,6 +6008,30 @@ function _ccVerdict(fund, bench, opts) {
   // ponytail: '2분기 연속' 대신 2년 창과 최근 1년 창이 둘 다 '새 돈 멈춤'이면 교체 후보(두 창은 겹친다 — 최근에도 나쁜지 보는 지속성 점검일 뿐). 분기별 판정 이력을 쌓으면 그걸로 바꾼다.
   const verdict = (all.v === '새 돈 멈춤' && y1 && y1.v === '새 돈 멈춤') ? '교체 후보' : all.v;
   return Object.assign(all, { verdict: verdict, y1: y1 && y1.v, y1gap: y1 && y1.gap });
+}
+
+// 재투자 단계 판정(사용자 목표 = 2029-02 월 분배금): 분배금을 분배락일 종가로 다시 산다고 할 때 '월 분배금'이 늘었나.
+// bars = [{t,c,d}] 일봉. 12개월씩(자료 26개월 미만이면 6개월씩) 앞뒤를 비교한다.
+// ponytail: '2029-02 에 몇 배' 추정은 뺐다 — 분배 정책이 바뀐 종목(480040 등)은 지난 속도를 이으면 12배 같은 엉터리가 나온다.
+//   재투자해도 월 분배금이 줄었다 → '제살깎기' / 늘었지만 주당 분배금이 10% 넘게 줄거나 지난달이 평균보다 15% 넘게 낮다 → '지켜보기' / 나머지 '키우는 중'
+function _incomeVerdict(bars) {
+  if (!bars || bars.length < 3) return null;
+  const ym = t => { const d = new Date((t + 5 * 86400 + 9 * 3600) * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };   // 달 말일 분배락은 다음 달 몫
+  let sh = 1 / bars[0].c; const inc = {}, dps = {};
+  bars.forEach(b => { if (b.d > 0) { const m = ym(b.t); inc[m] = (inc[m] || 0) + sh * b.d; dps[m] = (dps[m] || 0) + b.d; sh += sh * b.d / b.c; } });
+  const ms = Object.keys(inc).map(Number).sort((a, b) => a - b);
+  if (ms.length < 2) return null;
+  const first = ms[0] + 1, last = ms[ms.length - 1];  // 첫 달은 일부일 수 있어 뺀다
+  const span = last - first + 1, k = span >= 26 ? 12 : 6;
+  if (span < 2 * k) return { verdict: '판정 보류', why: '분배 이력 ' + Math.max(0, span) + '개월 — ' + (2 * k) + '개월부터 판정' };
+  const sum = (o, a, b) => { let x = 0, n = 0; for (let m = a; m <= b; m++) if (o[m]) { x += o[m]; n++; } return n ? x / n * (b - a + 1) : 0; };   // 분배 있던 달의 평균 × 달 수(야후가 빠뜨린 달은 평균으로 메움)
+  const gi = sum(inc, last - k + 1, last) / sum(inc, last - 2 * k + 1, last - k);
+  const gd = sum(dps, last - k + 1, last) / sum(dps, last - 2 * k + 1, last - k);
+  const rd = (dps[last] || 0) / (sum(dps, last - k + 1, last) / k);   // 지난 분배 달 ÷ 최근 k개월 평균
+  const v = gi < 1 ? '제살깎기' : (gd < 0.9 || rd < 0.85) ? '지켜보기' : '키우는 중';
+  const why = v === '제살깎기' ? '분배금을 다시 사도 월 분배금이 줄었음' : v === '지켜보기' ? '재투자로 월 분배금은 늘었지만 주당 분배금이 줄고 있음' : '재투자로 월 분배금이 늘고 주당 분배금도 버팀';
+  return { verdict: v, why: why, gi: gi, gd: gd, rd: rd, k: k, months: span,
+           lastYm: Math.floor(last / 12) + '-' + ('0' + (last % 12 + 1)).slice(-2) };
 }
 
 // 끝 달 endIdx 기준 창(최대 12개월)으로 점수 하나를 낸다. 6개월 미만이면 null.
@@ -6124,6 +6148,7 @@ function buildPerfScores() {
         const fw = wk[syms[ti]], bw = wk[PERF_BENCH[t]];
         const cv = (fw && bw && fw.length > 2 && bw.length > 2) ? _ccVerdict(fw, bw, { monthlyDist: true }) : null;
         it.cc = cv || { verdict: '판정 보류', why: !fw || fw.length < 3 ? '야후 일봉 없음(분배 포함 총수익 계산 불가)' : !bw ? '기준 ETF 일봉 없음' : '상장 반년 미만' };
+        it.inc = _incomeVerdict(fw) || { verdict: '판정 보류', why: '야후 일봉·분배 없음' };
       }
       if (!d) { missing.push(t); it.error = '시세 못 받음'; items.push(it); return; }
       const keys = Object.keys(d.months).sort().filter(k => d.months[k].close != null);
@@ -6172,7 +6197,7 @@ function buildPerfScores() {
 
     _perfAlerts(items, pr);
     meta.lastOk = result.builtAt; meta.count = items.length; meta.missing = missing; meta.error = '';
-    items.forEach(it => console.log('  ' + it.ticker + ' ' + (it.score == null ? '-' : it.score + ' ' + it.grade) + ' · ' + (it.error || it.opinion) + (it.bench ? ' · 기준 ' + it.bench.name : '') + (it.cc ? ' · 판정 ' + it.cc.verdict + (it.cc.why ? '(' + it.cc.why + ')' : ' 상승' + Math.round(it.cc.up * 100) + '% 하락' + Math.round(it.cc.down * 100) + '% 연' + (Math.round(it.cc.gap * 1000) / 10) + '%p 1년' + (it.cc.y1gap == null ? '-' : Math.round(it.cc.y1gap * 1000) / 10) + '%p 낙폭' + Math.round(it.cc.mddF * 100) + '/' + Math.round(it.cc.mddB * 100) + '%') : '')));
+    items.forEach(it => console.log('  ' + it.ticker + ' ' + (it.score == null ? '-' : it.score + ' ' + it.grade) + ' · ' + (it.error || it.opinion) + (it.bench ? ' · 기준 ' + it.bench.name : '') + (it.inc ? ' · 분배 ' + it.inc.verdict + (it.inc.gi ? ' 재투자월분배x' + it.inc.gi.toFixed(2) + ' 주당x' + it.inc.gd.toFixed(2) + ' 지난달x' + it.inc.rd.toFixed(2) + '(' + it.inc.k + '개월)' : '(' + it.inc.why + ')') : '') + (it.cc ? ' · 판정 ' + it.cc.verdict + (it.cc.why ? '(' + it.cc.why + ')' : ' 상승' + Math.round(it.cc.up * 100) + '% 하락' + Math.round(it.cc.down * 100) + '% 연' + (Math.round(it.cc.gap * 1000) / 10) + '%p 1년' + (it.cc.y1gap == null ? '-' : Math.round(it.cc.y1gap * 1000) / 10) + '%p 낙폭' + Math.round(it.cc.mddF * 100) + '/' + Math.round(it.cc.mddB * 100) + '%') : '')));
     console.log('월별 성과 ' + items.length + '종목 계산' + (missing.length ? ' · 시세 못 받음 ' + missing.join(',') : ''));
   } catch (e) {
     meta.error = String(e);
