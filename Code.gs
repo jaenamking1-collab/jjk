@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
 ];
 
 function runMaint(name, arg) {
@@ -524,6 +524,21 @@ function _diagPensionStart() {
   out['공제회 시작'] = (c.ktcu && c.ktcu.start) || '-';
   console.log(JSON.stringify(out));
   return { success: true, result: out };
+}
+// 퇴직 목돈(퇴직수당·명퇴금) 행 메모에 인출 계획을 적는다(maint 1회용, 2026-12-04 사용자 결정). 로그엔 행 이름·바뀐 개수만.
+function _ppWithdrawNote() {
+  const NOTE = '연금저축 이체 → 55세부터 10년간 월 1만원 인출(연차 쌓기) → 11년차부터 필요액(퇴직소득세 40% 감면)';
+  const s = PropertiesService.getScriptProperties().getProperty('PENSION_PLAN');
+  if (!s) { console.log('PENSION_PLAN 없음'); return { success: false }; }
+  const c = JSON.parse(s); let n = 0;
+  (c.funds || []).forEach(f => {
+    const hit = /퇴직수당|명퇴/.test(f.name || '');
+    console.log((hit ? '✏️ ' : '   ') + (f.name || '(이름 없음)'));
+    if (hit && (f.memo || '').indexOf(NOTE) < 0) { f.memo = (f.memo ? f.memo + ' · ' : '') + NOTE; n++; }
+  });
+  if (n) savePensionPlan(c);
+  console.log('메모 바꾼 행 ' + n + '개');
+  return { success: true, changed: n };
 }
 function savePensionPlan(cfg) {
   if (!cfg || typeof cfg !== 'object') return { success: false, error: 'cfg 없음' };
