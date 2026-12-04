@@ -1758,18 +1758,19 @@ function switchHoldingSub(which) {
 let _perf = null;
 const PERF_GRADE_COLOR = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#dc2626' };
 // 커버드콜 판정(서버 _ccVerdict). '판정 보류'는 자료가 없는 것이라 회색.
-const CC_VERDICT_COLOR = { '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '교체 후보':'#dc2626', '판정 보류':'#94a3b8' };
-function _ccBadge(cc) {
-  if (!cc) return '';
-  const pc = v => v == null ? '-' : Math.round(v * 100) + '%';
-  const tip = cc.why ? cc.why : '지수가 오를 때 ' + pc(cc.up) + ' 따라감 · 내릴 때 ' + pc(cc.down) + ' 맞음 · 연 총수익 차이 ' + (cc.gap > 0 ? '+' : '') + (Math.round(cc.gap * 1000) / 10) + '%p (최근 1년 ' + (cc.y1gap == null ? '-' : (Math.round(cc.y1gap * 1000) / 10) + '%p') + ') · 최대낙폭 ' + Math.round(cc.mddF * 100) + '% (지수 ' + Math.round(cc.mddB * 100) + '%) · ' + cc.weeks + '주';
-  return '<span title="' + tip + '" style="font-size:12px;padding:2px 7px;border-radius:6px;color:#fff;background:' + (CC_VERDICT_COLOR[cc.verdict] || '#64748b') + ';white-space:nowrap">' + cc.verdict + '</span> ';
+const CC_VERDICT_COLOR = { '키우는 중':'#059669', '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '제살깎기':'#dc2626', '교체 후보':'#dc2626', '판정 보류':'#94a3b8' };
+// 판정 = 재투자 월 분배금(it.inc, 사용자 목표 축). 낙폭·지수 대비는 참고(it.cc).
+function _ccBadge(it) {
+  const v = it.inc || it.cc;
+  if (!v) return '';
+  return '<span title="' + (v.why || '') + '" style="font-size:12px;padding:2px 7px;border-radius:6px;color:#fff;background:' + (CC_VERDICT_COLOR[v.verdict] || '#64748b') + ';white-space:nowrap">' + v.verdict + '</span> ';
 }
-function _ccLine(cc) {
-  if (!cc) return '';
-  if (cc.why) return '<span style="color:var(--text3)">' + cc.why + '</span>';
-  const pc = v => v == null ? '-' : Math.round(v * 100) + '%';
-  return '오를 때 <b>' + pc(cc.up) + '</b> 따라감 · 내릴 때 <b>' + pc(cc.down) + '</b> 맞음 · 연 ' + _perfPct(cc.gap, '%p') + ' (1년 ' + (cc.y1gap == null ? '-' : _perfPct(cc.y1gap, '%p')) + ') · 최대낙폭 <b>' + Math.round(cc.mddF * 100) + '%</b> (지수 ' + Math.round(cc.mddB * 100) + '%) <span style="font-size:11px">(' + cc.weeks + '주)</span>';
+function _ccLine(it) {
+  const inc = it.inc, cc = it.cc, x = v => (v >= 1 ? '+' : '') + Math.round((v - 1) * 100) + '%', out = [];
+  if (inc && inc.gi != null) out.push('분배금 다시 사면 월 분배금 <b>' + x(inc.gi) + '</b> · 주당 분배금 ' + x(inc.gd) + ' · ' + Number(inc.lastYm.slice(5)) + '월 분배 ' + x(inc.rd) + '(평균 대비) <span style="font-size:11px">(최근 ' + inc.k + '개월 ↔ 그 전 ' + inc.k + '개월)</span>');
+  else if (inc) out.push('<span style="color:var(--text3)">' + inc.why + '</span>');
+  if (cc && cc.mddF != null) out.push('최대낙폭 <b>' + Math.round(cc.mddF * 100) + '%</b> (지수 ' + Math.round(cc.mddB * 100) + '%) · 참고: 지수 ETF 대비 연 ' + _perfPct(cc.gap, '%p'));
+  return out.join(' · ');
 }
 async function loadPerf() {
   const box = document.getElementById('perfPanel');
@@ -1823,7 +1824,7 @@ function renderPerf() {
   let head = '<div style="font-size:12px;margin-bottom:10px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">'
     + '<span>점수 = ① 원금 40 + ② 분배금 추세 35 + ③ 기준지수 대비 25 · 80+ 매우양호 / 65 양호 / 50 보통 / 35 주의 / 그 아래 경고</span>'
     + '<span style="margin-left:auto">마지막 계산 <b>' + lastOk + '</b></span></div>'
-    + '<div style="font-size:12px;margin:-4px 0 10px">커버드콜 판정(재투자 단계 기준, 분배금 재투자 총수익 2년, 같은 지수 일반 ETF 와 비교) · <b>유지</b> 연 차이 −2%p 안 · <b>지켜보기</b> −2~−5%p 이고 내릴 때 90% 이하로 맞음 · <b>새 돈 멈춤</b> 그 밖 · <b>교체 후보</b> 2년·최근 1년 모두 새 돈 멈춤 · <b>판정 보류</b> 자료 부족(분배금 빠진 달 등)</div>';
+    + '<div style="font-size:12px;margin:-4px 0 10px">분배 판정(재투자 단계 — 분배금을 분배락일에 다시 산다고 할 때 월 분배금이 늘었나, 최근 12개월↔그 전 12개월, 이력 짧으면 6개월) · <b>키우는 중</b> 늘었음 · <b>지켜보기</b> 늘었지만 주당 분배금이 10%↑ 줄거나 지난 분배가 평균보다 15%↑ 낮음 · <b>제살깎기</b> 다시 사도 월 분배금이 줄었음 · 최대낙폭·지수 대비는 참고</div>';
   if (stale) head = '<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px">🚨 월별 성과 계산이 멈췄습니다 — 마지막 성공 ' + lastOk + (meta.error ? ' · ' + meta.error : '') + '</div>' + head;
   const items = (r.items || []).slice().sort((a, b) => (a.score == null) - (b.score == null) || (a.score || 0) - (b.score || 0));
   const rowsHtml = items.map((it, idx) => {
@@ -1835,7 +1836,7 @@ function renderPerf() {
     else if (stale) opinion = '<span style="color:var(--text3)">⚠️ ' + (Number((r.nowYm || '').slice(5)) - 1 || 12) + '월 계산 안 됨 — 마지막 ' + lastOk + '</span>';
     else if (it.young) opinion = '<span style="color:var(--text3)">' + it.opinion + '</span>';
     else opinion = it.opinion + ' <span style="font-size:11px;color:var(--text2)">· ' + basisM + ' (' + lastOk + ')</span>';
-    if (it.cc) opinion = '<div style="margin-bottom:3px">' + _ccBadge(it.cc) + '<span style="font-size:12px">' + _ccLine(it.cc) + '</span></div>' + opinion;
+    if (it.inc || it.cc) opinion = '<div style="margin-bottom:3px">' + _ccBadge(it) + '<span style="font-size:12px">' + _ccLine(it) + '</span></div>' + opinion;
     const sc = it.score == null ? '<span style="color:var(--text3)">-</span>'
       : '<b style="font-size:18px">' + it.score + '</b> <span style="font-size:11px;padding:1px 6px;border-radius:6px;color:#fff;background:' + (PERF_GRADE_COLOR[it.grade] || '#64748b') + '">' + it.grade + '</span>';
     const dlt = (it.score != null && it.prevScore != null) ? (it.score - it.prevScore) : null;
