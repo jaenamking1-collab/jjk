@@ -73,3 +73,14 @@ test('네이버 호텔: 업체별 세금 포함 총액, 원화·1객실만, 검�
   assert.deepEqual(cs.map(c => [c.id, c.name]), [['18822159', '더글라스 "하우스"']]);
   assert.deepEqual(pending({}, cs).length, 1); assert.deepEqual(pending({ naver_id: '1' }, cs).length, 0);
 });
+test('쿠폰 구간 첫 진입·5% 급락은 알리고, 밤 값은 급락 비교에 쓰지 않는다(2026-12-04)', () => {
+  const o = t => [{ provider: '아고다', total: t, currency: 'KRW', confirmed: true }];
+  let b = { ...B(), currency: 'KRW', paid: 1317192, min_drop: 1000 }, a;
+  [b, a] = apply(b, o(1688697), at(10, 0)); assert.equal(a, null);
+  [b, a] = apply(b, o(1650000), at(11, 0)); assert.equal(a, null);            // 2% 하락
+  [b, a] = apply(b, o(1500000), at(23, 30)); assert.equal(a, null);           // 밤
+  [b, a] = apply(b, o(1500000), at(8, 0)); assert.ok(a && a.title.includes('9% 내림'));
+  [b, a] = apply(b, o(1420000), at(9, 0)); assert.ok(a && a.title.includes('쿠폰'));
+  [b, a] = apply(b, o(1415000), at(10, 0)); assert.equal(a, null);           // 구간 안, 같은 상태
+  [b, a] = apply(b, o(1300000), at(11, 0)); assert.ok(a && a.body.includes('낮음'));
+});
