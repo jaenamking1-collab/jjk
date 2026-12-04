@@ -5917,6 +5917,69 @@ function _perfFetch(symbols) {
   return out;
 }
 
+// ── 커버드콜 판정(유지 / 지켜보기 / 새 돈 멈춤 / 교체 후보) — 2026-12-04 사용자와 확정 ──
+// 2029-02 까지 재투자 단계라 판정 축은 '하락장에서 덜 잃었나'(하방 포착률)와 '상승을 얼마나 포기했나'(상방 포착률).
+// 임계값은 사용자 투자정책(검증된 학술 기준 아님). 자료: 야후 주봉(2년) 종가 + 분배금 → 주간 총수익, 같은 주끼리 기준 ETF 와 맞춘다.
+// 국내 상장 해외형도 기준 ETF 가 같은 국내 상장(같은 T-1 시차)이라 시차가 상쇄된다.
+function _ccWeekly(symbols) {
+  const out = {};
+  const opt = { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } };
+  const url = s => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=2y&interval=1wk&events=div';
+  for (let i = 0; i < symbols.length; i += 30) {
+    const list = symbols.slice(i, i + 30);
+    UrlFetchApp.fetchAll(list.map(s => Object.assign({ url: url(s) }, opt))).forEach((res, k) => {
+      try {
+        if (res.getResponseCode() !== 200) return;
+        const r = JSON.parse(res.getContentText()).chart.result[0];
+        const ts = r.timestamp || [], cl = ((r.indicators.quote || [])[0] || {}).close || [];
+        const dv = (r.events && r.events.dividends) || {};
+        const bars = [];
+        ts.forEach((t, j) => { if (cl[j] != null) bars.push({ t: t, c: cl[j], d: 0 }); });
+        Object.keys(dv).forEach(key => {           // 분배락일이 들어간 주(그 주 시작 ≤ 날짜 < 다음 주 시작)에 붙인다
+          const dt = dv[key].date;
+          for (let j = bars.length - 1; j >= 0; j--) if (bars[j].t <= dt) { bars[j].d += dv[key].amount; break; }
+        });
+        out[list[k]] = bars;
+      } catch (e) {}
+    });
+  }
+  return out;
+}
+
+// fund·bench = [{t, c, d}] 주봉. 같은 주(t)끼리 맞춘 주간 총수익으로 판정한다. 마지막 주는 진행 중이라 뺀다.
+function _ccVerdict(fund, bench) {
+  const bm = {};
+  bench.forEach((b, i) => { if (i > 0) bm[b.t] = (b.c + b.d) / bench[i - 1].c - 1; });
+  const pairs = [];
+  for (let i = 1; i < fund.length - 1; i++) {
+    const b = bm[fund[i].t];
+    if (b != null) pairs.push([(fund[i].c + fund[i].d) / fund[i - 1].c - 1, b]);
+  }
+  const one = list => {
+    if (list.length < 26) return null;                 // 반년 미만은 판정 안 함
+    // 포착률은 기하평균(모닝스타 방식): 지수가 오른 주들만 모아 복리 평균끼리 나눈다. 단순 합은 큰 상승장의 복리 차이를 놓친다.
+    let ru = 1, bu = 1, nu = 0, rd = 1, bd = 1, nd = 0, pr = 1, pb = 1;
+    list.forEach(p => {
+      if (p[1] > 0) { ru *= 1 + p[0]; bu *= 1 + p[1]; nu++; } else if (p[1] < 0) { rd *= 1 + p[0]; bd *= 1 + p[1]; nd++; }
+      pr *= 1 + p[0]; pb *= 1 + p[1];
+    });
+    const gm = (x, n) => Math.pow(x, 1 / n) - 1;
+    const up = nu ? gm(ru, nu) / gm(bu, nu) : null, down = nd ? gm(rd, nd) / gm(bd, nd) : null;
+    const gap = Math.pow(pr, 52 / list.length) - Math.pow(pb, 52 / list.length);   // 연환산 총수익 차이
+    let v;
+    if (gap >= -0.02) v = '유지';                                        // 지수와 거의 같이 감
+    else if (down != null && down <= 0.90 && up != null && up >= down) v = '유지';   // 방어가 포기보다 큼
+    else if (down != null && down >= 0.95 && up != null && up < 0.85) v = '새 돈 멈춤'; // 방어 없이 상승만 포기
+    else v = '지켜보기';
+    return { v: v, up: up, down: down, gap: gap, weeks: list.length };
+  };
+  const all = one(pairs.slice(-104)), y1 = one(pairs.slice(-52));
+  if (!all) return null;
+  // ponytail: '2분기 연속' 대신 2년 창과 최근 1년 창이 둘 다 '새 돈 멈춤'이면 교체 후보. 분기별 판정 이력을 쌓게 되면 그걸로 바꾼다.
+  const verdict = (all.v === '새 돈 멈춤' && y1 && y1.v === '새 돈 멈춤') ? '교체 후보' : all.v;
+  return { verdict: verdict, up: all.up, down: all.down, gap: all.gap, weeks: all.weeks, y1: y1 && y1.v };
+}
+
 // 끝 달 endIdx 기준 창(최대 12개월)으로 점수 하나를 낸다. 6개월 미만이면 null.
 // 연환산은 하지 않는다 — 6개월 창을 ×2 하면 수치가 과장된다(첫 실행에서 '연 127%p' 가 나왔다). 창 길이는 화면에 따로 쓴다.
 function _perfScoreAt(months, keys, endIdx, bench, noDist) {
@@ -6016,6 +6079,10 @@ function buildPerfScores() {
     navSh.getRange(2, 1, Math.max(navSh.getLastRow() - 1, 1), 3).clearContent();
     if (navOut.length) navSh.getRange(2, 1, navOut.length, 3).setNumberFormat('@').setValues(navOut);
 
+    // 커버드콜 판정용 주봉: 커버드콜이면서 기준 ETF 가 있는 종목만
+    const ccT = tickers.filter(t => PERF_BENCH[t] && PERF_GEN[t]);
+    const wk = ccT.length ? _ccWeekly(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
+
     const items = [], missing = [];
     tickers.forEach((t, ti) => {
       const d = data[syms[ti]];
@@ -6023,6 +6090,11 @@ function buildPerfScores() {
       const bSym = PERF_BENCH[t] || null, bench = bSym ? data[bSym] : null;
       const it = { noDist: !!(data[syms[ti]] && data[syms[ti]].noDist), ticker: t, name: hold[t].name, currency: hold[t].currency, gen: gen[0], genType: gen[1],
                    bench: bSym ? { symbol: bSym, name: bench ? bench.name : '(못 받음)' } : null };
+      if (ccT.indexOf(t) >= 0) {
+        const fw = wk[syms[ti]], bw = wk[PERF_BENCH[t]];
+        const cv = (fw && bw && fw.length > 2 && bw.length > 2) ? _ccVerdict(fw, bw) : null;
+        it.cc = cv || { verdict: '판정 보류', why: !fw || fw.length < 3 ? '야후 주봉 없음(분배 포함 총수익 계산 불가)' : !bw ? '기준 ETF 주봉 없음' : '상장 반년 미만' };
+      }
       if (!d) { missing.push(t); it.error = '시세 못 받음'; items.push(it); return; }
       const keys = Object.keys(d.months).sort().filter(k => d.months[k].close != null);
       const done = keys.filter(k => k < nowYm);          // 점수는 끝난 달까지만
@@ -6070,7 +6142,7 @@ function buildPerfScores() {
 
     _perfAlerts(items, pr);
     meta.lastOk = result.builtAt; meta.count = items.length; meta.missing = missing; meta.error = '';
-    items.forEach(it => console.log('  ' + it.ticker + ' ' + (it.score == null ? '-' : it.score + ' ' + it.grade) + ' · ' + (it.error || it.opinion) + (it.bench ? ' · 기준 ' + it.bench.name : '')));
+    items.forEach(it => console.log('  ' + it.ticker + ' ' + (it.score == null ? '-' : it.score + ' ' + it.grade) + ' · ' + (it.error || it.opinion) + (it.bench ? ' · 기준 ' + it.bench.name : '') + (it.cc ? ' · 판정 ' + it.cc.verdict + (it.cc.why ? '(' + it.cc.why + ')' : ' 상승' + Math.round(it.cc.up * 100) + '% 하락' + Math.round(it.cc.down * 100) + '% 연' + (Math.round(it.cc.gap * 1000) / 10) + '%p') : '')));
     console.log('월별 성과 ' + items.length + '종목 계산' + (missing.length ? ' · 시세 못 받음 ' + missing.join(',') : ''));
   } catch (e) {
     meta.error = String(e);

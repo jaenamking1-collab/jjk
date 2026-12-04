@@ -764,6 +764,14 @@ function viewScreener() {
 // 서버가 매일 08:20 계산한 걸 읽기만 한다. 36시간 넘게 멈췄으면 한줄평가 자리에 멈춤을 회색으로 쓴다.
 let perf = null;
 const PERF_GC = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#dc2626' };
+const CC_VC = { '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '교체 후보':'#dc2626', '판정 보류':'#94a3b8' };
+function ccBadge(cc) { return cc ? `<span style="font-size:11px;color:#fff;background:${CC_VC[cc.verdict]||'#64748b'};border-radius:5px;padding:1px 6px;white-space:nowrap">${esc(cc.verdict)}</span>` : ''; }
+function ccLine(cc) {
+  if (!cc) return '';
+  if (cc.why) return `<span class="muted">${esc(cc.why)}</span>`;
+  const pc = v => v == null ? '-' : Math.round(v*100) + '%';
+  return `오를 때 <b>${pc(cc.up)}</b> 따라감 · 내릴 때 <b>${pc(cc.down)}</b> 맞음 · 연 ${perfP(cc.gap,'%p')} (${cc.weeks}주)`;
+}
 async function loadPerf() {
   try { perf = await api({ action:'getPerfScores' }); } catch (e) { perf = { success:false, error:String(e) }; }
   render();
@@ -803,6 +811,7 @@ function viewPerf() {
     const usd = String(it.currency).toUpperCase()==='USD';
     const f = v => v==null ? '<span class="muted">-</span>' : (usd ? '$'+(Math.round(v*100)/100) : won(v));
     const det = open[id] ? `<div class="detail">
+      ${it.cc?`<div style="font-size:12px;margin-bottom:4px">${ccBadge(it.cc)} ${ccLine(it.cc)}</div>`:''}
       <div style="font-size:12px">${it.noDist?'<span class="muted">분배 이력 없음(시세만)</span> · ':''}① 원금 ${perfP(it.m1)} · ② 분배 ${it.m2==null?'-':perfP(it.m2-1)} · ③ 기준대비 ${it.bench?perfP(it.m3,'%p'):'<span class="muted">기준 없음</span>'}</div>
       ${perfChart(it.months)}
       <table style="width:100%;font-size:11px;border-collapse:collapse"><tr class="muted"><td>월</td><td align="right">시장가</td><td align="right">NAV</td><td align="right">분배</td><td align="right">실질가치</td><td align="right">월수익</td></tr>
@@ -810,14 +819,14 @@ function viewPerf() {
       <div class="muted" style="font-size:11px;margin-top:4px">${it.bench?'기준: '+esc(it.bench.name):'기준 ETF 없음'} · *진행 중인 달</div></div>` : '';
     return `<button class="row" onclick="toggle('${id}')" style="display:block;text-align:left">
         <div style="display:flex;gap:6px;align-items:center"><span style="font-size:10px;border:1px solid #888;border-radius:5px;padding:1px 4px">${esc(it.gen)}</span>
-          <b style="flex:1">${esc(it.name)}</b>
+          <b style="flex:1">${esc(it.name)}</b>${ccBadge(it.cc)}
           ${it.score==null?'<span class="muted">-</span>':`<b>${it.score}</b><span style="font-size:10px;color:#fff;background:${PERF_GC[it.grade]||'#64748b'};border-radius:5px;padding:1px 5px">${it.grade}</span>`}
           ${d==null?'':`<span class="${d>=0?'pos':'neg'}" style="font-size:11px">${d>0?'▲':d<0?'▼':''}${Math.abs(d)||'–'}</span>`}</div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:3px;font-size:12px">${perfSpark(it.hist)}<span style="flex:1">${op}</span></div>
       </button>${det}`;
   }).join('');
   return (stale ? `<div class="card" style="background:#fef2f2;color:#991b1b;padding:10px">🚨 월별 성과 계산이 멈췄습니다 — 마지막 성공 ${last}</div>` : '')
-    + `<div class="muted" style="padding:2px 2px 8px;font-size:12px">점수 = 원금40·분배35·기준대비25 · 마지막 계산 ${last}</div>`
+    + `<div class="muted" style="padding:2px 2px 8px;font-size:12px">점수 = 원금40·분배35·기준대비25 · 마지막 계산 ${last}<br>커버드콜 판정: 유지 / 지켜보기 / 새 돈 멈춤(내릴 때 95%↑ 맞고 오를 때 85%↓) / 교체 후보(2년·1년 모두 멈춤) — 종목을 누르면 근거</div>`
     + `<div class="card">${rows || '<div class="empty">보유 종목 없음</div>'}</div>`;
 }
 
