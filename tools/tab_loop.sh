@@ -40,9 +40,12 @@ if [ "$h" -ge 8 ] && [ "$h" -le 22 ] && [ $((now - last)) -ge $((gap - 30)) ]; t
   fi
 fi
 lastH=$(cat "$HOME/.tab_last_hotel" 2>/dev/null || echo 0)
-if [ "$h" -ge 7 ] && [ "$h" -le 23 ] && [ $((now - lastH)) -ge 3570 ]; then
+if [ "$h" -ge 7 ] && [ "$h" -le 23 ] && { [ $((now - lastH)) -ge 3570 ] || [ ! -f "$HOME/.tab_hotel_status" ]; }; then
+  first=$([ -f "$HOME/.tab_hotel_status" ] || echo 1)
   echo "$now" > "$HOME/.tab_last_hotel"
   python tools/hotel_relay.py
+  # 결과를 처음 남긴 때는 생존 표시를 바로 올려 밖에서 보이게 한다(다음 1분 루프에서 중계·생존 표시가 한 번 더 돈다)
+  if [ -n "$first" ]; then echo 0 > "$HOME/.tab_last_alive"; echo 0 > "$HOME/.tab_last_relay"; fi
 fi
 python tools/tab_fetch.py
 sleep 60
