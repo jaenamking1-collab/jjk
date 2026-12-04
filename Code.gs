@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppAddMyungtoe', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
 ];
 
 function runMaint(name, arg) {
@@ -540,19 +540,21 @@ function _ppWithdrawNote() {
   console.log('메모 바꾼 행 ' + n + '개');
   return { success: true, changed: n };
 }
-// 명퇴금 행 추가(maint 1회용, 2026-12-04). 금액은 공개 로그에 안 남게 비공개 시트 A1 에서 읽는다(arg = 시트 ID).
-function _ppAddMyungtoe(sheetId) {
-  const amt = Number(SpreadsheetApp.openById(sheetId).getSheets()[0].getRange('A1').getValue());
-  if (!(amt > 0)) { console.log('금액 칸이 비었음'); return { success: false }; }
+// 목돈 행 금액·메모 고치기(maint 용, 2026-12-04). 금액이 공개 로그에 안 남게 비공개 시트에서 읽는다(arg = 시트 ID).
+// 시트 한 줄 = A 행 id(f-sahak-tw 등) · B 금액 · C 메모(비우면 그대로). 2026-12-04 명퇴금 행(f-myungtoe)은 같은 방식으로 추가했다.
+function _ppSetFundAmt(sheetId) {
+  const rows = SpreadsheetApp.openById(sheetId).getSheets()[0].getDataRange().getValues();
   const s = PropertiesService.getScriptProperties().getProperty('PENSION_PLAN');
   if (!s) { console.log('PENSION_PLAN 없음'); return { success: false }; }
-  const c = JSON.parse(s); c.funds = c.funds || [];
-  const row = { id: 'f-myungtoe', name: '명퇴금', amount: amt, availYear: 2029, taxRate: 0,
-    memo: '추정 세전(본봉×30.6) · 연금저축 이체 → 55세부터 10년간 월 1만원 인출 → 11년차부터 필요액(퇴직소득세 40% 감면)' };
-  const i = c.funds.findIndex(f => f.id === row.id);
-  if (i >= 0) c.funds[i] = row; else c.funds.push(row);
-  const r = savePensionPlan(c);
-  console.log((i >= 0 ? '명퇴금 행 고침' : '명퇴금 행 추가') + ' · 저장 ' + (r.success ? '✅' : '❌ ' + r.error));
+  const c = JSON.parse(s); let n = 0;
+  rows.forEach(r => {
+    const f = (c.funds || []).find(x => x.id === String(r[0]).trim()), amt = Number(r[1]);
+    if (!f || !(amt > 0)) { console.log('건너뜀: ' + r[0]); return; }
+    f.amount = amt; if (String(r[2] || '').trim()) f.memo = String(r[2]).trim();
+    console.log('고침: ' + f.name); n++;
+  });
+  const r = n ? savePensionPlan(c) : { success: false, error: '고칠 행 없음' };
+  console.log('저장 ' + (r.success ? '✅ ' + n + '행' : '❌ ' + r.error));
   return r;
 }
 function savePensionPlan(cfg) {
