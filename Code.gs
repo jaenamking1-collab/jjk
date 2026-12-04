@@ -4404,27 +4404,27 @@ function _hotelRand(bits) {
   while (h.length * 4 < bits) h += Utilities.getUuid().replace(/-/g, '').replace(/^(.{12})./, '$1').replace(/^(.{15})./, '$1');
   return BigInt('0x' + h.slice(0, bits / 4));
 }
-function _hotelPow(b, e, m) { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; e >>= 1n; b = b * b % m; } return r; }
+function _hotelPow(b, e, m) { let r = BigInt(1); b %= m; while (e > BigInt(0)) { if (e & BigInt(1)) r = r * b % m; e >>= BigInt(1); b = b * b % m; } return r; }
 function _hotelPrime(bits) {
-  const small = [3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n];
+  const small = [BigInt(3), BigInt(5), BigInt(7), BigInt(11), BigInt(13), BigInt(17), BigInt(19), BigInt(23), BigInt(29), BigInt(31), BigInt(37), BigInt(41), BigInt(43), BigInt(47)];
   for (;;) {
-    const n = _hotelRand(bits) | (1n << BigInt(bits - 1)) | 1n;
-    if (small.some(p => n % p === 0n)) continue;
-    let d = n - 1n, r = 0;
-    while ((d & 1n) === 0n) { d >>= 1n; r++; }
+    const n = _hotelRand(bits) | (BigInt(1) << BigInt(bits - 1)) | BigInt(1);
+    if (small.some(p => n % p === BigInt(0))) continue;
+    let d = n - BigInt(1), r = 0;
+    while ((d & BigInt(1)) === BigInt(0)) { d >>= BigInt(1); r++; }
     let ok = true;
     for (let k = 0; k < 24 && ok; k++) {
-      const a = _hotelRand(bits - 8) + 2n;
+      const a = _hotelRand(bits - 8) + BigInt(2);
       let x = _hotelPow(a, d, n);
-      if (x === 1n || x === n - 1n) continue;
+      if (x === BigInt(1) || x === n - BigInt(1)) continue;
       ok = false;
-      for (let i = 1; i < r; i++) { x = x * x % n; if (x === n - 1n) { ok = true; break; } }
+      for (let i = 1; i < r; i++) { x = x * x % n; if (x === n - BigInt(1)) { ok = true; break; } }
     }
     if (ok) return n;
   }
 }
 function _hotelInv(a, m) {
-  let [r0, r1, t0, t1] = [m, a % m, 0n, 1n];
+  let [r0, r1, t0, t1] = [m, a % m, BigInt(0), BigInt(1)];
   while (r1) { const q = r0 / r1; [r0, r1] = [r1, r0 - q * r1]; [t0, t1] = [t1, t0 - q * t1]; }
   return ((t0 % m) + m) % m;
 }
@@ -4434,9 +4434,9 @@ function _hotelKeyInit() {
   if (pr.getProperty('HOTEL_KEY')) return '이미 열쇠 있음';
   let s = pr.getProperty('HOTEL_RSA');
   if (!s) {
-    const e = 65537n;
+    const e = BigInt(65537);
     let p, q, phi;
-    do { p = _hotelPrime(1024); q = _hotelPrime(1024); phi = (p - 1n) * (q - 1n); } while (p === q || phi % e === 0n);
+    do { p = _hotelPrime(1024); q = _hotelPrime(1024); phi = (p - BigInt(1)) * (q - BigInt(1)); } while (p === q || phi % e === BigInt(0));
     s = (p * q).toString(16) + ' ' + _hotelInv(e, phi).toString(16);
     pr.setProperty('HOTEL_RSA', s);
   }
