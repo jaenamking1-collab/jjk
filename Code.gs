@@ -5917,15 +5917,14 @@ function _perfFetch(symbols) {
   return out;
 }
 
-// ── 커버드콜 판정(유지 / 지켜보기 / 새 돈 멈춤 / 교체 후보) — 2026-12-04 사용자와 확정, 같은 날 GPT 4차 검증 반영 ──
-// 2029-02 까지 재투자 단계라 첫째 축은 '총수익이 지수보다 얼마나 뒤처졌나'(연 차이), 둘째 축은 '하락장 방어'(하방 포착률).
-// 임계값은 사용자 투자정책(학술 기준 아님): 허용 열위 연 2%p, 방어가 보이면 연 5%p 까지 지켜보기.
-// 자료: 야후 일봉 2년 → 분배락일 재투자 총수익지수 G → 주말 G 로 주간 수익률(GPT 검증: 주 단위로 분배금을 더하면 재투자 시점이 어긋난다).
-// 기준 ETF 도 국내 상장이라 하루 시차는 대부분 같지만 완전히 상쇄된다는 보장은 없다(괴리·환율 시각) — 화면에 한계로 밝힌다.
-function _ccDaily(symbols) {
+// ── 커버드콜 판정(유지 / 지켜보기 / 새 돈 멈춤 / 교체 후보) — 2026-12-04 사용자와 확정 ──
+// 2029-02 까지 재투자 단계라 판정 축은 '하락장에서 덜 잃었나'(하방 포착률)와 '상승을 얼마나 포기했나'(상방 포착률).
+// 임계값은 사용자 투자정책(검증된 학술 기준 아님). 자료: 야후 주봉(2년) 종가 + 분배금 → 주간 총수익, 같은 주끼리 기준 ETF 와 맞춘다.
+// 국내 상장 해외형도 기준 ETF 가 같은 국내 상장(같은 T-1 시차)이라 시차가 상쇄된다.
+function _ccWeekly(symbols) {
   const out = {};
   const opt = { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } };
-  const url = s => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=2y&interval=1d&events=div';
+  const url = s => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=2y&interval=1wk&events=div';
   for (let i = 0; i < symbols.length; i += 30) {
     const list = symbols.slice(i, i + 30);
     UrlFetchApp.fetchAll(list.map(s => Object.assign({ url: url(s) }, opt))).forEach((res, k) => {
@@ -5936,9 +5935,9 @@ function _ccDaily(symbols) {
         const dv = (r.events && r.events.dividends) || {};
         const bars = [];
         ts.forEach((t, j) => { if (cl[j] != null) bars.push({ t: t, c: cl[j], d: 0 }); });
-        Object.keys(dv).forEach(key => {           // 분배락일 = 그 날짜(반나절 오차 허용) 이후 첫 거래일
-          const dt = dv[key].date - 43200;
-          for (let j = 0; j < bars.length; j++) if (bars[j].t >= dt) { bars[j].d += dv[key].amount; break; }
+        Object.keys(dv).forEach(key => {           // 분배락일이 들어간 주(그 주 시작 ≤ 날짜 < 다음 주 시작)에 붙인다
+          const dt = dv[key].date;
+          for (let j = bars.length - 1; j >= 0; j--) if (bars[j].t <= dt) { bars[j].d += dv[key].amount; break; }
         });
         out[list[k]] = bars;
       } catch (e) {}
@@ -5947,67 +5946,38 @@ function _ccDaily(symbols) {
   return out;
 }
 
-// fund·bench = [{t(초), c(종가), d(그날 분배락 분배금)}] 일봉. opts.monthlyDist 면 분배 이벤트 빠짐도 검사한다.
-function _ccVerdict(fund, bench, opts) {
-  opts = opts || {};
-  const WK = 7 * 86400, wkOf = t => Math.floor((t + 9 * 3600 + 3 * 86400) / WK);   // 한국시간 월요일 시작 주
-  const tr = bars => {                               // 총수익지수(분배락일 종가로 재투자) + 주말 값
-    const g = [], wk = {};
-    bars.forEach((b, i) => {
-      const v = i === 0 ? 1 : g[i - 1].g * (b.c + b.d) / bars[i - 1].c;
-      g.push({ t: b.t, g: v }); wk[wkOf(b.t)] = v;
-    });
-    return { g: g, wk: wk };
-  };
-  const F = tr(fund), B = tr(bench);
-  const weeks = Object.keys(F.wk).map(Number).filter(k => B.wk[k] != null).sort((a, b) => a - b);
-  weeks.pop();                                       // 마지막 주는 진행 중일 수 있어 뺀다
+// fund·bench = [{t, c, d}] 주봉. 같은 주(t)끼리 맞춘 주간 총수익으로 판정한다. 마지막 주는 진행 중이라 뺀다.
+function _ccVerdict(fund, bench) {
+  const bm = {};
+  bench.forEach((b, i) => { if (i > 0) bm[b.t] = (b.c + b.d) / bench[i - 1].c - 1; });
   const pairs = [];
-  for (let i = 1; i < weeks.length; i++) {
-    if (weeks[i] !== weeks[i - 1] + 1) continue;     // 빈 주를 건너뛴 2주 수익률은 쓰지 않는다
-    pairs.push({ w: weeks[i], f: F.wk[weeks[i]] / F.wk[weeks[i - 1]] - 1, b: B.wk[weeks[i]] / B.wk[weeks[i - 1]] - 1 });
+  for (let i = 1; i < fund.length - 1; i++) {
+    const b = bm[fund[i].t];
+    if (b != null) pairs.push([(fund[i].c + fund[i].d) / fund[i - 1].c - 1, b]);
   }
-  const mdd = (g, from, to) => {                     // 창 안의 최대낙폭(일별 총수익 기준)
-    let pk = 0, m = 0;
-    g.forEach(x => { const k = wkOf(x.t); if (k < from || k > to) return; pk = Math.max(pk, x.g); m = Math.min(m, x.g / pk - 1); });
-    return m;
-  };
   const one = list => {
-    if (list.length < 26) return null;               // 반년 미만은 판정 안 함
-    // 포착률은 기하평균(모닝스타 방식): 기준이 오른(내린) 주만 모아 (Π(1+r))^(1/n)−1 끼리 나눈다. 0% 주는 양쪽에서 뺀다.
-    let ru = 1, bu = 1, nu = 0, rd = 1, bd = 1, nd = 0, nz = 0, pf = 1, pb = 1;
+    if (list.length < 26) return null;                 // 반년 미만은 판정 안 함
+    // 포착률은 기하평균(모닝스타 방식): 지수가 오른 주들만 모아 복리 평균끼리 나눈다. 단순 합은 큰 상승장의 복리 차이를 놓친다.
+    let ru = 1, bu = 1, nu = 0, rd = 1, bd = 1, nd = 0, pr = 1, pb = 1;
     list.forEach(p => {
-      if (p.b > 0) { ru *= 1 + p.f; bu *= 1 + p.b; nu++; } else if (p.b < 0) { rd *= 1 + p.f; bd *= 1 + p.b; nd++; } else nz++;
-      pf *= 1 + p.f; pb *= 1 + p.b;
+      if (p[1] > 0) { ru *= 1 + p[0]; bu *= 1 + p[1]; nu++; } else if (p[1] < 0) { rd *= 1 + p[0]; bd *= 1 + p[1]; nd++; }
+      pr *= 1 + p[0]; pb *= 1 + p[1];
     });
     const gm = (x, n) => Math.pow(x, 1 / n) - 1;
-    const up = nu && Math.abs(gm(bu, nu)) > 1e-6 ? gm(ru, nu) / gm(bu, nu) : null;
-    const down = nd && Math.abs(gm(bd, nd)) > 1e-6 ? gm(rd, nd) / gm(bd, nd) : null;
-    const yr = 52 / list.length;
-    const gap = Math.pow(pf, yr) - Math.pow(pb, yr);  // 누적 배수 W 의 연환산 차이(%p)
-    let v, why;
-    if (gap >= -0.02) { v = '유지'; why = down != null && down <= 0.90 ? '지수와 거의 같고 하락 방어도 있음' : '지수와 거의 같이 감(하락 방어는 안 보임)'; }
-    else if (down != null && down <= 0.90 && gap >= -0.05) { v = '지켜보기'; why = '하락 방어는 있지만 연 2%p 넘게 뒤처짐'; }
-    else { v = '새 돈 멈춤'; why = down != null && down <= 0.90 ? '하락 방어보다 뒤처짐이 큼(연 5%p 초과)' : '하락 방어 없이 뒤처짐'; }
-    const from = list[0].w, to = list[list.length - 1].w;
-    return { v: v, why2: why, up: up, down: down, gap: gap, weeks: list.length, nu: nu, nd: nd, nz: nz,
-             trF: pf - 1, trB: pb - 1, mddF: mdd(F.g, from - 1, to), mddB: mdd(B.g, from - 1, to),
-             from: (from - 1) * WK - 3 * 86400 - 9 * 3600, to: (to + 1) * WK - 3 * 86400 - 9 * 3600 - 86400 };
+    const up = nu ? gm(ru, nu) / gm(bu, nu) : null, down = nd ? gm(rd, nd) / gm(bd, nd) : null;
+    const gap = Math.pow(pr, 52 / list.length) - Math.pow(pb, 52 / list.length);   // 연환산 총수익 차이
+    let v;
+    if (gap >= -0.02) v = '유지';                                        // 지수와 거의 같이 감
+    else if (down != null && down <= 0.90 && up != null && up >= down) v = '유지';   // 방어가 포기보다 큼
+    else if (down != null && down >= 0.95 && up != null && up < 0.85) v = '새 돈 멈춤'; // 방어 없이 상승만 포기
+    else v = '지켜보기';
+    return { v: v, up: up, down: down, gap: gap, weeks: list.length };
   };
   const all = one(pairs.slice(-104)), y1 = one(pairs.slice(-52));
   if (!all) return null;
-  if (opts.monthlyDist) {                            // 월배당인데 분배 이벤트가 빠진 달이 있으면 판정하지 않는다(총수익이 틀어진다)
-    const ym = t => Utilities.formatDate(new Date(t * 1000), 'Asia/Seoul', 'yyyy-MM');
-    const inWin = fund.filter(b => b.t >= all.from && b.t <= all.to + 86400);
-    const months = {}, paid = {};
-    inWin.forEach(b => { months[ym(b.t)] = 1; if (b.d > 0) paid[ym(b.t)] = 1; });
-    const full = Object.keys(months).sort().slice(1, -1);   // 처음·끝 달은 일부라 뺀다
-    const miss = full.filter(m => !paid[m]);
-    if (miss.length > 1) return { verdict: '판정 보류', why: '야후 분배금이 ' + miss.length + '개월 빠짐(' + miss.slice(0, 3).join(',') + (miss.length > 3 ? '…' : '') + ')' };
-  }
-  // ponytail: '2분기 연속' 대신 2년 창과 최근 1년 창이 둘 다 '새 돈 멈춤'이면 교체 후보(두 창은 겹친다 — 최근에도 나쁜지 보는 지속성 점검일 뿐). 분기별 판정 이력을 쌓으면 그걸로 바꾼다.
+  // ponytail: '2분기 연속' 대신 2년 창과 최근 1년 창이 둘 다 '새 돈 멈춤'이면 교체 후보. 분기별 판정 이력을 쌓게 되면 그걸로 바꾼다.
   const verdict = (all.v === '새 돈 멈춤' && y1 && y1.v === '새 돈 멈춤') ? '교체 후보' : all.v;
-  return Object.assign(all, { verdict: verdict, y1: y1 && y1.v, y1gap: y1 && y1.gap });
+  return { verdict: verdict, up: all.up, down: all.down, gap: all.gap, weeks: all.weeks, y1: y1 && y1.v };
 }
 
 // 끝 달 endIdx 기준 창(최대 12개월)으로 점수 하나를 낸다. 6개월 미만이면 null.
@@ -6109,9 +6079,9 @@ function buildPerfScores() {
     navSh.getRange(2, 1, Math.max(navSh.getLastRow() - 1, 1), 3).clearContent();
     if (navOut.length) navSh.getRange(2, 1, navOut.length, 3).setNumberFormat('@').setValues(navOut);
 
-    // 커버드콜 판정용 일봉: 커버드콜이면서 기준 ETF 가 있는 종목만
+    // 커버드콜 판정용 주봉: 커버드콜이면서 기준 ETF 가 있는 종목만
     const ccT = tickers.filter(t => PERF_BENCH[t] && PERF_GEN[t]);
-    const wk = ccT.length ? _ccDaily(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
+    const wk = ccT.length ? _ccWeekly(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
 
     const items = [], missing = [];
     tickers.forEach((t, ti) => {
@@ -6122,8 +6092,8 @@ function buildPerfScores() {
                    bench: bSym ? { symbol: bSym, name: bench ? bench.name : '(못 받음)' } : null };
       if (ccT.indexOf(t) >= 0) {
         const fw = wk[syms[ti]], bw = wk[PERF_BENCH[t]];
-        const cv = (fw && bw && fw.length > 2 && bw.length > 2) ? _ccVerdict(fw, bw, { monthlyDist: true }) : null;
-        it.cc = cv || { verdict: '판정 보류', why: !fw || fw.length < 3 ? '야후 일봉 없음(분배 포함 총수익 계산 불가)' : !bw ? '기준 ETF 일봉 없음' : '상장 반년 미만' };
+        const cv = (fw && bw && fw.length > 2 && bw.length > 2) ? _ccVerdict(fw, bw) : null;
+        it.cc = cv || { verdict: '판정 보류', why: !fw || fw.length < 3 ? '야후 주봉 없음(분배 포함 총수익 계산 불가)' : !bw ? '기준 ETF 주봉 없음' : '상장 반년 미만' };
       }
       if (!d) { missing.push(t); it.error = '시세 못 받음'; items.push(it); return; }
       const keys = Object.keys(d.months).sort().filter(k => d.months[k].close != null);
