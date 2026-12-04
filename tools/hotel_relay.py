@@ -25,15 +25,99 @@ def key():
             tok = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True, timeout=20).stdout.strip() or None
         except Exception:
             tok = None
-    if not tok:
+    k = None
+    if tok:
+        req = urllib.request.Request('https://api.github.com/repos/jaenamking1-collab/claude-memory/contents/notch/hotel-key.txt',
+                                     headers={'Authorization': 'token ' + tok, 'Accept': 'application/vnd.github.raw', 'User-Agent': 'jjk-tab'})
+        try:
+            k = urllib.request.urlopen(req, timeout=30).read().decode().strip()
+        except Exception as e:
+            print('숙소 중계: 기억 저장소를 못 읽음', e, file=sys.stderr)  # 탭 토큰은 jjk 만 된다(2026-12-04 HTTPError)
+    if not k:
+        k = handoff()
+    if not k:
         return None
-    req = urllib.request.Request('https://api.github.com/repos/jaenamking1-collab/claude-memory/contents/notch/hotel-key.txt',
-                                 headers={'Authorization': 'token ' + tok, 'Accept': 'application/vnd.github.raw', 'User-Agent': 'jjk-tab'})
-    k = urllib.request.urlopen(req, timeout=30).read().decode().strip()
     fd = os.open(KEYF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w') as f:
         f.write(k)
     return k
+
+
+# ── 자물쇠로 열쇠 넘기기(2026-12-04) ─────────────────────────────
+# 탭 토큰으로는 비공개 기억 저장소를 못 읽는다. 공개 저장소엔 열쇠를 그대로 못 둔다.
+# 탭이 자기만 여는 자물쇠(RSA 공개키)를 PUB 에 올리면, 열쇠를 가진 쪽이 `--seal 열쇠` 로 잠가 BOX 에 올리고, 탭이 풀어 ~/.notch-hotel-key 에 둔다.
+# 개인키는 탭 밖으로 나가지 않는다(~/.notch-hotel-rsa). 추가 설치 없이 파이썬만으로.
+REPO = os.path.expanduser('~/jjk')
+PUB, BOX = 'tools/hotel_key_pub.txt', 'tools/hotel_key_box.txt'
+RSAF = os.path.expanduser('~/.notch-hotel-rsa')
+
+
+def _prime(bits):
+    import secrets
+    while True:
+        n = secrets.randbits(bits) | (1 << bits - 1) | 1
+        if all(n % p for p in (3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)) and all(
+                _mr(n, secrets.randbelow(n - 3) + 2) for _ in range(40)):
+            return n
+
+
+def _mr(n, a):
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d //= 2
+        r += 1
+    x = pow(a, d, n)
+    if x in (1, n - 1):
+        return True
+    for _ in range(r - 1):
+        x = pow(x, 2, n)
+        if x == n - 1:
+            return True
+    return False
+
+
+def handoff():
+    if os.path.exists(RSAF):
+        n, d = (int(x) for x in open(RSAF).read().split())
+    else:
+        e = 65537
+        while True:
+            p, q = _prime(1024), _prime(1024)
+            phi = (p - 1) * (q - 1)
+            if p != q and phi % e:
+                break
+        n, d = p * q, pow(e, -1, phi)
+        fd = os.open(RSAF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.write(f'{n} {d}')
+    box = os.path.join(REPO, BOX)
+    if os.path.exists(box):
+        bn, c = open(box).read().split()
+        if int(bn, 16) == n:
+            m = pow(int(c, 16), d, n).to_bytes(256, 'big')
+            k = m[m.index(b'\0', 2) + 1:].decode()  # 앞쪽은 무작위 채움
+            if re.fullmatch(r'[A-Za-z0-9_-]{20,64}', k):
+                return k
+    pub = os.path.join(REPO, PUB)
+    if not os.path.exists(pub) or open(pub).read().strip() != format(n, 'x'):
+        open(pub, 'w').write(format(n, 'x') + '\n')
+        g = lambda *a: subprocess.run(['git', '-C', REPO] + list(a), capture_output=True)
+        g('add', PUB)
+        g('commit', '-qm', '숙소 중계: 탭 자물쇠(공개키) 올림')
+        g('pull', '-q', '--rebase', '--autostash')
+        g('push', '-q')
+    print('숙소 중계: 열쇠 전달 대기(자물쇠 올림)', file=sys.stderr)
+    return None
+
+
+def seal(k):
+    """열쇠를 가진 PC·클라우드에서: 탭 자물쇠로 잠가 BOX 에 쓴다(올리기는 git 으로)."""
+    import secrets
+    n = int(open(PUB).read().strip(), 16)
+    kb = k.encode()
+    pad = bytes(secrets.randbelow(255) + 1 for _ in range(256 - 3 - len(kb)))
+    c = pow(int.from_bytes(b'\0\2' + pad + b'\0' + kb, 'big'), 65537, n)
+    open(BOX, 'w').write(f'{n:x} {c:x}\n')
 
 
 def call(url, body=None, headers=None):
@@ -50,7 +134,7 @@ def main():
         return '열쇠오류 ' + type(e).__name__
     if not k:
         print('숙소 중계: 열쇠 없음', file=sys.stderr)
-        return '열쇠없음'
+        return '열쇠 전달 대기' if os.path.exists(RSAF) else '열쇠없음'
     base = W + k + '/'
     try:
         jobs = call(base + 'jobs')
@@ -74,6 +158,9 @@ def main():
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--seal']:
+        seal(sys.argv[2])
+        sys.exit()
     # 결과 한 줄을 남겨 tab_loop.sh 가 생존 표시(tab_alive.txt)에 붙인다 — 밖에서 탭 중계가 도는지 보려고. 열쇠·주소는 넣지 않는다.
     st = main()
     with open(os.path.expanduser('~/.tab_hotel_status'), 'w', encoding='utf-8') as f:
