@@ -3599,8 +3599,9 @@ public class MainActivity extends Activity {
 
     void startSurvey(boolean replace) {
         if (!hasPerms()) { askPermissions(); return; }
-        if (surveying || measuring) return;
+        if (surveying || measuring) { toast(surveying ? "지금 " + roomName(surveyCode) + " 기준을 재는 중입니다." : "지금 '이 반 앞에서 재기' 중입니다."); return; }
         if (mode == MODE_WATCH) { toast("감시 중에는 기준을 잴 수 없습니다. 감시를 멈춘 뒤 재 주세요."); return; }
+        if (mode == MODE_BASELINE) { toast("기준 잡기가 끝난 뒤에 재 주세요."); return; }
         surveyCode = loc();
         snapshotBase(roomName(surveyCode) + (replace ? " 기준 새로 재기 전" : " 기준 더하기 전"));
         if (replace) { rooms.remove(surveyCode); rebuildBaseline(); }
@@ -3609,6 +3610,8 @@ public class MainActivity extends Activity {
         surveyStart = System.currentTimeMillis();
         surveyEnd = surveyStart + surveyMs();
         stopBle(); startBle(); kickWifiScan();
+        // 목록 아래에서 눌렀을 때도 시작된 걸 알게(진행 표시는 위 칸과 그 줄 버튼에)
+        toast(roomName(surveyCode) + (replace ? " 기준 다시 재기" : " 기준 누적") + " 시작 · " + surveyMs() / 1000 + "초 동안 가만히 계세요");
         render(surveyStart);
     }
 
@@ -3721,12 +3724,14 @@ public class MainActivity extends Activity {
             mid.addView(label("신호 " + realCount(e.getValue().keys) + "개 · " + f.format(new java.util.Date(e.getValue().t)), 13, DIM, false));
             r.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
             if (code > 0) {
-                Button again = btn("다시 재기", NAVY, LIME);
+                boolean busy = surveying && surveyCode == code;
+                String left = busy ? "재는 중 " + Math.max(1, (surveyEnd - now + 999) / 1000) + "초" : null;
+                Button again = btn(busy ? left : "다시 재기", NAVY, LIME);
                 again.setTextSize(13);
                 again.setOnClickListener(v -> { grade = code / 100; room = code % 100;
                     prefs.edit().putInt("grade", grade).putInt("room", room).apply(); startSurvey(true); });
                 r.addView(again, new LinearLayout.LayoutParams(-2, dp(40)));
-                Button add = btn("누적하기", NAVY, LIME);
+                Button add = btn(busy ? left : "누적하기", busy ? LIME : NAVY, busy ? NAVY : LIME);
                 add.setTextSize(13);
                 add.setOnClickListener(v -> { grade = code / 100; room = code % 100;
                     prefs.edit().putInt("grade", grade).putInt("room", room).apply(); startSurvey(false); });
