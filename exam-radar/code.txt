@@ -1164,7 +1164,11 @@ public class MainActivity extends Activity {
     boolean isCheck(Dev d, long now) { return rawAlert(d, now) && !isAlert(d, now); }
 
     /** 같은 이름(또는 같은 제조사의 이름 없는 기기)은 한 줄로 묶는다 */
-    static String groupKey(Dev d) {
+    // 화면·확인함·무시·기록은 기기(주소)마다 따로 (2026-12-07 사용자: "같은 종류 N대"로 겹치면 개별로 잡을 수 없다)
+    static String groupKey(Dev d) { return d.key; }
+
+    /** 같은 종류 열쇠: '찾기'에서 주소를 바꾼 같은 기기를 따라갈 때만 쓴다 */
+    static String kindKey(Dev d) {
         if (d.wifi) return d.key;
         // 이어폰은 주소마다 따로(2026-12-06 13:21 실측: 에어팟 케이스와 이어폰이 '같은 기기 2개'로 묶여 거리가 뒤섞였다)
         if (isEarphone(d)) return "E:" + d.key;
@@ -1582,7 +1586,7 @@ public class MainActivity extends Activity {
     }
 
     /** 기록 칸 열쇠: 이어폰은 주소마다 따로(같은 '애플 이어폰' 묶음 하나를 괜찮음 하면 다른 에어팟까지 목록에서 사라졌다, 2026-12-06) */
-    static String logKey(Dev d) { return isEarphone(d) ? d.key : groupKey(d); }
+    static String logKey(Dev d) { return d.key; }
 
     void logAlert(Dev d, long now) {
         String k = logKey(d);
@@ -3037,7 +3041,7 @@ public class MainActivity extends Activity {
     void openFinder(String key) {
         findKey = key;
         Dev fd0 = devs.get(key);
-        findGroup = fd0 == null ? null : groupKey(fd0);
+        findGroup = fd0 == null ? null : kindKey(fd0);
         findNote = "";
         resetFindMeasure();
         android.hardware.Sensor rs = rotSensor();
@@ -3894,7 +3898,7 @@ public class MainActivity extends Activity {
             Dev next = null;
             int cands = 0;
             for (Dev o : devs.values()) {
-                if (o == t || !groupKey(o).equals(findGroup)) continue;
+                if (o == t || !kindKey(o).equals(findGroup)) continue;
                 long gap = o.firstSeen - t.lastSeen;
                 if (gap < 0 || gap > 8000 || now - o.lastSeen > 3000) continue;
                 if (!Double.isNaN(findShow) && Math.abs(recentMed(o, now) - findShow) > 8) continue;
