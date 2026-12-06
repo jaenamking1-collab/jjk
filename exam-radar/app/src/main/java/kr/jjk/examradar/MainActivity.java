@@ -1354,7 +1354,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         long stopped = prefs.getLong("watchStoppedAt", 0);
         // 멈춘 지 30분 안이면 같은 시험으로 보고 그대로 이어 간다(묻지 않음)
-        if (!log.isEmpty() && stopped > 0 && now - stopped < 30 * 60_000L) {
+        if (!log.isEmpty() && stopped > 0 && now - stopped < 30 * 60_000L && prefs.getLong("baseChangedAt", 0) < stopped) {
             mode = MODE_WATCH; rotCand.clear();
             toast("30분 안에 다시 켜서 지난 감시에 이어서 기록합니다.");
             return;
@@ -3444,6 +3444,7 @@ public class MainActivity extends Activity {
             org.json.JSONArray old = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
             org.json.JSONArray a = new org.json.JSONArray();
             a.put(snap);
+            prefs.edit().putLong("baseChangedAt", System.currentTimeMillis()).apply(); // 기준을 바꿨으면 다음 감시는 이어 쓰지 않고 새로
             for (int i = 0; i < old.length() && a.length() < SNAP_MAX; i++) a.put(old.get(i));
             prefs.edit().putString("baseHist", a.toString()).apply();
         } catch (Exception ignored) { }
