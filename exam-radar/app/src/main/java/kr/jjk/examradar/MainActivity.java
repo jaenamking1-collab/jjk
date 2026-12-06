@@ -1124,7 +1124,9 @@ public class MainActivity extends Activity {
         String nk = nameKey(d);
         if (nk != null && baseline.contains(nk)) return "이름만 기준과 같음 · 주소는 처음 봄";
         String vk = vendorKey(d);
-        if (vk != null && baseline.contains(vk)) return "학교 공유기와 같은 제조사 · 주소는 처음 봄";
+        // 블루투스 이어폰·휴대폰은 '제조사·종류가 같다'만으로 낮추지 않는다: 기준 때 가방 속 에어팟 하나 때문에
+        // 학생 에어팟 전부가 '확인 필요'로 내려가 버린다(2026-12-06 사용자). 시험날 교사 블루투스는 끈다.
+        if (vk != null && baseline.contains(vk) && (d.wifi || d.rank < 2)) return d.wifi ? "학교 공유기와 같은 제조사 · 주소는 처음 봄" : "기준 때 있던 기기와 같은 종류 · 주소는 처음 봄";
         if (rotCand.contains(d.key)) return "주소가 바뀐 기준 기기일 수 있음(추정)";
         if (!d.wifi && d.rank == 0 && !closeAndStaying(d, now)) return d.typeShort + "로 보임 · 시험과 거리 먼 기기일 가능성";
         if (noise(d) && !closeAndStaying(d, now)) return "이름·제조사 없음(TV·비콘·기기 조각 등)";
