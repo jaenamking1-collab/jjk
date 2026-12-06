@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         boolean wifi, phoneLike, named, direct;
         String svc = "";          // 블루투스 서비스 번호들(기록장 기기 정보·지문용)
         boolean laptop;           // 와이파이: 윈도우 노트북 핫스팟 이름
+        boolean routerVar;        // 와이파이: 공유기가 함께 내는 보조 신호(임의 주소지만 공유기 주소와 2~3번째 바이트가 같음)
         boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
         boolean gone;             // 와이파이: 최근 검색에 두 번 연속 안 나옴(꺼짐)
         int miss;
@@ -258,7 +259,7 @@ public class MainActivity extends Activity {
     final Button[] tabBtns = new Button[6];
     int tab = 0; // 0 전체 · 1 와이파이(공유기) · 2 핫스팟 · 3 휴대폰 · 4 이어폰 · 5 그 밖 블루투스
     static int kindTab(Dev d) {
-        if (d.wifi) return isRandomMac(d) ? 2 : 1;
+        if (d.wifi) return isRandomMac(d) && !d.routerVar ? 2 : 1;
         if ("이어폰".equals(d.typeShort)) return 4;
         if ("휴대폰".equals(d.typeShort) || "애플 기기".equals(d.typeShort) || "삼성 기기".equals(d.typeShort)) return 3;
         return 5;
@@ -601,6 +602,8 @@ public class MainActivity extends Activity {
         for (android.net.wifi.ScanResult r : rs) {
             String mid = macMid(r.BSSID);
             if (mid != null && schoolSsid(ssidOf(r)) && schoolMid.add(mid)) midAdded = true;
+            String ro = routerOui(r.BSSID);
+            if (ro != null && !randomBssid(r.BSSID)) routerOuis.add(ro);
         }
         if (midAdded) prefs.edit().putStringSet("schoolMid", new HashSet<>(schoolMid)).apply();
         for (android.net.wifi.ScanResult r : rs) {
@@ -619,11 +622,15 @@ public class MainActivity extends Activity {
             String mid = macMid(r.BSSID);
             boolean school = schoolSsid(ssid) || (mid != null && schoolMid.contains(mid));
             d.school = school;
+            // 집 실측(2026-12-06): '휴대폰 핫스팟 의심' 52개 중 대부분이 이웃 공유기의 보조 신호였다
+            // (예: 38:f4:5e:04:09:ff 공유기 → 12:f4:5e:04:09:ff 이름 숨김). 첫 바이트만 바꾸고 2~3번째 바이트는 그대로 둔다.
+            String ro = routerOui(r.BSSID);
+            d.routerVar = randomBssid(r.BSSID) && ro != null && routerOuis.contains(ro);
             // 윈도우 '모바일 핫스팟' 기본 이름은 컴퓨터 이름 + 숫자 4자리(DESKTOP-AB12CD 1234, LAPTOP-… 1234) → 노트북
             d.laptop = !school && ssid.matches("(?i)(DESKTOP|LAPTOP)-[A-Z0-9]+( [0-9]{4})?");
-            d.phoneLike = !school && !d.laptop && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
+            d.phoneLike = !school && !d.laptop && !d.routerVar && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
                     : looksLikePhone(ssid, r));
-            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
+            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.routerVar ? "공유기 보조 신호 · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
             feed(d, r.level, seenAt);
             lastWifiResult = now;
         }
@@ -633,6 +640,15 @@ public class MainActivity extends Activity {
     final HashSet<String> schoolMid = new HashSet<>(); // 스쿨넷 공유기 주소의 가운데 4바이트(bb:cc:dd:ee)
 
     /** 'aa:bb:cc:dd:ee:ff' → 'bb:cc:dd:ee'. 같은 공유기의 여러 주소는 보통 첫 바이트·끝자리만 다르다. */
+    final HashSet<String> routerOuis = new HashSet<>(); // 고정 주소 공유기의 2~3번째 바이트("f4:5e")
+    static String routerOui(String bssid) {
+        if (bssid == null || bssid.length() < 17) return null;
+        return bssid.substring(3, 8).toLowerCase(Locale.ROOT);
+    }
+    static boolean randomBssid(String bssid) {
+        try { return (Integer.parseInt(bssid.substring(0, 2), 16) & 0x02) != 0; } catch (Exception e) { return false; }
+    }
+
     static String macMid(String bssid) {
         if (bssid == null || bssid.length() < 17) return null;
         return bssid.substring(3, 14).toLowerCase(Locale.ROOT);
@@ -1089,6 +1105,9 @@ public class MainActivity extends Activity {
             // 교실 무선 영상 공유기(NEXI)는 기본으로 뺀다(고유 주소일 때)
             if (!isRandomMac(d) && isDisplaySharer(d)) return true;
         }
+        if (d.wifi && d.routerVar) return true; // 공유기 보조 신호(학생 핫스팟 아님)
+        // 고정 주소 공유기가 멀리서 약하게 들락날락하는 것(이웃집·아래층 학교)은 경고하지 않는다. 가까이 센 것(-70 이상)은 그대로 본다(휴대용 와이파이 에그 등).
+        if (d.wifi && !isRandomMac(d) && !d.direct && !Double.isNaN(d.ema) && d.ema < -70) return true;
         RoomBase ig = rooms.get(ROOM_IGNORED);
         if (ig != null && ig.keys.contains(d.key)) return true; // 예전 버전에서 '무시'를 누른 것
         if (!baseline.contains(d.key)) return false;
@@ -1530,7 +1549,7 @@ public class MainActivity extends Activity {
     void logAlert(Dev d, long now) {
         String k = groupKey(d);
         Rec r = log.get(k);
-        if (r == null) { r = new Rec(); r.first = now; log.put(k, r); }
+        if (r == null) { r = new Rec(); r.first = d.lastSeen > 0 ? Math.min(now, d.lastSeen) : now; log.put(k, r); } // 처음 본 시각이 마지막보다 늦게 찍히지 않게
         r.name = d.name; r.kind = d.kind; r.wifi = d.wifi; r.phone = d.phoneLike;
         r.last = Math.max(r.last, d.lastSeen);
         if (d.ema > r.peak) r.peak = d.ema;
@@ -3325,6 +3344,7 @@ public class MainActivity extends Activity {
     void rebuildBaseline() {
         baseline.clear();
         for (RoomBase rb : rooms.values()) baseline.addAll(rb.keys);
+        for (String k : baseline) if (k.startsWith("W:") && k.length() >= 19 && !randomKey(k)) routerOuis.add(routerOui(k.substring(2)));
     }
 
     RoomBase roomOf(int code) {
