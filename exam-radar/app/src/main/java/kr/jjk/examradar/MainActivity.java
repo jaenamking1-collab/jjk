@@ -1166,6 +1166,8 @@ public class MainActivity extends Activity {
     /** 같은 이름(또는 같은 제조사의 이름 없는 기기)은 한 줄로 묶는다 */
     static String groupKey(Dev d) {
         if (d.wifi) return d.key;
+        // 이어폰은 주소마다 따로(2026-12-06 13:21 실측: 에어팟 케이스와 이어폰이 '같은 기기 2개'로 묶여 거리가 뒤섞였다)
+        if (isEarphone(d)) return "E:" + d.key;
         if (d.named) return "N:" + d.name;
         return "M:" + d.manu + ":" + d.typeShort; // 같은 애플이라도 휴대폰과 이어폰은 따로 보인다
     }
