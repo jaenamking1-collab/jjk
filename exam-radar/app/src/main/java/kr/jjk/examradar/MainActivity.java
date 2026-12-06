@@ -711,6 +711,8 @@ public class MainActivity extends Activity {
     }
 
     void onBle(ScanResult r) {
+        // 세기 127 등 0 이상은 '세기 모름'(안드로이드가 못 잰 값). 그대로 넣으면 가장 센 세기·거리가 엉망이 된다(2026-12-06 집 기록, 애플 나의 찾기 신호)
+        if (r.getRssi() >= 0) return;
         String key = "B:" + r.getDevice().getAddress();
         long now = System.currentTimeMillis();
         Dev d = devs.get(key);
