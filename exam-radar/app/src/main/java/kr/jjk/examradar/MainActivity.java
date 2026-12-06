@@ -3632,6 +3632,7 @@ public class MainActivity extends Activity {
 
     // 기준 재기(누적): 순회는 반 앞 20초, 교실 고정은 교실 가운데 60초
     boolean surveying = false;
+    TextView surveyHead; // 기준 화면 ② 제목: 모드에 따라 바뀐다(2026-12-07 사용자)
     long surveyEnd = 0, surveyStart = 0;
     int surveyCode = 0;
 
@@ -3744,6 +3745,7 @@ public class MainActivity extends Activity {
         baseRoomText.setText(roomName(loc()) + (grade == 9 ? "" : patrol ? " 앞" : " 교실"));
         styleGradeButtons(gradeBtns2);
         styleClassButtons(classBtns2, classRow2);
+        if (surveyHead != null) surveyHead.setText(patrol ? "반 앞에서 기준 재기" : "교실 안에서 기준 재기 (빈 교실 가운데)");
         if (surveying) {
             btnSurvey.setText("재는 중 " + Math.max(1, (surveyEnd - now + 999) / 1000) + "초 · 가만히 서 계세요");
             btnSurvey.setEnabled(false);
@@ -4156,7 +4158,7 @@ public class MainActivity extends Activity {
         mrow.addView(btnModeFixed, weighted(dp(54), dp(8)));
         basePane.addView(mrow);
         // ② 반 앞에서 기준 재기
-        TextView sth = label("반 앞에서 기준 재기", 16, LIME, true);
+        TextView sth = surveyHead = label("", 16, LIME, true);
         sth.setPadding(dp(4), dp(16), 0, dp(6));
         basePane.addView(sth);
         LinearLayout sbox = new LinearLayout(this);
