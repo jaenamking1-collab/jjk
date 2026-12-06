@@ -1136,7 +1136,7 @@ public class MainActivity extends Activity {
         if (softReason(d, now) == null) return true;
         // 이름·제조사만 기준과 같아도, 휴대폰·이어폰·워치로 보이는 강한 신호(-70 이상)는 경고에서 빼지 않는다
         boolean personal = d.wifi ? (d.phoneLike && !d.direct) : d.rank >= 2;
-        return personal && !isDisplaySharer(d) && recentMed(d, now) >= -70;
+        return personal && !isDisplaySharer(d) && Math.max(recentMed(d, now), d.wifi ? -999 : d.ema) >= -70;
     }
     boolean isCheck(Dev d, long now) { return rawAlert(d, now) && !isAlert(d, now); }
 
@@ -1150,7 +1150,8 @@ public class MainActivity extends Activity {
     /** 꺼진 기기: 와이파이는 최근 검색에 안 나오면, 블루투스는 8초 동안 소식이 없으면(평소 1초에 여러 번 옴) */
     static boolean isGone(Dev d, long now) {
         if (d.wifi) return d.gone || now - d.lastSeen > GONE_MS;
-        return now - d.lastSeen > 8000;
+        // 귀에 꽂은 이어폰·주머니 속 폰은 광고를 띄엄띄엄 내서(집 실측 2026-12-06 에어팟) 8초로는 켜졌다 꺼졌다 한다
+        return now - d.lastSeen > (d.rank >= 2 ? 20_000 : 8000);
     }
 
     boolean rawAlert(Dev d, long now) {
@@ -1159,8 +1160,12 @@ public class MainActivity extends Activity {
         if (d.wifi) return d.ema >= wifiLimit();
         // 블루투스는 3번 이상, 3초 이상 보이고 가까울 때만 (스쳐 가는 신호 거르기)
         // 최근 5초 중 서로 다른 3초 이상 잡히고(스치는 신호 거르기) 세기가 범위 안일 때
-        return secsIn(d, now, 5) >= 3 && recentMed(d, now) >= bleLimit();
+        if (secsIn(d, now, 5) >= 3 && recentMed(d, now) >= bleLimit()) { alertHold.put(d.key, now + 60_000); return true; }
+        // 한 번 경고된 개인 기기(이어폰·휴대폰 등)는 신호가 띄엄띄엄해도 1분 동안 경고를 유지한다(깜빡이며 빠지지 않게)
+        Long h = alertHold.get(d.key);
+        return h != null && now < h && d.rank >= 2 && d.ema >= bleLimit();
     }
+    final HashMap<String, Long> alertHold = new HashMap<>();
 
     /** 신호 세기로 대략 거리(m). 실내에서는 2~3배 오차가 흔하다. */
     static double meters(Dev d) {
@@ -1375,7 +1380,7 @@ public class MainActivity extends Activity {
 
     void beginWatch(boolean settle) {
         long now = System.currentTimeMillis();
-        log.clear(); rotCand.clear(); sessionIgnored.clear(); unackedG.clear(); impSeen.clear(); notified.clear(); impFirst.clear();
+        log.clear(); rotCand.clear(); sessionIgnored.clear(); unackedG.clear(); impSeen.clear(); notified.clear(); impFirst.clear(); alertHold.clear();
         // 새 감시에서는 반 판정 이력도 처음부터
         for (Dev o : devs.values()) { o.roomMed.clear(); o.roomCnt.clear(); o.roomShort.clear(); o.roomPeak.clear(); }
         int n = 0;
