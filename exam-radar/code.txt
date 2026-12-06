@@ -2204,7 +2204,8 @@ public class MainActivity extends Activity {
                 styleBtn(btnMeasure, w8 ? SKY : NAVY2, w8 ? NAVY : DIM);
             }
             // 순회 칸에는 '언제 누르는지'만 짧게(신호 내용은 아래 카드에)
-            topText.setText(locLine(now) + "\n" + (imp.isEmpty() ? "확인할 신호가 없으면 누르지 않아도 됩니다."
+            // 위치 추정 줄은 뺌: 시험날엔 학교 공유기가 꺼져 늘 '불확실'이라 헷갈리기만 함(2026-12-06 사용자)
+            topText.setText((imp.isEmpty() ? "확인할 신호가 없으면 누르지 않아도 됩니다."
                     : "확인할 신호가 있을 때 반 앞마다 눌러 어느 반인지 찾습니다."));
             topText.setTextColor(DIM);
         }
