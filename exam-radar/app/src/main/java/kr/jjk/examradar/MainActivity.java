@@ -2188,7 +2188,9 @@ public class MainActivity extends Activity {
         patrolBox.setVisibility(patrol ? View.VISIBLE : View.GONE);
         if (patrol) {
             // 자동으로 넘긴 반은 '다음 잴 곳'일 뿐, 실제 위치는 재기를 눌러야 확정된다
-            roomText.setText((loc() != confirmedLoc ? "다음 잴 곳: " : "") + roomName(loc()) + (grade == 9 ? "" : " 앞"));
+            // 아직 한 번도 안 쟀으면 '고른 곳', 재고 나서 자동으로 다음 반으로 넘어갔을 때만 '다음 잴 곳'(2026-12-06 사용자: 헷갈림)
+            String here = roomName(loc()) + (grade == 9 ? "" : " 앞");
+            roomText.setText(confirmedLoc == 0 ? "고른 곳: " + here : loc() != confirmedLoc ? "다음 잴 곳: " + here : "지금 여기: " + here);
             styleGradeButtons(gradeBtns);
             styleClassButtons(classBtns, classRow);
             if (measuring) {
