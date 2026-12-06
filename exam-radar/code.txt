@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
         String svc = "";          // 블루투스 서비스 번호들(기록장 기기 정보·지문용)
         boolean laptop;           // 와이파이: 윈도우 노트북 핫스팟 이름
         boolean routerVar;        // 와이파이: 공유기가 함께 내는 보조 신호(임의 주소지만 공유기 주소와 2~3번째 바이트가 같음)
+        boolean appliance;        // 와이파이: 가전 연결용 신호([LG_KimchiRefrigerator]0696, Samsung Fridge_… 등)
         boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
         boolean gone;             // 와이파이: 최근 검색에 두 번 연속 안 나옴(꺼짐)
         int miss;
@@ -259,7 +260,7 @@ public class MainActivity extends Activity {
     final Button[] tabBtns = new Button[6];
     int tab = 0; // 0 전체 · 1 와이파이(공유기) · 2 핫스팟 · 3 휴대폰 · 4 이어폰 · 5 그 밖 블루투스
     static int kindTab(Dev d) {
-        if (d.wifi) return isRandomMac(d) && !d.routerVar ? 2 : 1;
+        if (d.wifi) return isRandomMac(d) && !d.routerVar && !d.appliance ? 2 : 1;
         if ("이어폰".equals(d.typeShort)) return 4;
         if ("휴대폰".equals(d.typeShort) || "애플 기기".equals(d.typeShort) || "삼성 기기".equals(d.typeShort)) return 3;
         return 5;
@@ -628,9 +629,12 @@ public class MainActivity extends Activity {
             d.routerVar = randomBssid(r.BSSID) && ro != null && routerOuis.contains(ro);
             // 윈도우 '모바일 핫스팟' 기본 이름은 컴퓨터 이름 + 숫자 4자리(DESKTOP-AB12CD 1234, LAPTOP-… 1234) → 노트북
             d.laptop = !school && ssid.matches("(?i)(DESKTOP|LAPTOP)-[A-Z0-9]+( [0-9]{4})?");
-            d.phoneLike = !school && !d.laptop && !d.routerVar && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
+            // 집 실측(2026-12-06 13:09): 엘지 가전 연결 신호 '[LG_CookTop]cb7e' 등이 임의 주소라 핫스팟으로 떴다.
+            // 가전 연결 신호는 이름이 '[' 로 시작하거나 가전 이름(Fridge·A/C 등)이 들어 있다.
+            d.appliance = !school && ssid.matches("(?i)^\\[.*|.*(fridge|refrigerator|a/c|aircon|cooktop|washer|dryer|oven|dishwasher|purifier|styler|tv_).*");
+            d.phoneLike = !school && !d.laptop && !d.routerVar && !d.appliance && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
                     : looksLikePhone(ssid, r));
-            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.routerVar ? "공유기 보조 신호 · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
+            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.routerVar ? "공유기 보조 신호 · " : d.appliance ? "가전 연결 신호(냉장고·에어컨 등) · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
             feed(d, r.level, seenAt);
             lastWifiResult = now;
         }
@@ -1117,7 +1121,7 @@ public class MainActivity extends Activity {
             // 교실 무선 영상 공유기(NEXI)는 기본으로 뺀다(고유 주소일 때)
             if (!isRandomMac(d) && isDisplaySharer(d)) return true;
         }
-        if (d.wifi && d.routerVar) return true; // 공유기 보조 신호(학생 핫스팟 아님)
+        if (d.wifi && (d.routerVar || d.appliance)) return true; // 공유기 보조 신호(학생 핫스팟 아님)
         // 고정 주소 공유기가 멀리서 약하게 들락날락하는 것(이웃집·아래층 학교)은 경고하지 않는다. 가까이 센 것(-70 이상)은 그대로 본다(휴대용 와이파이 에그 등).
         if (d.wifi && !isRandomMac(d) && !d.direct && !Double.isNaN(d.ema) && d.ema < -70) return true;
         RoomBase ig = rooms.get(ROOM_IGNORED);
