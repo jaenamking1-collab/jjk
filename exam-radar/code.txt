@@ -1164,7 +1164,9 @@ public class MainActivity extends Activity {
         if (d.wifi) return d.ema >= wifiLimit();
         // 블루투스는 3번 이상, 3초 이상 보이고 가까울 때만 (스쳐 가는 신호 거르기)
         // 최근 5초 중 서로 다른 3초 이상 잡히고(스치는 신호 거르기) 세기가 범위 안일 때
-        if (secsIn(d, now, 5) >= 3 && recentMed(d, now) >= bleLimit()) { alertHold.put(d.key, now + 60_000); return true; }
+        // 이어폰·휴대폰(개인 기기)은 광고를 2~4초에 한 번만 내기도 해서(귀에 꽂은 에어팟) 12초 중 3번이면 인정
+        boolean steady = d.rank >= 2 ? secsIn(d, now, 12) >= 3 : secsIn(d, now, 5) >= 3;
+        if (steady && recentMed(d, now) >= bleLimit()) { alertHold.put(d.key, now + 60_000); return true; }
         // 한 번 경고된 개인 기기(이어폰·휴대폰 등)는 신호가 띄엄띄엄해도 1분 동안 경고를 유지한다(깜빡이며 빠지지 않게)
         Long h = alertHold.get(d.key);
         return h != null && now < h && d.rank >= 2 && d.ema >= bleLimit();
