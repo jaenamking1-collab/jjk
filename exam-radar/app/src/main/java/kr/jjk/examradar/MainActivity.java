@@ -1174,10 +1174,13 @@ public class MainActivity extends Activity {
         // 최근 5초 중 서로 다른 3초 이상 잡히고(스치는 신호 거르기) 세기가 범위 안일 때
         // 이어폰·휴대폰(개인 기기)은 광고를 2~4초에 한 번만 내기도 해서(귀에 꽂은 에어팟) 12초 중 3번이면 인정
         boolean steady = d.rank >= 2 ? secsIn(d, now, 12) >= 3 : secsIn(d, now, 5) >= 3;
-        if (steady && recentMed(d, now) >= bleLimit()) { alertHold.put(d.key, now + 60_000); return true; }
+        // 무선 이어폰은 송신이 약해 옆 방에서는 -85 아래로 잡힌다(2026-12-06 집 실측: 다른 방 버즈·에어팟 못 잡음) → 잡히기만 하면 경고
+        int lim = isEarphone(d) ? -100 : bleLimit();
+        if (isEarphone(d)) steady = secsIn(d, now, 15) >= 2;
+        if (steady && recentMed(d, now) >= lim) { alertHold.put(d.key, now + 60_000); return true; }
         // 한 번 경고된 개인 기기(이어폰·휴대폰 등)는 신호가 띄엄띄엄해도 1분 동안 경고를 유지한다(깜빡이며 빠지지 않게)
         Long h = alertHold.get(d.key);
-        return h != null && now < h && d.rank >= 2 && d.ema >= bleLimit();
+        return h != null && now < h && d.rank >= 2 && d.ema >= (isEarphone(d) ? -100 : bleLimit());
     }
     final HashMap<String, Long> alertHold = new HashMap<>();
 
@@ -1565,8 +1568,11 @@ public class MainActivity extends Activity {
         handleIncoming(it);
     }
 
+    /** 기록 칸 열쇠: 이어폰은 주소마다 따로(같은 '애플 이어폰' 묶음 하나를 괜찮음 하면 다른 에어팟까지 목록에서 사라졌다, 2026-12-06) */
+    static String logKey(Dev d) { return isEarphone(d) ? d.key : groupKey(d); }
+
     void logAlert(Dev d, long now) {
-        String k = groupKey(d);
+        String k = logKey(d);
         Rec r = log.get(k);
         if (r == null) { r = new Rec(); r.first = d.lastSeen > 0 ? Math.min(now, d.lastSeen) : now; log.put(k, r); } // 처음 본 시각이 마지막보다 늦게 찍히지 않게
         r.name = d.name; r.kind = d.kind; r.wifi = d.wifi; r.phone = d.phoneLike;
@@ -1992,7 +1998,7 @@ public class MainActivity extends Activity {
         igRoom.keys.add(d.key);
         addBase(d);
         saveBaseline();
-        Rec r = log.get(groupKey(d));
+        Rec r = log.get(logKey(d));
         if (r != null) { r.ignored = true; saveLog(); }
         if (d.key.equals(findKey)) closeFinder();
     }
@@ -2048,7 +2054,7 @@ public class MainActivity extends Activity {
         estimateLoc(now);
         for (Dev d : devs.values()) {
             if (mode == MODE_WATCH) {
-                Rec rr = log.get(groupKey(d));
+                Rec rr = log.get(logKey(d));
                 if (rr != null) {
                     if (isGone(d, now)) {
                         if (rr.goneAt == 0) { rr.goneAt = d.lastSeen; rr.goneKind = goneKind(d); rr.goneLast = d.ema; }
@@ -2411,6 +2417,7 @@ public class MainActivity extends Activity {
         if (!d.wifi && med >= -65 && secsIn(d, now, 5) >= 2) return true;
         boolean personal = d.wifi ? d.phoneLike : d.rank >= 2;
         // 휴대폰·이어폰·워치(로 보이는 것)는 -82부터, 종류 모르는 것은 -70부터(TV·비콘·PC 류는 제외)
+        if (isEarphone(d)) return true; // 이어폰은 멀어도 확인할 신호로
         if (personal) return med >= (patrol ? -82 : -75);
         return !d.wifi && d.rank == 1 && med >= -70;
     }
@@ -3304,7 +3311,7 @@ public class MainActivity extends Activity {
                     }
                     else if (w == 1) {
                         for (Dev o : sameSpot(d, grp)) sessionIgnored.add(o.key);
-                        Rec r = log.get(g);
+                        Rec r = log.get(logKey(d));
                         if (r != null) { r.ignored = true; saveLog(); }
                         if (d.key.equals(findKey)) closeFinder();
                         render(System.currentTimeMillis());
@@ -3331,7 +3338,7 @@ public class MainActivity extends Activity {
                     all.addAll(sib);
                     for (Dev o : all) { sc.keys.add(o.key); labels.put(o.key, nm); baseSeen.put(o.key, sc.t); }
                     rebuildBaseline(); saveRooms(); saveLabels();
-                    Rec r = log.get(groupKey(d));
+                    Rec r = log.get(logKey(d));
                     if (r != null) { r.ignored = true; saveLog(); }
                     toast("'" + nm + "' 학교 장비로 등록했습니다 (주소 " + all.size() + "개).");
                     if (d.key.equals(findKey)) closeFinder();
