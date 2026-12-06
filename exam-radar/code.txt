@@ -1019,7 +1019,7 @@ public class MainActivity extends Activity {
      */
     static String verdict(Dev d) {
         Map<Integer, Double> m = d.roomMed;
-        if (m.isEmpty()) return d.roomShort.isEmpty() ? null : (d.wifi ? "와이파이 표본 부족 · 이 곳 판정 보류" : "표본 부족 · 이 곳 판정 보류");
+        if (m.isEmpty()) return d.roomShort.isEmpty() ? null : (d.wifi ? "재는 동안 와이파이 결과가 적어 이 곳 판정 보류 · 다시 재 보세요" : "재는 동안 신호가 띄엄띄엄 잡혀 이 곳 판정 보류 · 다시 재 보세요");
         int b1 = -1, b2 = -1; double v1 = -999, v2 = -999;
         for (Map.Entry<Integer, Double> e : m.entrySet()) {
             double v = e.getValue();
@@ -1172,7 +1172,7 @@ public class MainActivity extends Activity {
     /** 신호 세기로 대략 거리(m). 실내에서는 2~3배 오차가 흔하다. */
     static double meters(Dev d) {
         // 1m 에서의 대략 세기. 블루투스가 송신 세기를 알려 주면 그걸로 맞춘다(1m ≈ 송신 세기 - 41)
-        double ref = d.wifi ? -40 : (d.txPower >= -30 && d.txPower <= 20 ? d.txPower - 41 : -59);
+        double ref = d.wifi ? -40 : bleRef(d);
         double n = d.wifi ? 2.7 : 2.2;     // 실내 감쇠
         double m = Math.pow(10, (ref - d.ema) / (10 * n));
         return Math.max(0.1, Math.min(30, m));
@@ -1382,7 +1382,7 @@ public class MainActivity extends Activity {
 
     void beginWatch(boolean settle) {
         long now = System.currentTimeMillis();
-        log.clear(); rotCand.clear(); sessionIgnored.clear(); unackedG.clear(); impSeen.clear(); notified.clear(); impFirst.clear(); alertHold.clear();
+        log.clear(); rotCand.clear(); sessionIgnored.clear(); unackedG.clear(); impSeen.clear(); notified.clear(); impFirst.clear(); alertHold.clear(); impHold.clear();
         // 새 감시에서는 반 판정 이력도 처음부터
         for (Dev o : devs.values()) { o.roomMed.clear(); o.roomCnt.clear(); o.roomShort.clear(); o.roomPeak.clear(); }
         int n = 0;
@@ -2382,7 +2382,16 @@ public class MainActivity extends Activity {
     }
 
     /** '확인할 신호': 가까이 오래 있음(★), 또는 휴대폰·이어폰·워치로 보이며 20초 넘게 머물고 어느 정도 센 것 */
+    final HashMap<String, Long> impHold = new HashMap<>();
+    /** 띄엄띄엄 신호를 내는 기기(귀에 꽂은 이어폰·주머니 속 폰)가 반투명↔진하게 깜빡이지 않게, 한 번 중요하면 1분 유지(20초 안 보이면 풂) */
     boolean important(Dev d, long now) {
+        boolean r = importantRaw(d, now);
+        if (r) { impHold.put(d.key, now + 60_000); return true; }
+        Long h = impHold.get(d.key);
+        return h != null && now < h && now - d.lastSeen < 20_000;
+    }
+
+    boolean importantRaw(Dev d, long now) {
         if (nearStay(d, now) || (!d.wifi && noise(d) && closeAndStaying(d, now))) return true;
         if (!present(d, now)) return false;
         double med = recentMed(d, now);
@@ -3818,8 +3827,14 @@ public class MainActivity extends Activity {
         return n == 0 ? Double.NaN : s / n;
     }
 
+    /** 1m 에서의 대략 세기. 애플 '사용 중' 신호는 송신 세기를 8·12dBm 로 크게 적어 보내 바로 앞도 20~30m 로 나왔다(2026-12-06 집 실측) → -55~-75 사이로 묶는다 */
+    static double bleRef(Dev d) {
+        if (d.txPower < -30 || d.txPower > 20) return -59;
+        return Math.max(-75, Math.min(-55, d.txPower - 41));
+    }
+
     static double metersOf(Dev d, double rssi) {
-        double ref = d.wifi ? -40 : (d.txPower >= -30 && d.txPower <= 20 ? d.txPower - 41 : -59);
+        double ref = d.wifi ? -40 : bleRef(d);
         double n = d.wifi ? 2.7 : 2.2;
         return Math.max(0.1, Math.min(30, Math.pow(10, (ref - rssi) / (10 * n))));
     }
