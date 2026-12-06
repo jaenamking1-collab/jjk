@@ -931,7 +931,7 @@ public class MainActivity extends Activity {
         d.lastLoc = confirmedLoc;
         d.hist.add(new double[]{at, d.ema});
         while (d.hist.size() > 40) d.hist.remove(0);
-        if (mode == MODE_BASELINE) addBase(d);
+        if (mode == MODE_BASELINE && baseWorthy(d)) addBase(d);
         if (patrol && mode == MODE_WATCH) {
             Double p = d.roomPeak.get(loc());
             if (p == null || d.ema > p) d.roomPeak.put(loc(), d.ema);
@@ -1098,6 +1098,9 @@ public class MainActivity extends Activity {
         if (sessionIgnored.contains(d.key)) return true;          // 이번 시험에서만 무시
         RoomBase sc = rooms.get(ROOM_SCHOOL);
         if (sc != null && sc.keys.contains(d.key)) return true;  // 사람이 확인한 학교 장비
+        // 무선 이어폰은 기준으로 빼 주지 않는다: 기준 잴 때 방 끝에 둔 에어팟까지 기준에 들어가 시험 중 못 잡았다(2026-12-06 사용자).
+        // 빼려면 '이번 시험에서만 무시'(위 sessionIgnored)만 쓴다.
+        if (isEarphone(d)) return false;
         // 학생이 없는 시간에 서로 다른 2일 이상 같은 주소로 보인 기기 = 상시 기기(임의 주소 핫스팟도 포함)
         if (baseline.contains(d.key) && daysOf(d.key) >= 2) return true;
         if (d.wifi) {
@@ -1117,7 +1120,12 @@ public class MainActivity extends Activity {
     }
 
     /** '확인 필요' 사유. null 이면 새 신호(경고) */
+    static boolean isEarphone(Dev d) { return !d.wifi && "이어폰".equals(d.typeShort); }
+    /** 기준에 넣을 만한 신호인가(무선 이어폰은 넣지 않음) */
+    static boolean baseWorthy(Dev d) { return !isEarphone(d); }
+
     String softReason(Dev d, long now) {
+        if (isEarphone(d)) return null; // 이어폰은 이름·제조사·주소 바뀜 추정으로 낮추지 않고 늘 경고
         // 임의 주소인데 이름이 영상 공유기(NEXI)면 경고 대신 확인 필요(이름 흉내 가능성을 남겨 둠)
         if (isDisplaySharer(d)) return "무선 영상 공유기(NEXI)로 보임";
         if (d.wifi && d.direct && !d.phoneLike) return "와이파이 다이렉트 · 프린터·TV·화면 공유기일 가능성";
@@ -1276,7 +1284,7 @@ public class MainActivity extends Activity {
 
     void finishBaseline() {
         long now = System.currentTimeMillis();
-        for (Dev d : devs.values()) if (now - d.lastSeen < GONE_MS) addBase(d);
+        for (Dev d : devs.values()) if (now - d.lastSeen < GONE_MS && baseWorthy(d)) addBase(d);
         saveBaseline();
         rebuildBaseline(); // 방금 잡은 것 + 그동안 쌓은 기준(상시 기기 등)을 함께 쓴다(앱을 다시 켰을 때와 같게)
         mode = MODE_WATCH; rotCand.clear();
@@ -3169,6 +3177,7 @@ public class MainActivity extends Activity {
         for (Dev d : devs.values()) {
             if (now - d.lastSeen > 3000) continue;
             if (!d.wifi && secsIn(d, now, 5) < 2) continue; // 스치는 신호는 빼고
+            if (!baseWorthy(d)) continue; // 무선 이어폰은 쌓지 않는다
             if (rb == null) rb = roomOf(ROOM_AUTO);
             for (String k : new String[]{d.key, nameKey(d), vendorKey(d)}) {
                 if (k == null) continue;
@@ -3638,7 +3647,7 @@ public class MainActivity extends Activity {
         HashMap<String, Double> scanVec = new HashMap<>();
         for (Map.Entry<String, ArrayList<Integer>> e : mbuf.entrySet()) {
             Dev d = devs.get(e.getKey());
-            if (d == null || e.getValue().isEmpty()) continue;
+            if (d == null || e.getValue().isEmpty() || !baseWorthy(d)) continue;
             for (String k : new String[]{d.key, nameKey(d), vendorKey(d)}) {
                 if (k == null) continue;
                 rb.keys.add(k);
