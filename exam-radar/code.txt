@@ -160,6 +160,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 학년을 고르면 그 아래에 1~5반 버튼(누르면 그 반으로) */
+    final Button[] classBtns = new Button[5], classBtns2 = new Button[5];
+    LinearLayout classRow, classRow2;
+    LinearLayout addClassButtons(Button[] arr) {
+        LinearLayout row = new LinearLayout(this);
+        for (int ci = 0; ci < 5; ci++) {
+            final int cc = ci + 1;
+            arr[ci] = btn(cc + "반", NAVY, WHITE);
+            arr[ci].setTextSize(16);
+            arr[ci].setOnClickListener(v -> { if (grade != 9) choose(grade * 100 + cc); });
+            row.addView(arr[ci], weighted(dp(46), ci == 0 ? 0 : dp(6)));
+        }
+        return row;
+    }
+    void styleClassButtons(Button[] arr, LinearLayout row) {
+        if (row == null) return;
+        row.setVisibility(grade == 9 ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < 5; i++) {
+            boolean on = room == i + 1;
+            styleBtn(arr[i], on ? LIME : NAVY, on ? NAVY : WHITE);
+        }
+    }
+
     void styleGradeButtons(Button[] arr) {
         for (int i = 0; i < 4; i++) {
             boolean on = i < 3 ? grade == i + 1 : grade == 9;
@@ -232,8 +255,26 @@ public class MainActivity extends Activity {
     final Button[] gradeBtns = new Button[4];
     Button btnMeasure;
     TextView roomText, topText;
-    Button tabWifi, tabBle, tabAll;
-    int tab = 0; // 0 전체(두 칸으로 나눔), 1 와이파이만, 2 블루투스만
+    final Button[] tabBtns = new Button[6];
+    int tab = 0; // 0 전체 · 1 와이파이(공유기) · 2 핫스팟 · 3 휴대폰 · 4 이어폰 · 5 그 밖 블루투스
+    static int kindTab(Dev d) {
+        if (d.wifi) return isRandomMac(d) ? 2 : 1;
+        if ("이어폰".equals(d.typeShort)) return 4;
+        if ("휴대폰".equals(d.typeShort) || "애플 기기".equals(d.typeShort) || "삼성 기기".equals(d.typeShort)) return 3;
+        return 5;
+    }
+    static boolean randomKey(String k) {
+        try { return (Integer.parseInt(k.substring(2, 4), 16) & 0x02) != 0; } catch (Exception e) { return false; }
+    }
+    static int recTab(Rec r, String key) {
+        if (r.cur != null) return kindTab(r.cur);
+        if (r.wifi) return randomKey(key) ? 2 : 1;
+        String k = r.kind == null ? "" : r.kind;
+        if (k.contains("이어폰")) return 4;
+        if (k.contains("휴대폰")) return 3;
+        return 5;
+    }
+    boolean inTab(Dev d) { return tab == 0 || kindTab(d) == tab; }
 
     // ───────────────────────── 생명주기 ─────────────────────────
 
@@ -247,7 +288,7 @@ public class MainActivity extends Activity {
         baseline.addAll(prefs.getStringSet("baseline", Collections.emptySet()));
         schoolMid.addAll(prefs.getStringSet("schoolMid", Collections.emptySet()));
         wide = prefs.getBoolean("wide", false);
-        sound = prefs.getBoolean("sound", false);
+        sound = false; // 시험 중이라 소리는 쓰지 않는다(진동·화면만, 2026-12-06 사용자)
         patrol = prefs.getBoolean("patrol", true); // 주로 복도 순회로 쓴다(사용자)
         room = prefs.getInt("room", 1);
         grade = prefs.getInt("grade", 1);
@@ -914,7 +955,7 @@ public class MainActivity extends Activity {
     final Map<String, ArrayList<Integer>> mbuf = new HashMap<>();
 
     void startMeasure() {
-        if (mode != MODE_WATCH) { toast("먼저 기준을 잡고 감시를 시작해 주세요."); return; }
+        if (mode != MODE_WATCH) { toast("이 버튼은 감시 중에 씁니다. 새 기기가 뜨면 반 앞마다 눌러 어느 반인지 찾습니다."); return; }
         if (measuring) return;
         mbuf.clear();
         measuring = true;
@@ -971,7 +1012,13 @@ public class MainActivity extends Activity {
         }
         Integer cnt = d.roomCnt.get(b1);
         String again = cnt != null && cnt >= 2 ? " · " + cnt + "번 잼" : "";
-        if (v1 < -85) return "잰 곳 모두 약함 · 판정 불가 (잰 곳 밖일 수 있음)";
+        if (v1 < -85) return "잰 곳 모두 약함 · 아래층·바깥 의심";
+        // 세 곳 이상 쟀는데 어디서나 약하고 비슷하면 바닥·벽 너머(아래층 학교·바깥)일 가능성이 크다
+        if (m.size() >= 3) {
+            double vmin = 0;
+            for (double v : m.values()) vmin = Math.min(vmin, v);
+            if (v1 < (d.wifi ? -78 : -75) && v1 - vmin < 6) return "어디서나 약하고 비슷함 · 아래층·바깥 의심 (" + m.size() + "곳 잼)";
+        }
         if (b2 < 0) return "잰 곳: " + roomName(b1) + "뿐 · 옆도 재야 비교됩니다" + again;
         double diff = v1 - v2;
         if (diff < 3) return "차이 근소 · 판정 불가 (" + roomName(b1) + "·" + roomName(b2) + " 같은 자세로 다시 재기)";
@@ -1284,13 +1331,27 @@ public class MainActivity extends Activity {
             toast("30분 안에 다시 켜서 지난 감시에 이어서 기록합니다.");
             return;
         }
-        String logNote = log.isEmpty() ? "" : "\n\n지난 감시 기록(새 신호 " + log.size() + "건)은 비워집니다. 필요하면 먼저 '기록' 탭에서 저장하세요. 기준은 그대로입니다.";
-        new AlertDialog.Builder(this)
-                .setTitle("감시 시작")
-                .setMessage("학생이 들어오기 전인가요?\n\n· 입실 전: 지금 주변에 보이는 신호(선생님 폰·주변 기기)를 이번 감시에서 빼고 시작합니다.\n· 학생이 이미 있으면 '그냥 시작'을 고르세요(학생 기기까지 빠지면 안 되니까요)." + logNote)
-                .setPositiveButton("입실 전 · 주변 정리하고 시작", (d, w) -> beginWatch(true))
-                .setNeutralButton("그냥 시작", (d, w) -> beginWatch(false))
-                .setNegativeButton("취소", null).show();
+        // 시작 = 이번 시험의 출발점. 주변 정리 없이 바로 시작한다(지난 감시 목록은 비우지만 기기 기록장에는 남아 있다)
+        LinearLayout bx = new LinearLayout(this);
+        bx.setOrientation(LinearLayout.VERTICAL);
+        bx.setPadding(dp(20), dp(20), dp(20), dp(16));
+        bx.setBackgroundColor(NAVY);
+        bx.addView(label("감시를 시작할까요?", 22, WHITE, true));
+        TextView bxs = label("지금부터 새로 잡히는 기기를 모두 찾습니다.", 15, DIM, false);
+        bxs.setPadding(0, dp(8), 0, dp(16));
+        bx.addView(bxs);
+        LinearLayout brow = hrow(0);
+        Button bStart = btn("▶  시작", LIME, NAVY);
+        bStart.setTextSize(22);
+        Button bCancel = btn("취소", NAVY2, WHITE);
+        bCancel.setTextSize(20);
+        brow.addView(bStart, weighted(dp(72), 0));
+        brow.addView(bCancel, weighted(dp(72), dp(12)));
+        bx.addView(brow);
+        final AlertDialog sd = new AlertDialog.Builder(this).setView(bx).create();
+        bStart.setOnClickListener(v -> { sd.dismiss(); beginWatch(false); });
+        bCancel.setOnClickListener(v -> sd.dismiss());
+        sd.show();
     }
 
     void beginWatch(boolean settle) {
@@ -1429,7 +1490,7 @@ public class MainActivity extends Activity {
             if (bs != null) { java.util.Iterator<String> it = bs.keys(); while (it.hasNext()) { String k = it.next(); Long t = baseSeen.get(k); long v = bs.getLong(k); if (t == null || v > t) baseSeen.put(k, v); } }
             org.json.JSONObject s = o.optJSONObject("settings");
             if (s != null) {
-                patrol = s.optBoolean("patrol", patrol); wide = s.optBoolean("wide", wide); sound = s.optBoolean("sound", sound);
+                patrol = s.optBoolean("patrol", patrol); wide = s.optBoolean("wide", wide); 
                 grade = s.optInt("grade", grade); room = s.optInt("room", room);
                 prefs.edit().putBoolean("patrol", patrol).putBoolean("wide", wide).putBoolean("sound", sound)
                         .putInt("grade", grade).putInt("room", room).apply();
@@ -2102,7 +2163,6 @@ public class MainActivity extends Activity {
         btnStopW.setEnabled(watching);
         btnWatch.setEnabled(!watching);
         btnRange.setText(wide ? "경고 범위: 넓게" : "경고 범위: 교실 안");
-        btnSound.setText(sound ? "소리: 켬" : "소리: 끔 (진동만)");
         btnPatrol.setText(patrol ? "복도 순회 모드 켜짐 (누르면 교실 고정으로)" : "복도 순회 모드로 바꾸기");
         styleBtn(btnPatrol, patrol ? SKY : NAVY2, patrol ? NAVY : WHITE);
         btnRange.setVisibility(patrol ? View.GONE : View.VISIBLE);
@@ -2111,14 +2171,16 @@ public class MainActivity extends Activity {
             // 자동으로 넘긴 반은 '다음 잴 곳'일 뿐, 실제 위치는 재기를 눌러야 확정된다
             roomText.setText((loc() != confirmedLoc ? "다음 잴 곳: " : "") + roomName(loc()) + (grade == 9 ? "" : " 앞"));
             styleGradeButtons(gradeBtns);
+            styleClassButtons(classBtns, classRow);
             if (measuring) {
                 btnMeasure.setText("재는 중 " + (now - measureStart) / 1000 + "초 · 가만히 서 계세요 (5~15초)");
                 btnMeasure.setEnabled(false);
                 styleBtn(btnMeasure, LIME, NAVY);
             } else {
-                btnMeasure.setText("여기서 재기");
+                boolean w8 = mode == MODE_WATCH;
+                btnMeasure.setText(w8 ? "이 반 앞에서 재기 (어느 반인지 찾기)" : "감시를 시작하면 쓸 수 있습니다");
                 btnMeasure.setEnabled(true);
-                styleBtn(btnMeasure, SKY, NAVY);
+                styleBtn(btnMeasure, w8 ? SKY : NAVY2, w8 ? NAVY : DIM);
             }
             // 순회 칸에는 '언제 누르는지'만 짧게(신호 내용은 아래 카드에)
             topText.setText(locLine(now) + "\n" + (imp.isEmpty() ? "확인할 신호가 없으면 누르지 않아도 됩니다."
@@ -2139,18 +2201,19 @@ public class MainActivity extends Activity {
         tip.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
 
         list.removeAllViews();
-        List<Dev> wl = new ArrayList<>(), bl = new ArrayList<>();
-        for (Dev d : imp) (d.wifi ? wl : bl).add(d);
-        tabWifi.setText("와이파이 " + wl.size());
-        tabBle.setText("블루투스 " + bl.size());
-        styleBtn(tabWifi, tab == 1 ? SKY : NAVY2, tab == 1 ? NAVY : SKY);
-        styleBtn(tabBle, tab == 2 ? LIME : NAVY2, tab == 2 ? NAVY : LIME);
-        styleBtn(tabAll, tab == 0 ? WHITE : NAVY2, tab == 0 ? NAVY : WHITE);
+        int[] tc = new int[6];
+        for (Dev d : imp) tc[kindTab(d)]++;
+        String[] tn = {"전체", "와이파이", "핫스팟", "휴대폰", "이어폰", "블루투스 기타"};
+        int[] tcol = {WHITE, SKY, SKY, LIME, LIME, LIME};
+        for (int ti = 0; ti < 6; ti++) {
+            tabBtns[ti].setText(ti == 0 ? tn[0] + " " + imp.size() : tn[ti] + " " + tc[ti]);
+            styleBtn(tabBtns[ti], tab == ti ? tcol[ti] : NAVY2, tab == ti ? NAVY : tcol[ti]);
+        }
         if (imp.isEmpty()) list.addView(label("  확인할 신호가 없습니다.", 15, LIME, true));
         syncCards(imp, now);
         // 그 밖의 새 신호: 멀거나 잠깐 잡힌 것(접어 둠)
         List<Dev> restT = new ArrayList<>();
-        for (Dev d : rest) if (tab == 0 || (tab == 1) == d.wifi) restT.add(d);
+        for (Dev d : rest) if (inTab(d)) restT.add(d);
         // 펼친 목록의 줄이 늘거나 줄면 화면이 밀리니, 그 순간의 누름도 잠깐 막는다
         StringBuilder sig = new StringBuilder();
         if (showRest) for (Dev d : restT) sig.append(d.key).append(',');
@@ -2170,7 +2233,7 @@ public class MainActivity extends Activity {
         }
         // ── 확인 필요(경고 아님): 접어 두고 한 줄로 ──
         List<Dev> checks = new ArrayList<>();
-        for (Dev d : devs.values()) if (isCheck(d, now) && (tab == 0 || (tab == 1) == d.wifi)) checks.add(d);
+        for (Dev d : devs.values()) if (isCheck(d, now) && inTab(d)) checks.add(d);
         checks.sort((a, b) -> priorityCmp(a, b, now));
         if (!checks.isEmpty()) {
             int stars = 0;
@@ -2191,7 +2254,12 @@ public class MainActivity extends Activity {
         final Map<Rec, String> goneKey = new HashMap<>();
         for (Map.Entry<String, Rec> en : log.entrySet()) {
             Rec r = en.getValue();
-            if (r.goneAt > 0 && now - r.goneAt < 30 * 60_000L && !r.ignored) { goneList.add(r); goneKey.put(r, en.getKey()); }
+            if (r.goneAt > 0 && now - r.goneAt < 30 * 60_000L && !r.ignored) {
+                // 고정 주소 와이파이(공유기)가 약해서 들락날락한 것은 학생 기기가 아니니 목록에 올리지 않는다(2026-12-06 사용자)
+                if (r.wifi && !randomKey(en.getKey())) continue;
+                if (tab != 0 && recTab(r, en.getKey()) != tab) continue;
+                goneList.add(r); goneKey.put(r, en.getKey());
+            }
         }
         goneList.sort((a, b) -> Long.compare(b.goneAt, a.goneAt));
         if (!goneList.isEmpty()) {
@@ -2497,7 +2565,7 @@ public class MainActivity extends Activity {
         ArrayList<String> order = new ArrayList<>();
         for (String g : cards.keySet()) {
             CardH h = cards.get(g);
-            if (tab == 0 || (tab == 1) == h.cur.wifi) order.add(g);
+            if (inTab(h.cur)) order.add(g);
         }
         order.sort((a, b) -> {
             boolean wa = cards.get(a).cur.wifi, wb = cards.get(b).cur.wifi;
@@ -2929,7 +2997,8 @@ public class MainActivity extends Activity {
     LinearLayout shell, basePane, logPane, roomList;
     ScrollView baseScroll, logScroll, mainScroll, findScroll;
     TextView baseHead, baseRoomText, logText;
-    Button btnSurvey, btnCollect;
+    Button btnSurvey, btnCollect, btnCollectStop, btnModePatrol, btnModeFixed;
+    TextView collectInfo;
     final Button[] pageBtns = new Button[3];
     final Button[] gradeBtns2 = new Button[4];
     int page = 0; // 0 감시, 1 기준, 2 기록
@@ -3014,7 +3083,7 @@ public class MainActivity extends Activity {
     boolean estFresh(long now, long ms) { return estLoc > 0 && now - estAt <= ms; }
 
     /** 소리 늦춤: 검색이 빠른 기기에서만, 위치가 확실하고 6초 안의 결과일 때 */
-    boolean zoneQuiet(long now) { return wifiGap() < 30_000 && estFresh(now, 6000) && quietZones.contains(estLoc); }
+    boolean zoneQuiet(long now) { return false; } // 소리를 안 쓰니 늦출 것도 없다(진동은 늦추지 않음)
 
     String locLine(long now) {
         if (lastBatch == 0) return "위치 추정: 와이파이 검색 기다리는 중";
@@ -3351,12 +3420,62 @@ public class MainActivity extends Activity {
             }
             new AlertDialog.Builder(this).setTitle("어느 때로 되돌릴까요?")
                     .setItems(items, (d, which) -> new AlertDialog.Builder(this)
-                            .setTitle("되돌리기")
-                            .setMessage(items[which] + "\n\n이 상태로 되돌립니다. 그 뒤에 쌓은 기준은 사라집니다. (지금 상태도 기록에 남으니 다시 돌아올 수 있습니다)")
-                            .setPositiveButton("되돌리기", (d2, w2) -> restoreSnap(which))
+                            .setTitle(items[which].replace("\n", " · "))
+                            .setItems(new String[]{"한 곳만 되돌리기 (교무실, 1학년 3반 등)", "모든 곳 되돌리기 (반·장소·복도·자동 쌓기 전부)"}, (d2, w2) -> {
+                                if (w2 == 0) pickSnapPlace(which);
+                                else new AlertDialog.Builder(this).setTitle("모든 곳 되돌리기")
+                                        .setMessage("모든 반·장소의 기준이 이 때로 돌아갑니다. 지금 상태도 기록에 남으니 다시 돌아올 수 있습니다.")
+                                        .setPositiveButton("되돌리기", (d3, w3) -> restoreSnap(which))
+                                        .setNegativeButton("취소", null).show();
+                            })
                             .setNegativeButton("취소", null).show())
                     .setNegativeButton("닫기", null).show();
         } catch (Exception e) { toast("기록을 읽지 못했습니다."); }
+    }
+
+    /** 기록 하나에서 한 곳(반·장소)만 골라 그때로 되돌린다. 나머지 곳은 그대로. */
+    void pickSnapPlace(int idx) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
+            org.json.JSONObject snapRooms = new org.json.JSONObject(a.getJSONObject(idx).getString("rooms"));
+            java.util.TreeSet<Integer> codes = new java.util.TreeSet<>(rooms.keySet());
+            java.util.Iterator<String> it = snapRooms.keys();
+            while (it.hasNext()) codes.add(Integer.parseInt(it.next()));
+            codes.remove(ROOM_IGNORED);
+            if (codes.isEmpty()) { toast("되돌릴 곳이 없습니다."); return; }
+            final Integer[] cs = codes.toArray(new Integer[0]);
+            String[] names = new String[cs.length];
+            for (int i = 0; i < cs.length; i++) {
+                org.json.JSONObject r = snapRooms.optJSONObject(String.valueOf(cs[i]));
+                int then = r == null || r.optJSONArray("k") == null ? 0 : realCount(toList(r.optJSONArray("k")));
+                RoomBase cur = rooms.get(cs[i]);
+                int nowN = cur == null ? 0 : realCount(cur.keys);
+                names[i] = roomLabel(cs[i]) + "  (그때 신호 " + then + "개 → 지금 " + nowN + "개)";
+            }
+            new AlertDialog.Builder(this).setTitle("어느 곳을 되돌릴까요?")
+                    .setItems(names, (d, w) -> restoreSnapPlace(idx, cs[w], snapRooms))
+                    .setNegativeButton("취소", null).show();
+        } catch (Exception e) { toast("기록을 읽지 못했습니다."); }
+    }
+
+    static ArrayList<String> toList(org.json.JSONArray ja) {
+        ArrayList<String> l = new ArrayList<>();
+        for (int i = 0; i < ja.length(); i++) l.add(ja.optString(i));
+        return l;
+    }
+
+    void restoreSnapPlace(int idx, int code, org.json.JSONObject snapRooms) {
+        try {
+            snapshotBase(roomLabel(code) + " 한 곳 되돌리기 전");
+            org.json.JSONObject curRooms = new org.json.JSONObject(prefs.getString("rooms", "{}"));
+            org.json.JSONObject r = snapRooms.optJSONObject(String.valueOf(code));
+            if (r == null) curRooms.remove(String.valueOf(code)); else curRooms.put(String.valueOf(code), r);
+            prefs.edit().putString("rooms", curRooms.toString()).apply();
+            rooms.clear(); baseSeen.clear(); baseDays.clear();
+            loadRooms(); rebuildBaseline(); saveRooms();
+            toast(roomLabel(code) + " 기준만 그때로 되돌렸습니다.");
+            render(System.currentTimeMillis());
+        } catch (Exception e) { toast("되돌리지 못했습니다."); }
     }
 
     void restoreSnap(int idx) {
@@ -3532,13 +3651,19 @@ public class MainActivity extends Activity {
     void renderBasePane(long now) {
         int multi = 0, single = 0;
         for (String k : baseline) if (k.startsWith("W:") || k.startsWith("B:")) { if (daysOf(k) >= 2) multi++; else single++; }
-        baseHead.setText("누적 기준: 여러 날 확인된 상시 기기 " + multi + "개 · 하루만 본 기기 " + single + "개 · " + rooms.size() + "곳\n"
-                + "상시 기기(서로 다른 2일 이상 같은 주소)는 경고하지 않습니다. 30일 동안 안 잡힌 항목은 지워집니다.\n"
-                + "위치 추정 점검('여기서 재기' 때): 맞음 " + prefs.getInt("locHit", 0) + " · 틀림 " + prefs.getInt("locMiss", 0) + " · 불확실 " + prefs.getInt("locUnsure", 0));
-        btnCollect.setText(collecting() ? "자동 쌓기 중 · " + Math.max(1, (collectUntil - System.currentTimeMillis()) / 60000) + "분 남음 (누르면 끄기)" : "방과 후 자동 쌓기 켜기 (2시간)");
-        styleBtn(btnCollect, collecting() ? ORANGE : NAVY2, collecting() ? NAVY : LIME);
+        // (맨 위 설명 네 줄은 지움, 2026-12-06 사용자)
+        boolean col = collecting();
+        btnCollect.setText(col ? "쌓는 중" : "시작");
+        styleBtn(btnCollect, col ? NAVY2 : LIME, col ? LIME : NAVY);
+        if (col) btnCollect.setBackground(round(NAVY2, 14, LIME));
+        styleBtn(btnCollectStop, col ? ORANGE : NAVY2, col ? WHITE : DIM);
+        collectInfo.setText(col ? Math.max(1, (collectUntil - System.currentTimeMillis()) / 60000) + "분 남음 · 학생이 없을 때 화면을 켠 채 학교를 돌아다니세요"
+                : mode == MODE_WATCH && collectUntil > System.currentTimeMillis() ? "감시 중에는 쉬고, 감시를 멈추면 이어집니다" : "학생이 없을 때 시작하고 돌아다니세요 (2시간 뒤 저절로 멈춤)");
+        styleBtn(btnModePatrol, patrol ? SKY : NAVY2, patrol ? NAVY : WHITE);
+        styleBtn(btnModeFixed, !patrol ? SKY : NAVY2, !patrol ? NAVY : WHITE);
         baseRoomText.setText(roomName(loc()) + (grade == 9 ? "" : patrol ? " 앞" : " 교실"));
         styleGradeButtons(gradeBtns2);
+        styleClassButtons(classBtns2, classRow2);
         if (surveying) {
             btnSurvey.setText("재는 중 " + Math.max(1, (surveyEnd - now + 999) / 1000) + "초 · 가만히 서 계세요");
             btnSurvey.setEnabled(false);
@@ -3571,20 +3696,13 @@ public class MainActivity extends Activity {
                 again.setOnClickListener(v -> { grade = code / 100; room = code % 100;
                     prefs.edit().putInt("grade", grade).putInt("room", room).apply(); startSurvey(true); });
                 r.addView(again, new LinearLayout.LayoutParams(-2, dp(40)));
-            }
-            if (code >= 900) {
-                boolean q = quietZones.contains(code);
-                Button qz = btn(q ? "소리 늦춤 켜짐" : "소리 늦춤 구역", q ? ORANGE : NAVY, q ? NAVY : WHITE);
-                qz.setTextSize(13);
-                qz.setOnClickListener(v -> {
-                    if (quietZones.contains(code)) quietZones.remove(code); else quietZones.add(code);
-                    StringBuilder sb = new StringBuilder();
-                    for (int z : quietZones) sb.append(z).append(',');
-                    prefs.edit().putString("quietZones", sb.toString()).apply();
-                    toast(quietZones.contains(code) ? roomLabel(code) + " 근처에서는 알림을 5초 늦춥니다(카드·기록은 그대로)." : "소리 늦춤을 껐습니다.");
-                    render(System.currentTimeMillis());
-                });
-                r.addView(qz, new LinearLayout.LayoutParams(-2, dp(40)));
+                Button add = btn("누적하기", NAVY, LIME);
+                add.setTextSize(13);
+                add.setOnClickListener(v -> { grade = code / 100; room = code % 100;
+                    prefs.edit().putInt("grade", grade).putInt("room", room).apply(); startSurvey(false); });
+                LinearLayout.LayoutParams alp2 = new LinearLayout.LayoutParams(-2, dp(40));
+                alp2.leftMargin = dp(8);
+                r.addView(add, alp2);
             }
             if (code == ROOM_SCHOOL) {
                 Button see = btn("목록 보기", NAVY, LIME);
@@ -3593,7 +3711,7 @@ public class MainActivity extends Activity {
                 r.addView(see, new LinearLayout.LayoutParams(-2, dp(40)));
             }
             if (code > 0 || code == ROOM_LEGACY) {
-                Button mvB = btn("곳 바꾸기", NAVY, SKY);
+                Button mvB = btn("장소 바꾸기", NAVY, SKY);
                 mvB.setTextSize(13);
                 mvB.setOnClickListener(v -> askPlaceName(to -> moveRoom(code, to)));
                 LinearLayout.LayoutParams mlp2 = new LinearLayout.LayoutParams(-2, dp(40));
@@ -3930,53 +4048,65 @@ public class MainActivity extends Activity {
         // ── 기준 화면 ──
         basePane = new LinearLayout(this);
         basePane.setOrientation(LinearLayout.VERTICAL);
-        baseHead = label("", 15, WHITE, false);
-        baseHead.setPadding(0, dp(14), 0, dp(4));
-        basePane.addView(baseHead);
+        baseHead = label("", 15, WHITE, false); // (설명 네 줄은 지움, 2026-12-06 사용자) 화면에는 안 붙임
+        // ① 감시 방식: 복도 순회 / 교실 고정
+        TextView mh = label("감시 방식", 16, SKY, true);
+        mh.setPadding(dp(4), dp(14), 0, dp(6));
+        basePane.addView(mh);
+        LinearLayout mrow = hrow(0);
+        btnModePatrol = btn("복도 순회", NAVY2, WHITE);
+        btnModeFixed = btn("교실 고정", NAVY2, WHITE);
+        btnModePatrol.setTextSize(17);
+        btnModeFixed.setTextSize(17);
+        btnModePatrol.setOnClickListener(v -> { if (!patrol) togglePatrol(); });
+        btnModeFixed.setOnClickListener(v -> { if (patrol) togglePatrol(); });
+        mrow.addView(btnModePatrol, weighted(dp(54), 0));
+        mrow.addView(btnModeFixed, weighted(dp(54), dp(8)));
+        basePane.addView(mrow);
+        // ② 반 앞에서 기준 재기
+        TextView sth = label("반 앞에서 기준 재기", 16, LIME, true);
+        sth.setPadding(dp(4), dp(16), 0, dp(6));
+        basePane.addView(sth);
         LinearLayout sbox = new LinearLayout(this);
         sbox.setOrientation(LinearLayout.VERTICAL);
         sbox.setPadding(dp(14), dp(12), dp(14), dp(12));
         sbox.setBackground(round(NAVY2, 14, LIME));
-        LinearLayout sr = new LinearLayout(this);
-        sr.setGravity(Gravity.CENTER_VERTICAL);
-        Button sprev = btn("◀", NAVY, WHITE);
-        sprev.setTextSize(20);
-        sprev.setOnClickListener(v -> setRoom(room - 1));
         baseRoomText = label("", 26, WHITE, true);
         baseRoomText.setGravity(Gravity.CENTER);
-        Button snext = btn("▶", NAVY, WHITE);
-        snext.setTextSize(20);
-        snext.setOnClickListener(v -> setRoom(room + 1));
-        sr.addView(sprev, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        sr.addView(baseRoomText, new LinearLayout.LayoutParams(0, -2, 1));
-        sr.addView(snext, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        sbox.addView(sr);
+        sbox.addView(baseRoomText);
         LinearLayout sg = new LinearLayout(this);
         addGradeButtons(sg, gradeBtns2);
         LinearLayout.LayoutParams sglp = new LinearLayout.LayoutParams(-1, -2);
         sglp.topMargin = dp(8);
         sbox.addView(sg, sglp);
+        classRow2 = addClassButtons(classBtns2);
+        LinearLayout.LayoutParams cr2lp = new LinearLayout.LayoutParams(-1, -2);
+        cr2lp.topMargin = dp(6);
+        sbox.addView(classRow2, cr2lp);
         btnSurvey = btn("", LIME, NAVY);
         btnSurvey.setTextSize(19);
         btnSurvey.setOnClickListener(v -> startSurvey(false));
         LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, dp(66));
         svlp.topMargin = dp(10);
         sbox.addView(btnSurvey, svlp);
-        TextView sh = label("학생이 없을 때(방과 후 등) 반 앞마다 재면 기준에 계속 더해집니다. 여러 날 반복할수록 정확해집니다.", 13, DIM, false);
-        sh.setPadding(0, dp(8), 0, 0);
-        sbox.addView(sh);
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(-1, -2);
-        sblp.topMargin = dp(8);
-        basePane.addView(sbox, sblp);
-        btnCollect = btn("", NAVY2, LIME);
-        btnCollect.setTextSize(15);
-        btnCollect.setOnClickListener(v -> toggleCollect());
-        LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(-1, dp(52));
-        cllp.topMargin = dp(10);
-        basePane.addView(btnCollect, cllp);
-        TextView clh = label("반 앞마다 누르기 번거로우면, 학생이 없을 때 이걸 켜고 학교를 돌아다니기만 하세요. 여러 날 하면 교사·학교 기기가 '상시 기기'로 쌓입니다.", 13, DIM, false);
-        clh.setPadding(dp(4), dp(6), dp(4), 0);
-        basePane.addView(clh);
+        basePane.addView(sbox);
+        // ③ 방과 후 자동 쌓기: 시작 / 멈춤
+        TextView ch = label("방과 후 자동 쌓기", 16, LIME, true);
+        ch.setPadding(dp(4), dp(16), 0, dp(6));
+        basePane.addView(ch);
+        LinearLayout crow = hrow(0);
+        btnCollect = btn("시작", LIME, NAVY);
+        btnCollect.setTextSize(17);
+        btnCollect.setOnClickListener(v -> { if (!collecting()) toggleCollect(); });
+        btnCollectStop = btn("멈춤", NAVY2, ORANGE);
+        btnCollectStop.setTextSize(17);
+        btnCollectStop.setOnClickListener(v -> { if (collecting()) toggleCollect(); });
+        crow.addView(btnCollect, weighted(dp(54), 0));
+        crow.addView(btnCollectStop, weighted(dp(54), dp(8)));
+        basePane.addView(crow);
+        collectInfo = label("", 14, DIM, false);
+        collectInfo.setPadding(dp(4), dp(6), dp(4), 0);
+        basePane.addView(collectInfo);
         TextView rlh = label("반별 기준", 16, LIME, true);
         rlh.setPadding(dp(4), dp(16), 0, dp(6));
         basePane.addView(rlh);
@@ -4023,7 +4153,6 @@ public class MainActivity extends Activity {
         btnSound.setTextSize(14);
         btnSound.setOnClickListener(v -> { sound = !sound; prefs.edit().putBoolean("sound", sound).apply(); });
         r2.addView(btnRange, weighted(dp(46), 0));
-        r2.addView(btnSound, weighted(dp(46), dp(10)));
         basePane.addView(r2);
 
         btnPatrol = btn("", NAVY2, WHITE);
@@ -4031,7 +4160,7 @@ public class MainActivity extends Activity {
         btnPatrol.setOnClickListener(v -> togglePatrol());
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(46));
         plp.topMargin = dp(10);
-        basePane.addView(btnPatrol, plp);
+        // (복도 순회 버튼은 맨 위 '감시 방식'으로 옮김)
 
         // 순회 칸: [◀] 3반 앞 [다음 교실 ▶] + 가장 센 새 신호
         patrolBox = new LinearLayout(this);
@@ -4058,6 +4187,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2);
         glp.topMargin = dp(8);
         patrolBox.addView(gr, glp);
+        classRow = addClassButtons(classBtns);
+        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(-1, -2);
+        crlp.topMargin = dp(6);
+        patrolBox.addView(classRow, crlp);
         btnMeasure = btn("", SKY, NAVY);
         btnMeasure.setTextSize(20);
         btnMeasure.setOnClickListener(v -> startMeasure());
@@ -4126,16 +4259,14 @@ public class MainActivity extends Activity {
 
         // 목록 탭: 와이파이 / 블루투스 / 전체
         LinearLayout tabs = hrow(dp(18));
-        tabWifi = btn("", NAVY2, WHITE);
-        tabBle = btn("", NAVY2, WHITE);
-        tabAll = btn("전체", NAVY2, WHITE);
-        for (Button tb : new Button[]{tabWifi, tabBle, tabAll}) tb.setTextSize(15);
-        tabWifi.setOnClickListener(v -> { tab = 1; render(System.currentTimeMillis()); });
-        tabBle.setOnClickListener(v -> { tab = 2; render(System.currentTimeMillis()); });
-        tabAll.setOnClickListener(v -> { tab = 0; render(System.currentTimeMillis()); });
-        tabs.addView(tabWifi, weighted(dp(48), 0));
-        tabs.addView(tabBle, weighted(dp(48), dp(8)));
-        tabs.addView(tabAll, weighted(dp(48), dp(8)));
+        for (int ti = 0; ti < 6; ti++) {
+            final int tt = ti;
+            tabBtns[ti] = btn("", NAVY2, WHITE);
+            tabBtns[ti].setTextSize(13);
+            tabBtns[ti].setPadding(dp(2), 0, dp(2), 0);
+            tabBtns[ti].setOnClickListener(v -> { tab = tt; render(System.currentTimeMillis()); });
+            tabs.addView(tabBtns[ti], weighted(dp(48), ti == 0 ? 0 : dp(5)));
+        }
         main.addView(tabs);
         View gapV = new View(this);
         main.addView(gapV, new LinearLayout.LayoutParams(1, dp(10)));
