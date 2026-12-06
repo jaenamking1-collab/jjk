@@ -3844,7 +3844,7 @@ public class MainActivity extends Activity {
     /** 1m 에서의 대략 세기. 애플 '사용 중' 신호는 송신 세기를 8·12dBm 로 크게 적어 보내 바로 앞도 20~30m 로 나왔다(2026-12-06 집 실측) → -55~-75 사이로 묶는다 */
     static double bleRef(Dev d) {
         // 무선 이어폰은 송신이 약하고 머리가 가려서 귀에 꽂은 채 바로 옆에서도 -70 안팎(2026-12-06 집 실측: 에어팟 바로 앞인데 6m로 나옴)
-        if (isEarphone(d)) return -72;
+        if (isEarphone(d)) return -78; // 실측: 귀에 꽂고 바로 앞 -76~-81
         if (d.txPower < -30 || d.txPower > 20) return -59;
         return Math.max(-75, Math.min(-55, d.txPower - 41));
     }
