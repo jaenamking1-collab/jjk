@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
     final Button[] tabBtns = new Button[6];
     int tab = 0; // 0 전체 · 1 와이파이(공유기) · 2 핫스팟 · 3 휴대폰 · 4 이어폰 · 5 그 밖 블루투스
     static int kindTab(Dev d) {
-        if (d.wifi) return isRandomMac(d) && !d.routerVar && !d.appliance ? 2 : 1;
+        if (d.wifi) return isRandomMac(d) && !d.routerVar && !applianceQuiet(d) ? 2 : 1;
         if ("이어폰".equals(d.typeShort)) return 4;
         if ("휴대폰".equals(d.typeShort) || "애플 기기".equals(d.typeShort) || "삼성 기기".equals(d.typeShort)) return 3;
         return 5;
@@ -632,9 +632,9 @@ public class MainActivity extends Activity {
             // 집 실측(2026-12-06 13:09): 엘지 가전 연결 신호 '[LG_CookTop]cb7e' 등이 임의 주소라 핫스팟으로 떴다.
             // 가전 연결 신호는 이름이 '[' 로 시작하거나 가전 이름(Fridge·A/C 등)이 들어 있다.
             d.appliance = !school && ssid.matches("(?i)^\\[.*|.*(fridge|refrigerator|a/c|aircon|cooktop|washer|dryer|oven|dishwasher|purifier|styler|tv_).*");
-            d.phoneLike = !school && !d.laptop && !d.routerVar && !d.appliance && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
+            d.phoneLike = !school && !d.laptop && !d.routerVar && !applianceQuiet(d) && (d.direct ? ssid.toLowerCase(Locale.ROOT).matches(".*(galaxy|iphone|phone|sm-|redmi|pixel|android).*")
                     : looksLikePhone(ssid, r));
-            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.routerVar ? "공유기 보조 신호 · " : d.appliance ? "가전 연결 신호(냉장고·에어컨 등) · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
+            d.kind = (school ? "스쿨넷(학교 와이파이) · " : d.routerVar ? "공유기 보조 신호 · " : applianceQuiet(d) ? "가전 연결 신호(냉장고·에어컨 등) · " : d.laptop ? "노트북 핫스팟(윈도우 기본 이름) · " : d.phoneLike ? "휴대폰 핫스팟 의심 · " : d.direct ? "와이파이 다이렉트(프린터·TV·화면 공유 등) · " : "와이파이 · ") + (r.frequency >= 5900 ? "6GHz" : r.frequency >= 4900 ? "5GHz" : "2.4GHz");
             feed(d, r.level, seenAt);
             lastWifiResult = now;
         }
@@ -824,7 +824,7 @@ public class MainActivity extends Activity {
                     // 2026-12-06 집 실측: 케이스 연 에어팟(같은 주소)이 처음엔 이어폰 신호, 폰과 떨어지자 이 긴 꼴로만 나왔다.
                     // 시험 중엔 폰을 걷으니 학생 에어팟이 이 꼴로 나온다 → 이어폰과 똑같이(기준 금지·늘 경고) 다룬다.
                     int fl = i + 1 < ap.length ? ap[i + 1] & 0xff : 0;
-                    if (fl >= 20) setType(d, "이어폰", "에어팟·에어태그 등 (애플 '나의 찾기', 주인 폰과 떨어짐)", 2);
+                    if (fl >= 20) setType(d, "이어폰", "에어팟·에어태그·꺼진 아이폰 등 (애플 '나의 찾기', 주인 폰과 떨어짐) · 상태 " + (i + 2 < ap.length ? String.format(Locale.ROOT, "%02X", ap[i + 2] & 0xff) : "?"), 2);
                     else setType(d, "태그", "애플 '나의 찾기' 신호 (주인 폰 곁에 있는 애플 기기)", 1);
                 }
                 else if (t == 0x09) setType(d, "TV·스피커", "애플 TV·스피커 (추정)", 0);
@@ -1041,12 +1041,12 @@ public class MainActivity extends Activity {
         }
         Integer cnt = d.roomCnt.get(b1);
         String again = cnt != null && cnt >= 2 ? " · " + cnt + "번 잼" : "";
-        if (v1 < -85) return "잰 곳 모두 약함 · 아래층·바깥 의심";
+        if (v1 < -85) return "잰 곳 모두 약함 · 위치 판단 어려움 (아래층·바깥일 수 있음)";
         // 세 곳 이상 쟀는데 어디서나 약하고 비슷하면 바닥·벽 너머(아래층 학교·바깥)일 가능성이 크다
         if (m.size() >= 3) {
             double vmin = 0;
             for (double v : m.values()) vmin = Math.min(vmin, v);
-            if (v1 < (d.wifi ? -78 : -75) && v1 - vmin < 6) return "어디서나 약하고 비슷함 · 아래층·바깥 의심 (" + m.size() + "곳 잼)";
+            if (v1 < (d.wifi ? -78 : -75) && v1 - vmin < 6) return "어디서나 약하고 비슷함 · 위치 판단 어려움 (아래층·바깥일 수 있음, " + m.size() + "곳 잼)";
         }
         if (b2 < 0) return "잰 곳: " + roomName(b1) + "뿐 · 옆도 재야 비교됩니다" + again;
         double diff = v1 - v2;
@@ -1121,20 +1121,23 @@ public class MainActivity extends Activity {
             // 교실 무선 영상 공유기(NEXI)는 기본으로 뺀다(고유 주소일 때)
             if (!isRandomMac(d) && isDisplaySharer(d)) return true;
         }
-        if (d.wifi && (d.routerVar || d.appliance)) return true; // 공유기 보조 신호(학생 핫스팟 아님)
+        if (d.wifi && (d.routerVar || applianceQuiet(d))) return true; // 공유기 보조 신호(학생 핫스팟 아님)
         // 고정 주소 공유기가 멀리서 약하게 들락날락하는 것(이웃집·아래층 학교)은 경고하지 않는다. 가까이 센 것(-70 이상)은 그대로 본다(휴대용 와이파이 에그 등).
-        if (d.wifi && !isRandomMac(d) && !d.direct && !Double.isNaN(d.ema) && d.ema < -70) return true;
+        if (d.wifi && !isRandomMac(d) && !d.direct && !Double.isNaN(d.ema) && d.ema < -70 && !nameHintsPhone(d.name)) return true; // 옛 폰은 핫스팟 주소가 고정이라 폰 이름이면 약해도 본다
         RoomBase ig = rooms.get(ROOM_IGNORED);
         if (ig != null && ig.keys.contains(d.key)) return true; // 예전 버전에서 '무시'를 누른 것
         if (!baseline.contains(d.key)) return false;
         return !(d.wifi && isRandomMac(d));
     }
 
-    /** '확인 필요' 사유. null 이면 새 신호(경고) */
+    /** 가전 연결 신호는 이름만으로는 믿지 않는다: 핫스팟 이름을 '[LG_…'로 바꿀 수 있으므로(챗GPT 검증 2026-12-07) 약할 때(-70 미만)만 뺀다 */
+    static boolean applianceQuiet(Dev d) { return d.wifi && d.appliance && !Double.isNaN(d.ema) && d.ema < -70; }
+
     static boolean isEarphone(Dev d) { return !d.wifi && "이어폰".equals(d.typeShort); }
     /** 기준에 넣을 만한 신호인가(무선 이어폰은 넣지 않음) */
     static boolean baseWorthy(Dev d) { return !isEarphone(d); }
 
+    /** '확인 필요' 사유. null 이면 새 신호(경고) */
     String softReason(Dev d, long now) {
         if (isEarphone(d)) return null; // 이어폰은 이름·제조사·주소 바뀜 추정으로 낮추지 않고 늘 경고
         // 임의 주소인데 이름이 영상 공유기(NEXI)면 경고 대신 확인 필요(이름 흉내 가능성을 남겨 둠)
@@ -1679,7 +1682,7 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── 기기 기록장 ─────────────────────────
     // 감시 중 잡힌 모든 주소(스쿨넷 제외)를 주소마다 남긴다: 기기 정보·처음/마지막 시각·위치별 횟수·본 날.
-    // 블루투스는 약 15분마다 주소를 바꾸므로 '반별 켜진 기기 수'는 1분 안에 함께 잡힌 주소 수의 최대로 대략 센다.
+    // 블루투스는 주소를 자주 바꾸므로 '반별 켜진 기기 수'는 1분 안에 함께 잡힌 주소 수의 최대로 대략 센다.
     // 30일 지난 것은 지운다. 태블릿 안에만 두고, 내보내기는 사람이 누를 때만.
 
     static class Sight {
@@ -1888,7 +1891,7 @@ public class MainActivity extends Activity {
             int lc = Integer.parseInt(e.getKey().substring(11));
             s.append(e.getKey(), 0, 10).append(',').append(q(roomName(lc))).append(',').append(e.getValue()[0]).append(',').append(e.getValue()[1]).append('\n');
         }
-        s.append("※ 위치는 그때 앱에서 고른 반(곳)입니다. 블루투스는 주소가 약 15분마다 바뀌어 대수는 대략입니다. 와이파이(핫스팟)는 주소 그대로라 정확합니다.\n\n");
+        s.append("※ 위치는 그때 앱에서 고른 반(곳)입니다. 블루투스는 주소가 자주 바뀌어 대수는 대략입니다. 와이파이(핫스팟)는 주소 그대로라 정확합니다.\n\n");
 
         s.append("② 기기별 기록 (위치 → 처음 본 시각 순)\n");
         s.append("위치,그 위치 처음,그 위치 마지막,그 위치 잡힌 횟수,전체 잡힌 횟수,본 날 수,종류,주소(MAC),이름,기기 정보,그 위치 가장 센 세기(dBm),구분,같은 기기 단서,같은 단서 본 날 수\n");
