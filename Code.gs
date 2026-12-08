@@ -1847,7 +1847,8 @@ function _noticeVsData() {
   const lines = [], gaps = [];
   DIST_SOURCE_IDS.forEach(s => {
     let nts = []; try { nts = (JSON.parse(cache.get('notices_v2_' + s) || '{}').items) || []; } catch (e) {}
-    const n = nts.filter(x => /분배금/.test(x.title || '') && !/전환|변경|정정|상장폐지/.test(x.title || ''))
+    // '안내_종목명' 꼴(ACE 국고채 3년 분기 공지, 3·6·9·12월 5~7일)은 파서가 일부러 빼는 단발 공지 — 대조에서도 뺀다(2026-12-08 오알림).
+    const n = nts.filter(x => /분배금/.test(x.title || '') && !/전환|변경|정정|상장폐지|안내_/.test(x.title || ''))
                  .map(x => ({ d: ymd(x.date), t: x.title })).filter(x => x.d && today - x.d <= 3 * 864e5)
                  .sort((a, b) => b.d - a.d)[0];
     const key = 'NVD_' + s;
