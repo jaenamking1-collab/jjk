@@ -1154,17 +1154,36 @@ impl App {
 
     /// 0.05초마다: 음악·가사 상태를 읽어 목표 크기와 보일 글자를 정한다.
     unsafe fn tick(&mut self) {
-        // 시험용: 이 제목의 일정을 '고치기'로 열어 제목 끝에 ' 고침'을 붙이고 한 시간 늦춰 저장한다(한 번만)
-        static EDIT_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if let Some(ev) = std::env::var("NOTCH_CAT_EDITTEST").ok().and_then(|t| self.caln.events.iter().find(|e| e.title == t).cloned()) {
-            if !EDIT_TEST.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                log(&format!("edittest: 찾음, 원본 id {}자", ev.src.id.len()));
-                self.ent_edit(ev);
-                if let Some(e) = self.ent.as_mut() {
-                    e.insert(" 고침");
-                    e.min = if e.min >= 0 { e.min + 60 } else { e.min };
+        // 시험용(NOTCH_CAT_EDITTEST=제목): 실제 캘린더에서 넣기 → '고치기'(제목 끝 ' 고침', 한 시간 늦춤) → 지우기를 차례로 한다
+        static EDIT_TEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+        static EDIT_VER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); // 고친 때의 받기 번호(그다음 받은 것으로 확인)
+        if let (Ok(t), true) = (std::env::var("NOTCH_CAT_EDITTEST"), self.caln.ready && !self.caln.cals.is_empty()) {
+            use std::sync::atomic::Ordering::Relaxed;
+            let find = |s: &str| self.caln.events.iter().find(|e| e.title == s).cloned();
+            match (EDIT_TEST.load(Relaxed), find(&t), find(&format!("{t} 고침"))) {
+                (0, None, _) => {
+                    let cal = self.caln.cals.iter().position(|c| c.writable && self.caln.accounts.iter().any(|a| *a == c.id)).unwrap_or(0);
+                    log(&format!("edittest: 넣기 캘린더 {cal}"));
+                    let _ = self.cal_tx.send(gcal::Cmd::Add { cal, title: t, day: gcal::today().0 + 1, start: 600, end: -1, school: false });
+                    EDIT_TEST.store(1, Relaxed);
                 }
-                self.ent_save();
+                (0 | 1, Some(ev), _) if !ev.src.id.is_empty() => {
+                    log(&format!("edittest: 고치기 원래 {}분~{}분", ev.start, ev.end));
+                    EDIT_TEST.store(2, Relaxed);
+                    EDIT_VER.store(self.caln.ver, Relaxed);
+                    self.ent_edit(ev);
+                    if let Some(e) = self.ent.as_mut() {
+                        e.insert(" 고침");
+                        e.min += 60;
+                    }
+                    self.ent_save();
+                }
+                (2, _, Some(ev)) if !ev.src.id.is_empty() && self.caln.ver != EDIT_VER.load(Relaxed) => {
+                    log(&format!("edittest: 받은 고친 일정 {}분~{}분, 날 차 {}", ev.start, ev.end, ev.day - gcal::today().0));
+                    EDIT_TEST.store(3, Relaxed);
+                    let _ = self.cal_tx.send(gcal::Cmd::Delete(ev));
+                }
+                _ => {}
             }
         }
         self.ticks += 1;

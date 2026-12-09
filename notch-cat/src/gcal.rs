@@ -140,6 +140,7 @@ pub enum Cmd {
     Add { cal: usize, title: String, day: i64, start: i32, end: i32, school: bool }, // start -1 = 종일, school = 학교일정 색
     Naver { id: String, pw: String }, // 네이버 캘린더 연결(아이디·애플리케이션 비밀번호)
     Edit { ev: Event, title: String, day: i64, start: i32, school: bool }, // 원래 일정(ev.src)을 고친다. 길이는 그대로 둔다
+    Delete(Event), // 원래 일정을 지운다(지금은 시험 뒷정리만 쓴다 — 단추는 없다)
 }
 
 pub fn hex_color(s: &str) -> (f32, f32, f32) {
@@ -251,7 +252,7 @@ pub fn parse_events(body: &str, color: (f32, f32, f32), src: &Src) -> Vec<Event>
 // ── 통신 ──
 
 fn send(c: &HttpClient, method: &str, url: &str, bearer: Option<&str>, body: Option<(&str, &str)>) -> Result<(u16, String)> {
-    let m = match method { "POST" => HttpMethod::Post()?, "PATCH" => HttpMethod::Patch()?, _ => HttpMethod::Get()? };
+    let m = match method { "POST" => HttpMethod::Post()?, "PATCH" => HttpMethod::Patch()?, "DELETE" => HttpMethod::Delete()?, _ => HttpMethod::Get()? };
     let msg = HttpRequestMessage::Create(&m, &Uri::CreateUri(&HSTRING::from(url))?)?;
     if let Some(t) = bearer {
         msg.Headers()?.TryAppendWithoutValidation(&HSTRING::from("Authorization"), &HSTRING::from(format!("Bearer {t}")))?;
@@ -537,6 +538,20 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                             note = format!("일정을 못 고쳤습니다 {e}");
                         }
                     }
+                }
+                Some(Cmd::Delete(ev)) => {
+                    let r = match accts.get(ev.src.acct) {
+                        Some((k, pw)) if k.starts_with(crate::naver::TAG) => crate::naver::delete(&c, &k[crate::naver::TAG.len()..], pw, &ev),
+                        Some((_, refresh)) => match access(&c, &id, &secret, refresh) {
+                            Some(t) => match send(&c, "DELETE", &format!("https://www.googleapis.com/calendar/v3/calendars/{}/events/{}", enc(&ev.src.cal), enc(&ev.src.id)), Some(&t), None) {
+                                Ok((200 | 204, _)) => Ok(()),
+                                r => Err(format!("{:?}", r.map(|x| x.0))),
+                            },
+                            None => Err("구글 연결이 풀렸습니다".into()),
+                        },
+                        None => Err("원래 일정을 찾지 못했습니다".into()),
+                    };
+                    crate::log(&format!("gcal: 일정 지우기 {r:?}"));
                 }
                 _ => {}
             }

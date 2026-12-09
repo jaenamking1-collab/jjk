@@ -249,6 +249,15 @@ pub fn edit(c: &HttpClient, id: &str, pw: &str, ev: &Event, title: &str, day: i6
     }
 }
 
+/// 받은 일정 하나 지우기
+pub fn delete(c: &HttpClient, id: &str, pw: &str, ev: &Event) -> std::result::Result<(), String> {
+    let tag = (!ev.src.etag.is_empty()).then(|| ("If-Match", ev.src.etag.as_str()));
+    match dav(c, "DELETE", &ev.src.id, id, pw, None, None, tag) {
+        Ok((200 | 204, _)) => Ok(()),
+        r => Err(format!("{:?}", r.map(|x| x.0))),
+    }
+}
+
 /// 일정 하나 넣기
 pub fn add(c: &HttpClient, id: &str, pw: &str, url: &str, title: &str, day: i64, start: i32, end: i32, school: bool) -> std::result::Result<String, String> {
     // 아이디는 영숫자만(‘@notch-cat’ 이 붙은 아이디는 네이버가 403 으로 거절했다, 2026-11-13)
