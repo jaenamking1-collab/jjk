@@ -1133,6 +1133,7 @@ public class MainActivity extends Activity {
     /** 가전 연결 신호는 이름만으로는 믿지 않는다: 핫스팟 이름을 '[LG_…'로 바꿀 수 있으므로(챗GPT 검증 2026-12-07) 약할 때(-70 미만)만 뺀다 */
     static boolean applianceQuiet(Dev d) { return d.wifi && d.appliance && !Double.isNaN(d.ema) && d.ema < -70; }
 
+    static boolean isPc(Dev d) { return !d.wifi && "노트북·PC".equals(d.typeShort); }
     static boolean isEarphone(Dev d) { return !d.wifi && "이어폰".equals(d.typeShort); }
     /** 기준에 넣을 만한 신호인가(무선 이어폰은 넣지 않음) */
     static boolean baseWorthy(Dev d) { return !isEarphone(d); }
@@ -1152,6 +1153,8 @@ public class MainActivity extends Activity {
         // 학생 에어팟 전부가 '확인 필요'로 내려가 버린다(2026-12-06 사용자). 시험날 교사 블루투스는 끈다.
         if (vk != null && baseline.contains(vk) && (d.wifi || d.rank < 2)) return d.wifi ? "학교 공유기와 같은 제조사 · 주소는 처음 봄" : "기준 때 있던 기기와 같은 종류 · 주소는 처음 봄";
         if (rotCand.contains(d.key)) return "주소가 바뀐 기준 기기일 수 있음(추정)";
+        // 노트북·PC(블루투스)는 가까이 오래 있어도 경고하지 않는다: 시험 중 학생 노트북은 없고, 교실·교무실 PC 가 경고를 채웠다(2026-12-10 사용자)
+        if (isPc(d)) return "노트북·PC로 보임 · 시험 중 경고하지 않음";
         if (!d.wifi && d.rank == 0 && !closeAndStaying(d, now)) return d.typeShort + "로 보임 · 시험과 거리 먼 기기일 가능성";
         if (noise(d) && !closeAndStaying(d, now)) return "이름·제조사 없음(TV·비콘·기기 조각 등)";
         return null;
@@ -2430,6 +2433,7 @@ public class MainActivity extends Activity {
     }
 
     boolean importantRaw(Dev d, long now) {
+        if (isPc(d)) return false; // 노트북·PC 는 '먼저 볼 것'에도 올리지 않는다(2026-12-10)
         if (nearStay(d, now) || (!d.wifi && noise(d) && closeAndStaying(d, now))) return true;
         if (!present(d, now)) return false;
         double med = recentMed(d, now);
