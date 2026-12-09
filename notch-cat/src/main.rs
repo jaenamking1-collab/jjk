@@ -112,6 +112,7 @@ struct Ent {
     parked: bool,       // 다른 창으로 가서 접어 둔 상태(적던 내용은 남는다)
     cur: usize,         // 글자 칸 커서(글자 수 기준)
     school: bool,       // '학교일정' 단추: 켜면 보라색 학교 일정으로 넣는다
+    edit: Option<gcal::Event>, // 있으면 새로 넣지 않고 이 일정을 고친다(캘린더는 못 바꾼다)
 }
 
 impl Ent {
@@ -917,6 +918,7 @@ enum Hit {
     CalNav(i32), // 달력: 달 넘기기(0 = 오늘로)
     CalDay(i64), // 달력: 날 고르기
     CalEv(i64, usize), // 큰 달력: 그날 j 번째 일정 내용 보기(usize::MAX = 닫기)
+    CalEdit(i64, usize), // 일정 카드의 '고치기'
     CalAdd,      // 달력: 일정 넣기 창
     CalLogin,    // 달력: 구글 계정 연결
     CalNaver,    // 달력: 네이버 캘린더 연결
@@ -1152,6 +1154,19 @@ impl App {
 
     /// 0.05초마다: 음악·가사 상태를 읽어 목표 크기와 보일 글자를 정한다.
     unsafe fn tick(&mut self) {
+        // 시험용: 이 제목의 일정을 '고치기'로 열어 제목 끝에 ' 고침'을 붙이고 한 시간 늦춰 저장한다(한 번만)
+        static EDIT_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if let Some(ev) = std::env::var("NOTCH_CAT_EDITTEST").ok().and_then(|t| self.caln.events.iter().find(|e| e.title == t).cloned()) {
+            if !EDIT_TEST.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log(&format!("edittest: 찾음, 원본 id {}자", ev.src.id.len()));
+                self.ent_edit(ev);
+                if let Some(e) = self.ent.as_mut() {
+                    e.insert(" 고침");
+                    e.min = if e.min >= 0 { e.min + 60 } else { e.min };
+                }
+                self.ent_save();
+            }
+        }
         self.ticks += 1;
         let hotel_ver = self.hotels.lock().unwrap().version;
         if hotel_ver != self.hotel_ver { self.hotel_ver = hotel_ver; self.dirty = true; }
@@ -1306,7 +1321,7 @@ impl App {
                 // 시험용: 연결된 척, 일정이 있는 척
                 let t = gcal::today().0;
                 let ev = |d: i64, s: i32, e: i32, title: &str, place: &str, c: Rgb| gcal::Event { title: title.into(), place: place.into(), day: t + d, start: s, end_day: t + d, end: e, color: c, memo: if place.is_empty() { String::new() } else { "준비물: 노트북, 지난 회의록
-끝나고 점심".into() } };
+끝나고 점심".into() }, src: gcal::Src { cal: "demo@example.com".into(), id: "demo".into(), ..Default::default() } };
                 let (blue, green, red) = ((0.26, 0.52, 0.96), (0.2, 0.71, 0.47), (0.92, 0.3, 0.26));
                 let ci = |ac: usize, id: &str, name: &str, color: Rgb| gcal::CalInfo { account: ac, id: id.into(), name: name.into(), color, writable: true };
                 self.caln = gcal::Cal { ready: true, accounts: vec!["demo@example.com".into(), "네이버 demo".into()],
@@ -2296,6 +2311,7 @@ impl App {
                     let row = |e: &gcal::Event, x0: f32, y: f32, rw: f32, tall: bool| row_at(e, x0, y, rw, tall, false);
                     let mut hits = Vec::new();
                     let mut pop_hit = None;
+                    let mut edit_hit = None;
                     if self.cal_big {
                         // 큰 판: 한 달 여섯 줄, 칸마다 숫자 아래 일정 제목(넘치면 '+n')
                         let cw = (r - l) / 7.0;
@@ -2363,7 +2379,9 @@ impl App {
                                 let memo: String = e.memo.chars().take(300).collect();
                                 let th = g.para(&e.title, &g.f_body, 0.0, 0.0, iw, FG, 0.0).max(18.0);
                                 let mh = if memo.is_empty() { 0.0 } else { g.para(&memo, &g.f_small, 0.0, 0.0, iw, FG, 0.0) + 8.0 };
-                                let ph = (14.0 + th + 6.0 + 20.0 + if e.place.is_empty() { 0.0 } else { 20.0 } + mh + if evs.len() > 1 { 20.0 } else { 0.0 } + 12.0).min(bottom - y0);
+                                // 고칠 수 있는 일정(쓸 수 있는 캘린더, 네이버 되풀이 일정은 빼고)이면 '고치기' 단추
+                                let can = !e.src.id.is_empty() && !e.src.ics.contains("RRULE") && cal.cals.iter().any(|c| c.account == e.src.acct && c.id == e.src.cal && c.writable);
+                                let ph = (14.0 + th + 6.0 + 20.0 + if e.place.is_empty() { 0.0 } else { 20.0 } + mh + if evs.len() > 1 { 20.0 } else { 0.0 } + if can { 30.0 } else { 0.0 } + 12.0).min(bottom - y0);
                                 let py = cy0.max(y0).min(bottom - ph);
                                 let dl = |z: i64| { let (_, m, d) = gcal::ymd(z); format!("{m}월 {d}일 ({})", gcal::WEEK[gcal::weekday(z)]) };
                                 let hm = |m: i32| format!("{}:{:02}", m / 60, m % 60);
@@ -2393,6 +2411,12 @@ impl App {
                                 }
                                 if evs.len() > 1 {
                                     g.text(&format!("{}/{} · 누르면 다음 일정", pj + 1, evs.len()), &g.f_tiny, px + 24.0, yy + 2.0, iw, FG, a * 0.45, Align::Left);
+                                }
+                                if can {
+                                    let b = [px + pw - 84.0, py + ph - 36.0, px + pw - 14.0, py + ph - 12.0];
+                                    g.rrect(b[0], b[1], b[2] - b[0], 24.0, 12.0, LIME, a * if over(b) { 1.0 } else { 0.88 });
+                                    g.text("고치기", &g.f_tiny, b[0], b[1] + 5.0, b[2] - b[0], PUPIL, a, Align::Center);
+                                    edit_hit = Some((b, Hit::CalEdit(pz, pj)));
                                 }
                                 pop_hit = Some(([px, py, px + pw, py + ph], Hit::CalEv(pz, if evs.len() > 1 { (pj + 1) % evs.len() } else { usize::MAX })));
                             }
@@ -2517,6 +2541,9 @@ impl App {
                     self.hits.extend(hits);
                     if let Some(p) = pop_hit.filter(|_| live) {
                         self.hits.insert(0, p); // 카드가 칸 위에 있으니 먼저 잡는다
+                    }
+                    if let Some(p) = edit_hit.filter(|_| live) {
+                        self.hits.insert(0, p); // 단추는 카드보다 먼저
                     }
                     // '＋ 계정'을 누르면: 구글 / 네이버 고르기(달력 위에 덮는다)
                     if let (Some(mx0), true) = (menu_at, self.acct_menu) {
@@ -2994,7 +3021,17 @@ impl App {
         let cals = &self.caln.cals;
         let cal = cals.iter().position(|c| c.writable && self.caln.accounts.iter().any(|a| *a == c.id)).or_else(|| cals.iter().position(|c| c.writable)).unwrap_or(0);
         self.hf = None; // ponytail: 물방울 칸은 한 번에 하나 — 적던 숙소 칸은 버린다
-        self.ent = Some(Ent { text: String::new(), comp: String::new(), day, min, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, cur: 0, school: false });
+        self.ent = Some(Ent { text: String::new(), comp: String::new(), day, min, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, cur: 0, school: false, edit: None });
+        self.drop.target = 1.0;
+        self.ent_focus();
+    }
+
+    /// 일정 카드의 '고치기': 넣기 칸을 그 일정 내용으로 채워 연다(적던 칸은 버린다)
+    unsafe fn ent_edit(&mut self, ev: gcal::Event) {
+        let cal = self.caln.cals.iter().position(|c| c.account == ev.src.acct && c.id == ev.src.cal).unwrap_or(usize::MAX);
+        self.hf = None;
+        let text = ev.title.clone();
+        self.ent = Some(Ent { cur: text.chars().count(), text, comp: String::new(), day: ev.day, min: ev.start, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, school: ev.color == gcal::SCHOOL, edit: Some(ev) });
         self.drop.target = 1.0;
         self.ent_focus();
     }
@@ -3172,6 +3209,20 @@ impl App {
             self.face.slow_blink(300);
             return;
         }
+        if let Some(ev) = e.edit.clone() {
+            let _ = self.cal_tx.send(gcal::Cmd::Edit { ev: ev.clone(), title: title.clone(), day: e.day, start: e.min, school: e.school });
+            // 받아 오기 전에도 바로 보이게 달력의 그 일정을 먼저 바꾼다
+            let (end_day, end) = gcal::moved_end(&ev, e.day, e.min);
+            let base = self.caln.cals.iter().find(|c| c.account == ev.src.acct && c.id == ev.src.cal).map_or(ev.color, |c| c.color);
+            let color = if e.school { gcal::SCHOOL } else if ev.color == gcal::SCHOOL { base } else { ev.color };
+            for x in self.caln.events.iter_mut().filter(|x| x.src == ev.src && x.day == ev.day) {
+                (x.title, x.day, x.start, x.end_day, x.end, x.color) = (title.clone(), e.day, e.min, end_day, end, color);
+            }
+            self.saved_hold = Some(Instant::now() + Duration::from_secs(5));
+            self.cal_sel = e.day;
+            self.face.happy(900);
+            return self.ent_close();
+        }
         if e.cals.is_empty() {
             self.face.slow_blink(300); // 넣을 곳을 하나도 안 골랐다
             return;
@@ -3181,7 +3232,7 @@ impl App {
             // 받아 오기 전에도 바로 보이게 달력에 먼저 그린다(다음 받기 때 진짜 것으로 바뀐다)
             let color = if e.school { gcal::SCHOOL } else { self.caln.cals.get(cal).map_or(LIME, |c| c.color) };
             let (end_day, end) = if e.min < 0 { (e.day, -1) } else { (e.day + (e.min + 60) as i64 / 1440, (e.min + 60) % 1440) };
-            self.caln.events.push(gcal::Event { title: title.clone(), place: String::new(), day: e.day, start: e.min, end_day, end, color, memo: String::new() });
+            self.caln.events.push(gcal::Event { title: title.clone(), day: e.day, start: e.min, end_day, end, color, ..Default::default() });
         }
         gcal::dedup(&mut self.caln.events); // 두 곳에 넣어도 달력에는 하나
         self.saved_hold = Some(Instant::now() + Duration::from_secs(5));
@@ -4696,7 +4747,7 @@ impl App {
                 }
             }
         }
-        let multi = self.acct_cals().len() >= 2;
+        let multi = e.edit.is_none() && self.acct_cals().len() >= 2; // 고칠 때는 캘린더를 못 바꾼다
         if let Some(c) = self.caln.cals.get(e.cals.first().copied().unwrap_or(usize::MAX)).filter(|_| !multi) {
             let name = if c.name.is_empty() { c.id.clone() } else { c.name.clone() };
             let nw = g.measure(&name, &g.f_tiny).min(150.0);
@@ -4734,7 +4785,7 @@ impl App {
         }
         let sb = [r - 64.0, y2, r, y2 + 24.0];
         g.rrect(sb[0], sb[1], 64.0, 24.0, 12.0, LIME, a * if over(sb) { 1.0 } else { 0.88 });
-        g.text("저장", &g.f_bar, sb[0], sb[1] + 3.0, 64.0, PUPIL, a, Align::Center);
+        g.text(if e.edit.is_some() { "고침" } else { "저장" }, &g.f_bar, sb[0], sb[1] + 3.0, 64.0, PUPIL, a, Align::Center);
         hits.push((sb, Hit::EntSave));
         // 3줄: 날 · 시각 고르기
         let y3 = top + 82.0;
@@ -5093,6 +5144,11 @@ impl App {
                 }
             }
             Hit::CalAdd => self.ent_open(),
+            Hit::CalEdit(z, j) => {
+                if let Some(ev) = self.caln.on(z).get(j).map(|e| (*e).clone()) {
+                    self.ent_edit(ev);
+                }
+            }
             Hit::EntField => {
                 let g = &self.g;
                 let l = WIN_W / 2.0 - ENT_W / 2.0 + 18.0 + 12.0; // 글자가 시작하는 곳(draw_entry 와 같다)
@@ -5140,6 +5196,7 @@ impl App {
                     e.school = !e.school;
                 }
             }
+            Hit::EntCal if self.ent.as_ref().is_some_and(|e| e.edit.is_some()) => {}
             Hit::EntCal => {
                 let w: Vec<usize> = self.caln.cals.iter().enumerate().filter(|(_, c)| c.writable).map(|(i, _)| i).collect();
                 if let Some(e) = self.ent.as_mut() {
@@ -5187,7 +5244,7 @@ impl App {
             }
             _ => {}
         }
-        if matches!(hit, Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose) {
+        if matches!(hit, Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalEdit(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose) {
             self.dirty = true;
             return;
         }
@@ -5240,7 +5297,7 @@ impl App {
             Hit::Line(t) => Cmd::Seek(t as i64),
             Hit::Shuffle => Cmd::Shuffle,
             Hit::Repeat => Cmd::Repeat,
-            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelToggle(_) | Hit::HfField(_) | Hit::HfSave | Hit::HfClose | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
+            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalEdit(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelToggle(_) | Hit::HfField(_) | Hit::HfSave | Hit::HfClose | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
         };
         let _ = self.tx.send(cmd);
     }

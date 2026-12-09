@@ -81,7 +81,17 @@ pub fn today() -> (i64, i32) {
 
 // ── 받은 것 ──
 
-#[derive(Clone, Debug, PartialEq)]
+/// 일정의 원본(고칠 때 쓴다). 구글: 캘린더 id·일정 id. 네이버: 캘린더 주소·일정 파일 주소(id)·etag·원본 ics.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Src {
+    pub acct: usize, // 계정 번호(load_accounts 순서)
+    pub cal: String,
+    pub id: String,
+    pub etag: String,
+    pub ics: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Event {
     pub title: String,
     pub place: String,
@@ -91,6 +101,7 @@ pub struct Event {
     pub end: i32,
     pub color: (f32, f32, f32),
     pub memo: String, // 설명(태그를 걷어 낸 글)
+    pub src: Src,
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +139,7 @@ pub enum Cmd {
     Refresh,
     Add { cal: usize, title: String, day: i64, start: i32, end: i32, school: bool }, // start -1 = 종일, school = 학교일정 색
     Naver { id: String, pw: String }, // 네이버 캘린더 연결(아이디·애플리케이션 비밀번호)
+    Edit { ev: Event, title: String, day: i64, start: i32, school: bool }, // 원래 일정(ev.src)을 고친다. 길이는 그대로 둔다
 }
 
 pub fn hex_color(s: &str) -> (f32, f32, f32) {
@@ -194,8 +206,32 @@ pub fn google_body(title: &str, day: i64, start: i32, end: i32, last_day: i64, s
     b
 }
 
+/// 고친 일정의 새 끝. 원래 길이(종일이면 날 수, 시각이면 분)를 그대로 둔다. → (끝 날, 끝 분)
+pub fn moved_end(ev: &Event, day: i64, start: i32) -> (i64, i32) {
+    if start < 0 {
+        let span = if ev.start < 0 { ev.end_day - ev.day } else { 0 };
+        return (day + span, -1);
+    }
+    let len = if ev.start < 0 { 60 } else { ((ev.end_day - ev.day) * 1440) as i32 + ev.end - ev.start };
+    let t = day * 1440 + (start + len.max(1)) as i64;
+    (t.div_euclid(1440), t.rem_euclid(1440) as i32)
+}
+
+/// 구글에 보낼 고침(PATCH). 학교일정을 끄면 색을 원래 캘린더 색으로 돌린다.
+pub fn edit_body(ev: &Event, title: &str, day: i64, start: i32, school: bool) -> Value {
+    let (ed, em) = moved_end(ev, day, start);
+    let mut b = google_body(title, day, start, -1, ed, school);
+    if start >= 0 {
+        b["end"]["dateTime"] = json!(rfc3339(ed, em));
+    }
+    if !school && ev.color == SCHOOL {
+        b["colorId"] = Value::Null;
+    }
+    b
+}
+
 /// 일정 목록 응답 → 일정들
-pub fn parse_events(body: &str, color: (f32, f32, f32)) -> Vec<Event> {
+pub fn parse_events(body: &str, color: (f32, f32, f32), src: &Src) -> Vec<Event> {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
     let mut out = Vec::new();
     for e in v["items"].as_array().into_iter().flatten() {
@@ -207,7 +243,7 @@ pub fn parse_events(body: &str, color: (f32, f32, f32)) -> Vec<Event> {
         if s0 < 0 {
             d1 -= 1; // 종일 일정의 끝 날짜는 '다음 날'로 온다
         }
-        out.push(Event { title: e["summary"].as_str().unwrap_or("(제목 없음)").to_string(), place: e["location"].as_str().unwrap_or("").to_string(), day: d0, start: s0, end_day: d1.max(d0), end: e1, color: e["colorId"].as_str().and_then(event_color).unwrap_or(color), memo: plain(e["description"].as_str().unwrap_or("")) });
+        out.push(Event { title: e["summary"].as_str().unwrap_or("(제목 없음)").to_string(), place: e["location"].as_str().unwrap_or("").to_string(), day: d0, start: s0, end_day: d1.max(d0), end: e1, color: e["colorId"].as_str().and_then(event_color).unwrap_or(color), memo: plain(e["description"].as_str().unwrap_or("")), src: Src { id: e["id"].as_str().unwrap_or("").into(), ..src.clone() } });
     }
     out
 }
@@ -478,6 +514,30 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                         _ => note = "일정을 넣을 캘린더에 연결되어 있지 않습니다".into(),
                     } }
                 }
+                Some(Cmd::Edit { ev, title, day, start, school }) => {
+                    let r = match accts.get(ev.src.acct) {
+                        Some((k, pw)) if k.starts_with(crate::naver::TAG) => crate::naver::edit(&c, &k[crate::naver::TAG.len()..], pw, &ev, &title, day, start, school),
+                        Some((_, refresh)) if !ev.src.id.is_empty() => match access(&c, &id, &secret, refresh) {
+                            Some(t) => {
+                                let u = format!("https://www.googleapis.com/calendar/v3/calendars/{}/events/{}", enc(&ev.src.cal), enc(&ev.src.id));
+                                match send(&c, "PATCH", &u, Some(&t), Some((&edit_body(&ev, &title, day, start, school).to_string(), "application/json"))) {
+                                    Ok((200, _)) => Ok(()),
+                                    Ok((st, b)) => Err(format!("({st}) {}", b.chars().take(80).collect::<String>())),
+                                    Err(e) => Err(e.to_string()),
+                                }
+                            }
+                            None => Err("구글 연결이 풀렸습니다".into()),
+                        },
+                        _ => Err("원래 일정을 찾지 못했습니다".into()),
+                    };
+                    match r {
+                        Ok(()) => crate::log("gcal: 일정 고침"),
+                        Err(e) => {
+                            crate::log(&format!("gcal: 일정 못 고침 {e}"));
+                            note = format!("일정을 못 고쳤습니다 {e}");
+                        }
+                    }
+                }
                 _ => {}
             }
             // 받기: 지난달 1일부터 6주 뒤까지
@@ -493,7 +553,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                         Ok(list) => {
                             for k in list {
                                 let info = CalInfo { account: ai, id: k.url, name: k.name, color: hex_color(&k.color), writable: k.writable };
-                                match crate::naver::events(&c, nid, refresh, &info.id, from, to, info.color) {
+                                match crate::naver::events(&c, nid, refresh, &info.id, from, to, info.color, ai) {
                                     Ok(v) => events.extend(v),
                                     Err(e) => {
                                         crate::log(&format!("gcal: 네이버 일정 받기 실패 {e}"));
@@ -562,7 +622,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                         let pu = if page.is_empty() { u.clone() } else { format!("{u}&pageToken={}", enc(&page)) };
                         match send(&c, "GET", &pu, Some(&tok), None) {
                             Ok((200, b)) => {
-                                events.extend(parse_events(&b, info.color));
+                                events.extend(parse_events(&b, info.color, &Src { acct: ai, cal: info.id.clone(), ..Default::default() }));
                                 page = serde_json::from_str::<Value>(&b).ok().and_then(|v| v["nextPageToken"].as_str().map(String::from)).unwrap_or_default();
                                 if page.is_empty() {
                                     break;
@@ -643,7 +703,7 @@ mod tests {
 
     #[test]
     fn dedup_across_calendars() {
-        let e = |t: &str, d: i64, s: i32| Event { title: t.into(), place: String::new(), day: d, start: s, end_day: d, end: s + 60, color: (0.0, 0.0, 0.0), memo: String::new() };
+        let e = |t: &str, d: i64, s: i32| Event { title: t.into(), place: String::new(), day: d, start: s, end_day: d, end: s + 60, ..Default::default() };
         let mut v = vec![e("치과 예약", 1, 600), e("치과예약", 1, 600), e("치과 예약", 1, 600), e("치과 예약", 2, 600), e("치과 예약", 1, 660)];
         dedup(&mut v);
         assert_eq!(v.iter().map(|x| (x.day, x.start)).collect::<Vec<_>>(), vec![(1, 600), (2, 600), (1, 660)]);
@@ -655,7 +715,7 @@ mod tests {
             {"summary":"회의","location":"3층","start":{"dateTime":"2026-11-12T10:00:00+09:00"},"end":{"dateTime":"2026-11-12T10:30:00+09:00"}},
             {"summary":"여행","start":{"date":"2026-11-13"},"end":{"date":"2026-11-15"}},
             {"status":"cancelled","start":{"date":"2026-11-13"},"end":{"date":"2026-11-14"}}]}"#;
-        let e = parse_events(b, (1.0, 0.0, 0.0));
+        let e = parse_events(b, (1.0, 0.0, 0.0), &Src::default());
         let d = days(2026, 11, 12);
         assert_eq!(e.len(), 2);
         assert_eq!((e[0].day, e[0].start, e[0].end, e[0].place.as_str()), (d, 600, 630, "3층"));
@@ -666,5 +726,19 @@ mod tests {
         assert_eq!(dec("a%20b%2F%EA%B0%80+c"), "a b/가 c");
         assert_eq!(b64url("eyJlbWFpbCI6ImFAYi5jb20ifQ"), br#"{"email":"a@b.com"}"#.to_vec());
         assert_eq!(hex_color("#ff0000"), (1.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn edit_keeps_length() {
+        let d = days(2026, 12, 9);
+        let ev = Event { day: d, start: 600, end_day: d, end: 720, color: SCHOOL, ..Default::default() };
+        assert_eq!(moved_end(&ev, d + 1, 1380), (d + 2, 60)); // 2시간 그대로, 자정을 넘김
+        let b = edit_body(&ev, "새 제목", d + 1, 1380, false);
+        assert_eq!(b["end"]["dateTime"], "2026-12-11T01:00:00+09:00");
+        assert!(b["colorId"].is_null() && b.as_object().unwrap().contains_key("colorId")); // 학교 색을 뗐다
+        let all = Event { day: d, start: -1, end_day: d + 2, end: -1, ..Default::default() };
+        assert_eq!(edit_body(&all, "x", d + 5, -1, true)["end"]["date"], "2026-12-17"); // 사흘 그대로
+        let v = parse_events(r#"{"items":[{"id":"abc","summary":"a","start":{"date":"2026-12-09"},"end":{"date":"2026-12-10"}}]}"#, (0.0, 0.0, 0.0), &Src { acct: 1, cal: "k".into(), ..Default::default() });
+        assert_eq!((v[0].src.acct, v[0].src.cal.as_str(), v[0].src.id.as_str()), (1, "k", "abc"));
     }
 }

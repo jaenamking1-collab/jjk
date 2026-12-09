@@ -139,26 +139,30 @@ fn zstamp(day: i64, min: i32) -> String {
 }
 
 /// 한 캘린더의 from~to 일정
-pub fn events(c: &HttpClient, id: &str, pw: &str, url: &str, from: i64, to: i64, color: (f32, f32, f32)) -> std::result::Result<Vec<Event>, String> {
+pub fn events(c: &HttpClient, id: &str, pw: &str, url: &str, from: i64, to: i64, color: (f32, f32, f32), acct: usize) -> std::result::Result<Vec<Event>, String> {
     let (a, b) = (zstamp(from, 0), zstamp(to + 1, 0));
     let q = format!(
-        r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{a}" end="{b}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#
+        r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{a}" end="{b}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#
     );
     match dav(c, "REPORT", url, id, pw, Some("1"), Some((&q, XML)), None) {
         Ok((207, body)) => {
             let resps = elems(&body, "response");
-            let mut datas: Vec<String> = elems(&body, "calendar-data").iter().map(|d| unxml(d)).filter(|d| d.contains("BEGIN:")).collect();
+            let mut datas = items(&body);
             let first = datas.len();
             let hrefs: Vec<String> = resps.iter().filter_map(|r| elems(r, "href").into_iter().next()).map(unxml).filter(|h| !url.ends_with(h.as_str())).collect();
             if datas.is_empty() && !hrefs.is_empty() {
                 // 목록만 주고 내용은 안 주는 서버: 주소로 한 번에 다시 받는다
                 let hs: String = hrefs.iter().map(|h| format!("<d:href>{}</d:href>", h.replace('&', "&amp;"))).collect();
-                let q = format!(r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop>{hs}</c:calendar-multiget>"#);
+                let q = format!(r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop>{hs}</c:calendar-multiget>"#);
                 if let Ok((207, b)) = dav(c, "REPORT", url, id, pw, Some("1"), Some((&q, XML)), None) {
-                    datas = elems(&b, "calendar-data").iter().map(|d| unxml(d)).filter(|d| d.contains("BEGIN:")).collect();
+                    datas = items(&b);
                 }
             }
-            let ev: Vec<Event> = datas.iter().flat_map(|d| parse_ics(d, color, from, to)).collect();
+            // 일정마다 원본(파일 주소·etag·ics)을 달아 둔다: 고칠 때 그대로 되돌려 보낸다
+            let ev: Vec<Event> = datas.iter().flat_map(|(h, tag, d)| {
+                let src = gcal::Src { acct, cal: url.to_string(), id: h.clone(), etag: tag.clone(), ics: d.clone() };
+                parse_ics(d, color, from, to).into_iter().map(move |e| Event { src: src.clone(), ..e })
+            }).collect();
             let mut line = format!("naver: 일정 응답 {} 자료 {}(처음 {first}) 일정 {}", resps.len(), datas.len(), ev.len());
             if ev.is_empty() {
                 // 정말 비었나, 받는 방법이 틀렸나: 캘린더 안 전체 개수와 응답 앞부분을 남긴다(제목은 안 나온다)
@@ -170,6 +174,77 @@ pub fn events(c: &HttpClient, id: &str, pw: &str, url: &str, from: i64, to: i64,
             Ok(ev)
         }
         Ok((st, _)) => Err(format!("{st}")),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// 응답 하나하나 → (파일 주소, etag, ics). 내용이 없는 응답은 뺀다.
+fn items(body: &str) -> Vec<(String, String, String)> {
+    elems(body, "response").into_iter().filter_map(|r| {
+        let d = unxml(elems(r, "calendar-data").into_iter().next()?);
+        let h = unxml(elems(r, "href").into_iter().next().unwrap_or(""));
+        let h = if h.starts_with("http") { h } else { format!("{ROOT}{h}") };
+        d.contains("BEGIN:").then(|| (h, elems(r, "getetag").into_iter().next().map(unxml).unwrap_or_default(), d))
+    }).collect()
+}
+
+fn esc(s: &str) -> String {
+    s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace('\n', "\\n")
+}
+
+fn when(day: i64, start: i32, ed: i64, em: i32) -> String {
+    if start < 0 {
+        let ds = |z: i64| { let (y, m, d) = gcal::ymd(z); format!("{y:04}{m:02}{d:02}") };
+        format!("DTSTART;VALUE=DATE:{}\r\nDTEND;VALUE=DATE:{}", ds(day), ds(ed + 1))
+    } else {
+        format!("DTSTART:{}\r\nDTEND:{}", zstamp(day, start), zstamp(ed, em))
+    }
+}
+
+/// 원본 ics 에서 제목·시각·학교 색만 바꾼다(나머지 — 알림·설명·장소 — 는 그대로). 되풀이 일정은 None.
+pub fn edit_ics(ics: &str, title: &str, day: i64, start: i32, ed: i64, em: i32, school: bool) -> Option<String> {
+    // 접힌 줄을 펴고 고친다(펴도 같은 뜻이다)
+    let mut lines: Vec<String> = Vec::new();
+    for raw in ics.split('\n') {
+        let l = raw.trim_end_matches('\r');
+        match lines.last_mut() {
+            Some(last) if l.starts_with([' ', '\t']) => last.push_str(&l[1..]),
+            _ => lines.push(l.to_string()),
+        }
+    }
+    let name = |l: &str| l.split([':', ';']).next().unwrap_or("").to_ascii_uppercase();
+    if lines.iter().any(|l| matches!(name(l).as_str(), "RRULE" | "RECURRENCE-ID")) || lines.iter().filter(|l| *l == "BEGIN:VEVENT").count() != 1 {
+        return None;
+    }
+    let (mut out, mut depth) = (Vec::new(), 0); // depth: VEVENT 바로 안이면 1(VALARM 안은 2)
+    for l in lines {
+        if l == "BEGIN:VEVENT" || (depth > 0 && l.starts_with("BEGIN:")) {
+            depth += 1;
+        } else if depth == 1 && l == "END:VEVENT" {
+            out.push(format!("{}\r\nSUMMARY:{}", when(day, start, ed, em), esc(title)));
+            if school {
+                out.push("COLOR:purple\r\nCATEGORIES:학교".into());
+            }
+            depth = 0;
+        } else if depth > 1 && l.starts_with("END:") {
+            depth -= 1;
+        } else if depth == 1 && (matches!(name(&l).as_str(), "DTSTART" | "DTEND" | "DURATION" | "SUMMARY" | "COLOR") || l == "CATEGORIES:학교") {
+            continue;
+        }
+        out.push(l);
+    }
+    Some(out.join("\r\n") + "\r\n")
+}
+
+/// 받은 일정 하나 고치기: 같은 주소·같은 UID 로 덮어쓴다. etag 가 다르면(그새 다른 곳에서 고쳤으면) 네이버가 거절한다.
+pub fn edit(c: &HttpClient, id: &str, pw: &str, ev: &Event, title: &str, day: i64, start: i32, school: bool) -> std::result::Result<(), String> {
+    let (ed, em) = gcal::moved_end(ev, day, start);
+    let ics = edit_ics(&ev.src.ics, title, day, start, ed, em, school).ok_or("되풀이 일정은 네이버 캘린더에서 고쳐 주세요")?;
+    let tag = (!ev.src.etag.is_empty()).then(|| ("If-Match", ev.src.etag.as_str()));
+    match dav(c, "PUT", &ev.src.id, id, pw, None, Some((&ics, "text/calendar")), tag) {
+        Ok((200 | 201 | 204, _)) => Ok(()),
+        Ok((412, _)) => Err("그새 다른 곳에서 바뀌었습니다. 다시 받은 뒤 고쳐 주세요".into()),
+        Ok((st, b)) => Err(format!("({st}) {}", b.chars().take(80).collect::<String>())),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -405,6 +480,7 @@ pub fn parse_ics(ics: &str, color: (f32, f32, f32), from: i64, to: i64) -> Vec<E
             end: e1,
             color: get("COLOR").and_then(css_color).unwrap_or(color),
             memo: get("DESCRIPTION").map(untext).unwrap_or_default(),
+            src: Default::default(),
         };
         if let Some(r) = get("RECURRENCE-ID").and_then(dt) {
             moved.push((uid.clone(), r.0));
@@ -485,6 +561,20 @@ mod tests {
     }
 
     #[test]
+    fn edits_ics() {
+        let d = gcal::days(2026, 12, 9);
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x1\r\nDTSTART:20261209T010000Z\r\nDTEND:20261209T020000Z\r\nSUMMARY:옛 제목\r\nCOLOR:purple\r\nCATEGORIES:학교\r\nDESCRIPTION:긴 설명\r\n 이어짐\r\nBEGIN:VALARM\r\nTRIGGER:-PT10M\r\nDESCRIPTION:알림\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let out = edit_ics(ics, "새, 제목", d + 1, 600, d + 1, 660, false).unwrap();
+        let ev = parse_ics(&out, (0.0, 0.0, 0.0), d - 5, d + 5);
+        assert_eq!((ev.len(), ev[0].title.as_str(), ev[0].day, ev[0].start, ev[0].end, ev[0].memo.as_str()), (1, "새, 제목", d + 1, 600, 660, "긴 설명이어짐"));
+        assert!(out.contains("UID:x1") && out.contains("TRIGGER:-PT10M") && out.contains("DESCRIPTION:알림") && !out.contains("purple") && !out.contains("학교"));
+        assert_eq!(parse_ics(&edit_ics(ics, "t", d, -1, d, -1, true).unwrap(), (0.0, 0.0, 0.0), d - 5, d + 5)[0].color, gcal::SCHOOL);
+        assert_eq!(edit_ics("BEGIN:VEVENT\r\nUID:r\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT", "t", d, -1, d, -1, false), None);
+        let x = r#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/c/u/1/a.ics</d:href><d:propstat><d:prop><d:getetag>&quot;e1&quot;</d:getetag><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>"#;
+        assert_eq!(items(x), vec![("https://caldav.calendar.naver.com/c/u/1/a.ics".to_string(), "\"e1\"".to_string(), "BEGIN:VCALENDAR".to_string())]);
+    }
+
+    #[test]
     #[ignore] // 화면: 입력 창이 뜨는지(밖에서 창을 닫으면 None)
     fn dialog_opens() {
         assert_eq!(ask(0), None);
@@ -508,7 +598,7 @@ mod tests {
             let Some(id) = k.strip_prefix(TAG) else { continue };
             for cal in calendars(&c, id, &pw).unwrap() {
                 println!("캘린더 {} 쓰기 {} {}", cal.name, cal.writable, cal.url.rsplit('/').nth(1).unwrap_or(""));
-                match events(&c, id, &pw, &cal.url, now - 45, now + 70, (0.0, 0.0, 0.0)) {
+                match events(&c, id, &pw, &cal.url, now - 45, now + 70, (0.0, 0.0, 0.0), 0) {
                     Ok(v) => println!("  일정 {}", v.len()),
                     Err(e) => println!("  실패 {e}"),
                 }
