@@ -1565,7 +1565,7 @@ public class MainActivity extends Activity {
             rebuildBaseline();
             saveRooms();
             prefs.edit().putBoolean("askedImport", true).apply();
-            toast("가져왔습니다. 기준 " + baseCount() + "개, " + rooms.size() + "곳.");
+            toast("가져왔습니다. 기준 " + splitCount(baseline) + ", " + rooms.size() + "곳.");
             setPage(1);
         } catch (Exception e) { toast("가져오지 못했습니다."); }
     }
@@ -2257,7 +2257,7 @@ public class MainActivity extends Activity {
 
         baseInfo.setText("● 블루투스 " + (!btOn ? "꺼짐" : bleFail != 0 ? "검색 실패(재시작 중)" : !bleRunning ? "멈춤" : bleQuiet ? "검색 중·최근 수신 없음" : "정상")
                 + "   ● 와이파이 " + (wifiOk ? "정상 (" + (now - lastWifiFresh) / 1000 + "초 전 갱신)" : wifi != null && !wifi.isWifiEnabled() ? "꺼짐" : "늦음")
-                + "   · 기준 " + baseCount() + "개");
+                + "   · 기준 " + splitCount(baseline));
         baseInfo.setTextColor(healthy ? LIME : ORANGE);
         String t = "";
         if (Build.VERSION.SDK_INT >= 29 && wifiThrottled && now - lastWifiScanOk > 40_000)
@@ -3726,6 +3726,12 @@ public class MainActivity extends Activity {
                 : code == ROOM_SCHOOL ? "학교 장비 (확인됨)" : code == ROOM_AUTO ? "방과 후 자동 쌓기" : roomName(code);
     }
 
+    /** 와이파이·블루투스를 나눠 적는다(2026-12-09 사용자: 쌓이는 게 어느 쪽인지 구분이 안 됨) */
+    static String splitCount(java.util.Collection<String> keys) {
+        int w = 0, b = 0;
+        for (String k : keys) { if (k.startsWith("W:")) w++; else if (k.startsWith("B:")) b++; }
+        return "와이파이 " + w + " · 블루투스 " + b;
+    }
     static int realCount(java.util.Collection<String> keys) {
         int n = 0;
         for (String k : keys) if (k.startsWith("W:") || k.startsWith("B:")) n++;
@@ -3741,8 +3747,10 @@ public class MainActivity extends Activity {
         styleBtn(btnCollect, col ? NAVY2 : LIME, col ? LIME : NAVY);
         if (col) btnCollect.setBackground(round(NAVY2, 14, LIME));
         styleBtn(btnCollectStop, col ? ORANGE : NAVY2, col ? WHITE : DIM);
-        collectInfo.setText(col ? Math.max(1, (collectUntil - System.currentTimeMillis()) / 60000) + "분 남음 · 학생이 없을 때 화면을 켠 채 학교를 돌아다니세요"
-                : mode == MODE_WATCH && collectUntil > System.currentTimeMillis() ? "감시 중에는 쉬고, 감시를 멈추면 이어집니다" : "학생이 없을 때 시작하고 돌아다니세요 (2시간 뒤 저절로 멈춤)");
+        RoomBase auto = rooms.get(ROOM_AUTO);
+        String autoN = auto == null ? "" : "\n쌓인 것: " + splitCount(auto.keys);
+        collectInfo.setText((col ? Math.max(1, (collectUntil - System.currentTimeMillis()) / 60000) + "분 남음 · 학생이 없을 때 화면을 켠 채 학교를 돌아다니세요"
+                : mode == MODE_WATCH && collectUntil > System.currentTimeMillis() ? "감시 중에는 쉬고, 감시를 멈추면 이어집니다" : "학생이 없을 때 시작하고 돌아다니세요 (2시간 뒤 저절로 멈춤)") + autoN);
         styleBtn(btnModePatrol, patrol ? SKY : NAVY2, patrol ? NAVY : WHITE);
         styleBtn(btnModeFixed, !patrol ? SKY : NAVY2, !patrol ? NAVY : WHITE);
         baseRoomText.setText(roomName(loc()) + (grade == 9 ? "" : patrol ? " 앞" : " 교실"));
@@ -3773,7 +3781,7 @@ public class MainActivity extends Activity {
             LinearLayout mid = new LinearLayout(this);
             mid.setOrientation(LinearLayout.VERTICAL);
             mid.addView(label(roomLabel(code), 17, WHITE, true));
-            mid.addView(label("신호 " + realCount(e.getValue().keys) + "개 · " + f.format(new java.util.Date(e.getValue().t)), 13, DIM, false));
+            mid.addView(label(splitCount(e.getValue().keys) + " · " + f.format(new java.util.Date(e.getValue().t)), 13, DIM, false));
             r.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
             if (code > 0) {
                 boolean busy = surveying && surveyCode == code;
