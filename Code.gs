@@ -3482,13 +3482,22 @@ function _solParsePost(logNo) {
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[\s​]+/g, ' ');
   _noteChange('sol', txt.slice(0, 20000), 'https://blog.naver.com/soletf/' + logNo);
+  // ⑦ 2026-12-09: 한 글에 **중순·월말 두 회차**를 같이 올렸다('12월 중순 분배금 지급 안내' … '12월 말 분배금 지급 안내').
+  //    통째로 파싱하면 첫 표만 보고 끝 행이 다음 제목에 막혀 0건 → 회차 제목으로 잘라 구간마다 파싱한다.
+  //    반환은 항상 배열(보통 1개, 합본 글이면 2개).
+  const secs = txt.split(/(?=\d{1,2}월\s*(?:중순|말|하순)\s*분배금\s*지급\s*안내)/).filter(s => /분배금?\s*내역/.test(s));
+  return (secs.length >= 2 ? secs : [txt]).map(s => ({ sched: _solSched(s), items: _solItems(s) }));
+}
+
+function _solSched(txt) {
   const md = re => { const m = txt.match(re); return m ? (parseInt(m[1]) + '월 ' + parseInt(m[2]) + '일') : ''; };
   const sched = {};
   const set = (k, v) => { if (v) sched[k] = v; };
   set('공시일',   md(/분배금\s*공시일\s*:?\s*(?:\d+\s*년)?\s*(\d{1,2})월\s*(\d{1,2})일/));
   set('분배락일', md(/분배락\s*\(?\s*(\d{1,2})월\s*(\d{1,2})일/));   // 9/28 부터 '분배락(9월 29일)'
-  set('기준일',   md(/지급\s*기준일\s*(\d{1,2})월\s*(\d{1,2})일/));
-  set('지급일',   md(/지급\s*예정일\s*(\d{1,2})월\s*(\d{1,2})일/));
+  // 2026-12-09 부터 '지급 기준일(12월 15일)'·'지급 예정일(12월 16일)'처럼 괄호가 붙는다 → \(? 허용
+  set('기준일',   md(/지급\s*기준일\s*\(?\s*(\d{1,2})월\s*(\d{1,2})일/));
+  set('지급일',   md(/지급\s*예정일\s*\(?\s*(?:\d{4}\s*년\s*)?(\d{1,2})월\s*(\d{1,2})일/));
   // '분배금 내역' 표: "1 SOL 코리아고배당 60 0.46" — 종목명에도 숫자가 들어가므로 행 끝을 다음 행 번호(또는 표 끝 ※)로 끊는다.
   // ⚠️ 2026-08-12 실측으로 확인된 두 가지 형식 차이 때문에 예전 정규식은 두 회차 다 실패했다.
   //   ① 월중 공지는 분배율 칸을 **통째로 비운다**(예전엔 '업데이트 예정'이라고 써 줬다) → 분배율을 필수로 두면 0건.
@@ -3497,7 +3506,7 @@ function _solParsePost(logNo) {
   // **종목명에 본문·댓글·스크립트가 다 들어간 쓰레기 1건**이 나왔다(실측 name 길이 28,810자).
   // → %를 먼저 떼고, 분배율은 선택으로, 이름은 길이·※로 묶고, 행 끝은 다음 행 번호나 ※로 확정한다.
   // 분배율이 없으면 rate=null(화면엔 '-'). SOL이 나중에 채우면 다음 파싱에서 자동 갱신된다.
-  return { sched, items: _solItems(txt) };
+  return sched;
 }
 
 // 본문 텍스트 → 종목 행. 표기가 회차마다 달라 여기만 따로 뗐다(tools/test_sol_items.js 가 이 함수를 점검한다).
@@ -3515,17 +3524,20 @@ function _solParsePost(logNo) {
 //      달력·화면에 11월 중순 SOL 이 안 떴다. → '-' 도 분배율 없음으로 받는다.
 //   ⑥ 2026-11-25 월말 공지(11월 ②)부터 표 제목이 **'분배 내역'**('금' 빠짐) → 표 시작을 못 찾아 0건,
 //      블로그 파서는 월말을 10월 글로 썼다. → '분배(금) 내역' 둘 다 받는다.
+//   ⑦ 2026-12-09 합본 공지부터 **종목코드 칸**('1 490490 SOL …')이 생기고, 금액이 아직 없으면 **'업데이트예정'**.
+//      → 코드는 선택으로 받아 ticker 로 쓰고, 금액 '업데이트예정'은 amount=null(화면 '-', 다음 파싱에서 채워짐).
 function _solItems(txt) {
   const seg = (String(txt || '').split(/분배금?\s*내역/)[1] || '')
     .replace(/(\d)\s*%/g, '$1')
     .replace(/(\d)\s*원/g, '$1');
   const items = [];
-  const re = /(?:^|\s)\d{1,2}\s+(?:신?한\s*)?(SOL\s?[^※]{1,90}?)\s+([\d,]+)(?:\s+(\d{1,3}\.\d{1,2})|\s+업데이트\s*예정|\s+[-–—])?(?=\s+\d{1,2}\s+(?:신?한\s*)?SOL|\s*※|\s*$)/g;
+  const re = /(?:^|\s)\d{1,2}\s+(?:([0-9][0-9A-Z]{5})\s+)?(?:신?한\s*)?(SOL\s?[^※]{1,90}?)\s+([\d,]+|업데이트\s*예정)(?:\s+(\d{1,3}\.\d{1,2})|\s+업데이트\s*예정|\s+[-–—])?(?=\s+\d{1,2}\s+(?:[0-9][0-9A-Z]{5}\s+)?(?:신?한\s*)?SOL|\s+\d{1,2}월|\s*※|\s*$)/g;
   const short = s => s.replace(/\s*(?:증권|특별자산)?상장지수투자신탁/g, '').replace(/\[[^\]]*\]/g, '')
     .replace(/^SOL\s?/, 'SOL ').replace(/\s+/g, ' ').trim();
   let m;
   while ((m = re.exec(seg)) !== null) {
-    items.push({ name: short(m[1]), amount: Number(m[2].replace(/,/g, '')), rate: m[3] ? Number(m[3]) : null });
+    const amt = /^[\d,]+$/.test(m[3]) ? Number(m[3].replace(/,/g, '')) : null;
+    items.push({ name: short(m[2]), code: m[1] || '', amount: amt, rate: m[4] ? Number(m[4]) : null });
   }
   return items;
 }
@@ -3560,16 +3572,19 @@ function fetchDist_sol() {
     // 최신 4건까지만 보고, 두 회차가 다 차면 즉시 멈춘다. 보통 2건이면 끝난다.
     for (let i = 0; i < notices.length && i < 4; i++) {
       if (found['월중'] && found['월말']) break;
-      const p = _solParsePost(notices[i].logNo);
+      const parts = (_solParsePost(notices[i].logNo) || []).filter(p => p.items.length);
       // 0건 글을 조용히 넘기면 **한 달 전 글**이 그 회차 자리를 차지한다(2026-09-28: 9월말 글 0건 → 8월말 글이 월말로 쓰였다).
-      if (!p || !p.items.length) { console.log('SOL 분배 글 파싱 0건 — 표기 변경 의심: ' + notices[i].title); if (!warn) warn = 'SOL 블로그 글 본문 파싱 0건: ' + notices[i].title; continue; }
-      const cyc = _solCycle(p.sched, notices[i].title);
-      if (!cyc || found[cyc]) continue;        // 최신순이므로 같은 회차는 첫 글(=정정 공지가 이긴다)만 쓴다
-      // SOL 본문의 '분배금 공시일'은 분배율 계산용 종가 날짜(=기준일)다. 표의 '공시'는 공지 올린 날이라 글 날짜를 쓴다
-      // (2026-11-17: 11/10 글인데 공시 11/13 으로 분배락 11/12 보다 늦게 보였다).
-      const posted = _mdLabel(notices[i].date);
-      if (posted) p.sched['공시일'] = posted;
-      found[cyc] = p;
+      if (!parts.length) { console.log('SOL 분배 글 파싱 0건 — 표기 변경 의심: ' + notices[i].title); if (!warn) warn = 'SOL 블로그 글 본문 파싱 0건: ' + notices[i].title; continue; }
+      parts.forEach(p => {
+        // 합본 글은 구간마다 기준일로 회차를 가른다(제목엔 '중순·월말'이 같이 있어 제목 힌트는 못 쓴다).
+        const cyc = _solCycle(p.sched, parts.length > 1 ? '' : notices[i].title);
+        if (!cyc || found[cyc]) return;        // 최신순이므로 같은 회차는 첫 글(=정정 공지가 이긴다)만 쓴다
+        // SOL 본문의 '분배금 공시일'은 분배율 계산용 종가 날짜(=기준일)다. 표의 '공시'는 공지 올린 날이라 글 날짜를 쓴다
+        // (2026-11-17: 11/10 글인데 공시 11/13 으로 분배락 11/12 보다 늦게 보였다).
+        const posted = _mdLabel(notices[i].date);
+        if (posted) p.sched['공시일'] = posted;
+        found[cyc] = p;
+      });
     }
     // 한쪽이라도 못 채우면 실제 제목을 로그에 남긴다 — SOL 표기가 또 바뀌었을 때 이것만 보면 바로 안다.
     if (!found['월중'] || !found['월말']) {
@@ -3583,7 +3598,7 @@ function fetchDist_sol() {
       const p = found[cyc];
       if (!p) return;
       p.items.forEach(it => items.push({
-        name: it.name, ticker: SOL_TICKER[it.name] || '', amount: it.amount, rate: it.rate,
+        name: it.name, ticker: SOL_TICKER[it.name] || it.code || '', amount: it.amount, rate: it.rate,
         cycle: cyc, sched: p.sched
       }));
       if (cyc === '월중' || !Object.keys(schedule).length) schedule = p.sched;
