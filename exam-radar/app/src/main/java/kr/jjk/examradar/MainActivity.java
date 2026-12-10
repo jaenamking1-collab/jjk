@@ -2294,10 +2294,9 @@ public class MainActivity extends Activity {
             if (showRest) {
                 ArrayList<View> ts = new ArrayList<>();
                 List<Dev> ord = new ArrayList<>(restT);
-                ord.sort((x, y) -> Boolean.compare(!x.wifi, !y.wifi)); // 와이파이 먼저(같은 종류 안 순서는 그대로)
                 for (Dev d : ord) ts.add(restTile(d, now, gCount.get(groupKey(d))));
                 LinearLayout gb = new LinearLayout(this); gb.setOrientation(LinearLayout.VERTICAL);
-                layGrid(gb, ts);
+                layKinds(gb, ord, ts); // 종류별 묶음(종류 안 순서는 그대로)
                 list.addView(gb);
             }
         }
@@ -2315,9 +2314,8 @@ public class MainActivity extends Activity {
             ArrayList<View> cts = new ArrayList<>();
             List<Dev> cord = new ArrayList<>();
             for (Dev d : checks) if (showUnknown || nearStay(d, now)) cord.add(d);
-            cord.sort((x, y) -> Boolean.compare(!x.wifi, !y.wifi));
             for (Dev d : cord) cts.add(restTile(d, now, 1));
-            if (!cts.isEmpty()) { LinearLayout cb = new LinearLayout(this); cb.setOrientation(LinearLayout.VERTICAL); layGrid(cb, cts); list.addView(cb); }
+            if (!cts.isEmpty()) { LinearLayout cb = new LinearLayout(this); cb.setOrientation(LinearLayout.VERTICAL); layKinds(cb, cord, cts); list.addView(cb); }
         }
         // ── 사라진 신호: 감시 중 잡혔다가 끊긴 새 신호(감독관이 다가가자 끈 경우 등) ──
         List<Rec> goneList = new ArrayList<>();
@@ -2622,9 +2620,54 @@ public class MainActivity extends Activity {
     }
 
     /** 칸들을 줄(가로 LinearLayout)로 나눠 넣는다. 빈자리는 빈 칸으로 채워 크기를 맞춘다. */
-    void layGrid(LinearLayout box, List<View> tiles) {
-        int cols = gridCols(), side = tileSidePx();
+    // ── 종류별 묶음(2026-12-10 사용자): 와이파이 쭉 → 선 → 블루투스 종류별로 ──
+    static final String[] KIND_NAMES = {"와이파이", "휴대폰·태블릿", "무선 이어폰", "애플 기기", "구글 신호", "삼성 기기", "그 밖 블루투스"};
+    static int kindIdx(Dev d) {
+        if (d.wifi) return 0;
+        String t = d.typeShort == null ? "" : d.typeShort;
+        switch (t) {
+            case "휴대폰": case "태블릿": return 1;
+            case "이어폰": return 2;
+            case "애플 기기": return 3;
+            case "구글 신호": case "찾기 신호": return 4;
+            case "삼성 기기": return 5;
+            default: return 6;
+        }
+    }
+
+    /** ds 와 tiles 는 같은 순서. 종류 순으로 묶어(종류 안 순서는 그대로) 묶음마다 선·제목을 단다 */
+    void layKinds(LinearLayout box, List<Dev> ds, List<View> tiles) {
         box.removeAllViews();
+        List<Integer> ix = new ArrayList<>();
+        for (int i = 0; i < ds.size(); i++) ix.add(i);
+        ix.sort((a, b) -> Integer.compare(kindIdx(ds.get(a)), kindIdx(ds.get(b))));
+        int i = 0;
+        while (i < ix.size()) {
+            int k = kindIdx(ds.get(ix.get(i)));
+            List<View> grp = new ArrayList<>();
+            int col = kindCol(ds.get(ix.get(i)))[1];
+            while (i < ix.size() && kindIdx(ds.get(ix.get(i))) == k) grp.add(tiles.get(ix.get(i++)));
+            if (box.getChildCount() > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(col);
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, dp(2));
+                llp.topMargin = dp(4); llp.bottomMargin = dp(2);
+                box.addView(line, llp);
+            }
+            TextView hd = label(KIND_NAMES[k] + " " + grp.size(), 13, col, true);
+            hd.setPadding(dp(2), dp(2), 0, dp(4));
+            box.addView(hd);
+            addRows(box, grp);
+        }
+    }
+
+    void layGrid(LinearLayout box, List<View> tiles) {
+        box.removeAllViews();
+        addRows(box, tiles);
+    }
+
+    void addRows(LinearLayout box, List<View> tiles) {
+        int cols = gridCols(), side = tileSidePx();
         for (int i = 0; i < tiles.size(); i += cols) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2662,16 +2705,19 @@ public class MainActivity extends Activity {
             if (inTab(h.cur)) order.add(g);
         }
         order.sort((a, b) -> {
-            boolean wa = cards.get(a).cur.wifi, wb = cards.get(b).cur.wifi;
-            if (wa != wb) return wa ? -1 : 1;
+            int ka = kindIdx(cards.get(a).cur), kb = kindIdx(cards.get(b).cur);
+            if (ka != kb) return Integer.compare(ka, kb);
             return Integer.compare(cardSeq.get(a), cardSeq.get(b));
         });
-        String sig = gridCols() + ":" + String.join(",", order);
+        StringBuilder sb = new StringBuilder().append(gridCols()).append(':');
+        for (String g : order) sb.append(kindIdx(cards.get(g).cur)).append(g).append(',');
+        String sig = sb.toString();
         if (!sig.equals(gridSig)) {
             gridSig = sig;
             ArrayList<View> tiles = new ArrayList<>();
-            for (String g : order) tiles.add(cards.get(g).root);
-            layGrid(cardBox, tiles);
+            ArrayList<Dev> tds = new ArrayList<>();
+            for (String g : order) { tiles.add(cards.get(g).root); tds.add(cards.get(g).cur); }
+            layKinds(cardBox, tds, tiles);
             cardsMovedAt = now;
         }
     }
