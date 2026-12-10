@@ -1,0 +1,6 @@
+url: https://www.plusetf.co.kr/customer/notice/detail?n=30832
+at: 2026-12-10 18:29:21
+status: 200
+type: text/html;charset=UTF-8
+final: https://www.plusetf.co.kr/customer/notice/detail?n=30832
+bytes: 67667
