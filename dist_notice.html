@@ -279,6 +279,8 @@ async function api(params){
 // 스크래핑해 온 URL은 속성 안에 그대로 넣지 않는다 — 따옴표 하나로 핸들러가 깨지고,
 // 공개 페이지라 그 이상도 된다. http(s)가 아니면 링크로 만들지 않는다(javascript: 차단).
 const safeUrl = u => /^https?:\/\//i.test(String(u||'')) ? encodeURI(u).replace(/["']/g, c => c === '"' ? '%22' : '%27') : '';
+// 공지 제목은 운용사·블로그·뉴스에서 긁어 온 글이다 — innerHTML 에 넣기 전에 반드시 거른다(2026-12-10 점검, '⚠️ '+제목이 그대로 들어갔다)
+const escHtml = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const DIST_SOURCES = [
   { id:'kodex', name:'KODEX', label:'삼성자산운용',   color:'#2563eb' },
   { id:'tiger', name:'TIGER', label:'미래에셋자산운용', color:'#f59e0b' },
@@ -1181,7 +1183,7 @@ function renderNotices(){
     const lineHtml = (n, cyc) => {
       if (!n) return `<td class="nt-title nt-none">${selM}월 ${cyc}배당<span class="new-badge" style="visibility:hidden" aria-hidden="true">NEW</span></td><td class="nt-date nt-none">-</td>`;
       const u = safeUrl(n.url);
-      return `<td class="nt-title${u ? ' nt-link' : ''}"${u ? ` onclick="window.open('${u}','_blank')"` : ''} title="${(n.title||'').replace(/"/g,'&quot;')}${u ? '' : ' (링크 없음)'}">${n.norm.label}${isNew(n) ? '<span class="new-badge">NEW</span>' : '<span class="new-badge" style="visibility:hidden" aria-hidden="true">NEW</span>'}</td><td class="nt-date">${n.date || ''}</td>`;
+      return `<td class="nt-title${u ? ' nt-link' : ''}"${u ? ` onclick="window.open('${u}','_blank')"` : ''} title="${(n.title||'').replace(/"/g,'&quot;')}${u ? '' : ' (링크 없음)'}">${escHtml(n.norm.label)}${isNew(n) ? '<span class="new-badge">NEW</span>' : '<span class="new-badge" style="visibility:hidden" aria-hidden="true">NEW</span>'}</td><td class="nt-date">${n.date || ''}</td>`;
     };
     const color = (DIST_SOURCES.find(s => s.id === id) || {}).color || 'var(--text)';
     const brand = rs => `<td class="nt-brand" rowspan="${rs}" style="box-shadow:inset 3px 0 0 ${color}; padding-left:5px; padding-right:1px"><b style="color:${color}">${name}</b>${fallback ? ` <span title="운용사 사이트 무응답 · ${savedAt || '이전'} 에 받아둔 내용">⚠️</span>` : ''}<div class="nt-label">${label}</div></td>`;
