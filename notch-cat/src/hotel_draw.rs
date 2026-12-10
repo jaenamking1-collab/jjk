@@ -321,33 +321,31 @@ unsafe fn draw_hotel_panel(
                 a * 0.7,
                 Align::Left,
             );
-            // 첫 화면에서 바로: 업체별 최저가 싼 순서 4곳(2026-12-04 사용자 요청, 원화는 만 원 단위로 줄임)
-            let top: Vec<String> = ranked
-                .iter()
-                .take(4)
-                .map(|o| {
-                    let v = if o.currency == "KRW" {
-                        format!("{:.1}만", o.total as f64 / 10000.0)
-                    } else {
-                        hotel::amount(o.total, &o.currency)
-                    };
-                    format!("{} {v}", o.provider)
-                })
-                .collect();
-            g.text(
-                &if top.is_empty() {
-                    "조회 중".to_string()
-                } else {
-                    top.join(" · ")
-                },
-                &g.f_tiny,
-                l + 200.0,
-                y + 35.0,
-                r - l - 214.0,
-                FG,
-                a * 0.75,
-                Align::Right,
-            );
+            // 첫 화면에서 바로: 업체별 최저가 싼 순서 4곳(2026-12-04 사용자 요청, 원화는 만 원 단위로 줄임).
+            // 한 줄 글 대신 업체마다 작은 칸으로 나눠, 가장 싼 곳은 연두로 칠한다(2026-12-10 사용자 요청). 자리가 모자라면 비싼 쪽부터 뺀다.
+            if ranked.is_empty() {
+                g.text("조회 중", &g.f_tiny, l + 200.0, y + 35.0, r - l - 214.0, FG, a * 0.6, Align::Right);
+            }
+            let mut chips = Vec::new();
+            let mut total = 0.0;
+            for o in ranked.iter().take(4) {
+                let v = if o.currency == "KRW" { format!("{:.1}만", o.total as f64 / 10000.0) } else { hotel::amount(o.total, &o.currency) };
+                let (nw, vw) = (g.measure(&o.provider, &g.f_tiny), g.measure(&v, &g.f_tiny));
+                let w = 9.0 + nw + 5.0 + vw + 9.0;
+                if total + w > r - l - 214.0 {
+                    break;
+                }
+                total += w + 6.0;
+                chips.push((o, v, nw, vw, w));
+            }
+            let mut x0 = r - 12.0 - (total - 6.0).max(0.0); // 싼 곳이 왼쪽, 오른쪽 끝에 맞춘다
+            for (k, (o, v, nw, vw, w)) in chips.into_iter().enumerate() {
+                let best = k == 0;
+                g.rrect(x0, y + 32.0, w, 20.0, 10.0, if best { LIME } else { FG }, a * if best { 0.2 } else { 0.07 });
+                g.text(&o.provider, &g.f_tiny, x0 + 9.0, y + 34.5, nw + 2.0, FG, a * if best { 0.9 } else { 0.6 }, Align::Left);
+                g.text(&v, &g.f_tiny, x0 + 9.0 + nw + 5.0, y + 34.5, vw + 2.0, if best { LIME } else { FG }, a * if best { 1.0 } else { 0.85 }, Align::Left);
+                x0 += w + 6.0;
+            }
             hits.push((rect, Hit::HotelView(b.id)));
         }
     }
