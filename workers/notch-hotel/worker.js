@@ -1,5 +1,6 @@
 // 노치 숙소 가격 감시(공유). 노치 여러 대가 같은 목록을 보고, 가격 조회·알림 판단·기록은 여기서 한 번만 한다.
-// 주소: /<공유 열쇠>/state · put · del/<id> · pause · check · import · jobs · naver
+// 주소: /<공유 열쇠>/state · put · del/<id> · pause · check · import · jobs · naver · coupons
+// coupons 는 하루 한 번 PC 예약 작업(notch-hotel-coupons)이 웹 검색으로 찾은 업체 쿠폰. 확정가가 아니라 '≈ 예상'에만 쓴다.
 // jobs·naver 는 집 태블릿(tools/hotel_relay.py)용: Cloudflare(해외)에선 네이버 가격 주소가 500 이라 태블릿이 국내망으로 받아 올린다.
 // 열쇠는 그대로 저장하지 않고 sha256 으로 Durable Object 이름만 정한다.
 // 조회 규칙은 notch-cat/src/hotel.rs 를 옮긴 것: 업체별 참고 최저가, 한국 시각 08~23시에만 알림.
@@ -130,7 +131,30 @@ export function prices(offers, cur) {
   }
   return [...best.values()].sort((a, b) => a.total - b.total);
 }
-export const COUPON = 0.08;
+export const COUPON = 0.08; // 찾은 쿠폰이 없는 업체에 쓰는 가정
+// ── 쿠폰(웹에서 찾은 것. 조건이 다 맞는지는 모른다 → 예상가로만) ──
+/** 올라온 쿠폰 하나가 쓸 만한지: 업체, 율(0~50%) 또는 정액 중 하나, 기한 YYYY-MM-DD, 출처 https */
+export function validCoupon(c) {
+  if (!c || typeof c.provider !== 'string' || !c.provider.trim() || c.provider.length > 30) return false;
+  const rate = c.rate ?? 0, off = c.off ?? 0;
+  if (!(typeof rate === 'number' && rate >= 0 && rate <= 0.5) || !(Number.isInteger(off) && off >= 0 && off <= 1e6) || (rate > 0) === (off > 0)) return false;
+  for (const k of ['cap', 'min']) if (c[k] != null && !(Number.isInteger(c[k]) && c[k] >= 0)) return false;
+  return !isNaN(day(c.until)) && /^https:\/\/\S{4,400}$/.test(c.url || '') && typeof c.name === 'string' && c.name.length <= 60;
+}
+/** 기한(한국 날짜, 그날까지) 안 쿠폰만 */
+export const liveCoupons = (cs, t = Date.now()) => (cs || []).filter(c => day(c.until) >= kst(t)[0]);
+/** 이 판매가에 쓸 수 있는 쿠폰 중 가장 싼 값 {price, coupon} 또는 null(원화만) */
+export function couponPrice(o, cs, t = Date.now()) {
+  if (o.currency !== 'KRW') return null;
+  let best = null;
+  for (const c of liveCoupons(cs, t)) {
+    if (providerKey(c.provider) !== providerKey(o.provider) || o.total < (c.min || 0)) continue;
+    const cut = Math.min(c.rate ? Math.round(o.total * c.rate) : c.off, c.cap || Infinity);
+    if (!best || o.total - cut < best.price) best = { price: o.total - cut, coupon: c };
+  }
+  return best;
+}
+const couponLabel = c => c.rate ? `${Math.round(c.rate * 1000) / 10}%` : amount(c.off, 'KRW');
 export const lower = (b, o) => o.currency === b.currency && o.total > 0 && (b.alerted ?? b.paid) - o.total >= b.min_drop;
 export function amount(n, cur) {
   const d = DIGITS[cur] ?? 2, f = 10 ** d;
@@ -143,7 +167,7 @@ export function note(b, o) {
     body: `기준보다 ${amount((b.alerted ?? b.paid) - o.total, b.currency)} 낮음 · ${o.provider} · 객실·취소·세금 조건 확인 필요` };
 }
 /** 한 번 조회한 결과를 예약에 반영한다. 돌려주는 것: [새 예약, 알림 또는 null] */
-export function apply(b, offers, t = Date.now()) {
+export function apply(b, offers, t = Date.now(), coupons = []) {
   const n = { ...b };
   const ranked = prices(offers, b.currency);
   if (!ranked.length) return [n, null];
@@ -159,14 +183,18 @@ export function apply(b, offers, t = Date.now()) {
   }
   // 2026-12-04 사용자: 쿠폰(보통 7~8%)은 매번 달라 못 찾는다 → 표시가에서 COUPON 을 빼면 기준 아래인 구간에 처음 들어오면 알린다.
   //                    숙소값은 갑자기 내릴 수 있다 → 직전(낮) 최저가보다 5% 넘게 내리면 알린다. 텔레그램(jjk Code.gs hotelAlertTick)과 같은 기준.
+  // 2026-12-10: 웹에서 찾은 업체 쿠폰이 있으면 그 값, 없는 업체는 COUPON 가정
   const base = b.alerted ?? b.paid;
-  const zone = low.total * (1 - COUPON) <= base;
+  const g = ranked.map(o => { const c = couponPrice(o, coupons, t);
+    return c ? { o, price: c.price, label: `${o.provider} 쿠폰 ${couponLabel(c.coupon)}` } : { o, price: Math.round(o.total * (1 - COUPON)), label: `쿠폰 ${COUPON * 100}%` }; })
+    .sort((x, y) => x.price - y.price)[0];
+  const zone = g.price <= base;
   n.coupon_zone = zone;
   const drop = prevSeen && low.total <= prevSeen * 0.95;
   if (!(zone && !b.coupon_zone) && !drop) return [n, null];
-  const why = zone && !b.coupon_zone ? `쿠폰 ${COUPON * 100}%면 기준 아래 가능` : `직전보다 ${Math.round((1 - low.total / prevSeen) * 100)}% 내림`;
+  const why = zone && !b.coupon_zone ? `${g.label}면 기준 아래 가능` : `직전보다 ${Math.round((1 - low.total / prevSeen) * 100)}% 내림`;
   return [n, { app: '숙소 가격 · 참고 최저가', title: `${b.name} · ${why}`,
-    body: `${amount(low.total, low.currency)} · ${low.provider} · 쿠폰 ${COUPON * 100}% 적용 시 약 ${amount(Math.round(low.total * (1 - COUPON)), low.currency)} · 기준 ${amount(base, b.currency)}`,
+    body: `${amount(g.o.total, g.o.currency)} · ${g.o.provider} · ${g.label} 적용 시 약 ${amount(g.price, g.o.currency)} · 기준 ${amount(base, b.currency)}`,
     t, bid: b.id, total: low.total, provider: low.provider }];
 }
 
@@ -352,6 +380,11 @@ export class Home {
       await this.st.put({ ['naver:' + b.id]: { t: Date.now(), vars: body.vars, data: body.data }, ['due:' + b.id]: 0 });
       await this.wake();
       return json({ ok: true });
+    } else if (op === 'coupons') {
+      // 하루 한 번 통째로 바꾼다(국내 숙소에 쓸 수 있는 것만 올라온다). 형식이 틀리거나 기한 지난 것은 버린다.
+      const list = (Array.isArray(body.coupons) ? body.coupons : []).filter(validCoupon).slice(0, 40)
+        .map(({ provider, name, rate, off, cap, min, until, url }) => ({ provider: provider.trim(), name, rate: rate || 0, off: off || 0, cap: cap || 0, min: min || 0, until, url }));
+      await this.st.put({ coupons: liveCoupons(list), coupons_at: Date.now() });
     } else if (op === 'import') {
       // 처음 한 번: PC에 남아 있던 목록을 올린다. 이미 목록이 있으면 받지 않는다(덮어쓰기 방지).
       if (bs.length) return json({ error: '이미 공유 목록이 있습니다' }, 409);
@@ -368,7 +401,7 @@ export class Home {
     const bs = await this.get('bookings', []);
     const hist = {};
     for (const b of bs) hist[b.id] = (await this.get('hist:' + b.id, [])).slice(-200);
-    return { bookings: bs, reports: await this.get('reports', {}), hist, alerts: await this.get('alerts', []), paused: await this.get('paused', false), relay_at: await this.get('relay_at', null), now: Date.now() };
+    return { bookings: bs, reports: await this.get('reports', {}), hist, alerts: await this.get('alerts', []), paused: await this.get('paused', false), relay_at: await this.get('relay_at', null), coupons: liveCoupons(await this.get('coupons', [])), coupons_at: await this.get('coupons_at', null), now: Date.now() };
   }
 
   async wake() {
@@ -404,7 +437,7 @@ export class Home {
       const cur = await this.get('bookings', []);
       const i = cur.findIndex(b => b.id === snap.id);
       if (i < 0 || JSON.stringify(cur[i]) !== JSON.stringify(snap) || await this.get('paused', false)) continue;
-      const [next, alert] = apply(found, rep.offers, t);
+      const [next, alert] = apply(found, rep.offers, t, await this.get('coupons', []));
       cur[i] = next;
       const reports = await this.get('reports', {});
       const ranked = prices(rep.offers, snap.currency);

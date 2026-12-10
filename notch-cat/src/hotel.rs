@@ -82,6 +82,38 @@ pub struct State {
     pub version: u64,
     pub paused: bool,
     pub hist: HashMap<u64, Vec<Value>>, // 조회마다 남긴 최저가·환율 기록
+    pub coupons: Vec<Coupon>,           // 하루 한 번 웹에서 찾은 업체 쿠폰(공유판 coupons)
+}
+/// 웹에서 찾은 업체 쿠폰. 조건이 다 맞는지는 모른다 → 화면엔 '≈ 예상'으로만.
+#[derive(Clone, Default, Debug)]
+pub struct Coupon {
+    pub provider: String,
+    pub name: String,
+    pub rate: f64, // 0.07 = 7%. 정액이면 0
+    pub off: u64,  // 정액(원)
+    pub cap: u64,  // 최대 할인(원), 0 = 없음
+    pub min: u64,  // 최소 결제(원)
+    pub until: String,
+    pub url: String,
+}
+/// 이 판매가에 쓸 수 있는 쿠폰 중 가장 싼 값(원화만, 기한 지난 것 제외)
+pub fn coupon_price<'a>(o: &Offer, cs: &'a [Coupon]) -> Option<(u64, &'a Coupon)> {
+    if o.currency != "KRW" {
+        return None;
+    }
+    let today = now().0;
+    cs.iter()
+        .filter(|c| provider_key(&c.provider) == provider_key(&o.provider) && o.total >= c.min && date(&c.until).is_some_and(|d| d >= today))
+        .map(|c| {
+            let cut = if c.rate > 0.0 { (o.total as f64 * c.rate).round() as u64 } else { c.off };
+            (o.total.saturating_sub(if c.cap > 0 { cut.min(c.cap) } else { cut }), c)
+        })
+        .min_by_key(|(p, _)| *p)
+}
+/// "7%" 또는 "20,000원" 과 기한 "12/31까지"
+pub fn coupon_label(c: &Coupon) -> String {
+    let v = if c.rate > 0.0 { format!("{}%", (c.rate * 1000.0).round() / 10.0) } else { format!("{}원", amount(c.off, "KRW").split(' ').next().unwrap_or("")) };
+    format!("{v} · {}까지", c.until.get(5..).unwrap_or(&c.until).replace('-', "/"))
 }
 pub type Shared = Arc<Mutex<State>>;
 pub type Poke = mpsc::Sender<()>;
@@ -291,6 +323,16 @@ impl State {
         self.paused = v["paused"].as_bool().unwrap_or(false);
         self.reports = self.bookings.iter().filter(|b| v["reports"][b.id.to_string()].is_object()).map(|b| (b.id, report(&v["reports"][b.id.to_string()]))).collect();
         self.hist = self.bookings.iter().map(|b| (b.id, v["hist"][b.id.to_string()].as_array().cloned().unwrap_or_default())).collect();
+        self.coupons = v["coupons"].as_array().into_iter().flatten().map(|c| Coupon {
+            provider: text(c, "provider"),
+            name: text(c, "name"),
+            rate: c["rate"].as_f64().unwrap_or(0.0).clamp(0.0, 0.5),
+            off: num(c, "off"),
+            cap: num(c, "cap"),
+            min: num(c, "min"),
+            until: text(c, "until"),
+            url: text(c, "url"),
+        }).filter(|c| (c.rate > 0.0 || c.off > 0) && safe_url(&c.url)).collect();
         self.error.clear();
         self.version += 1;
     }

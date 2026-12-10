@@ -186,6 +186,14 @@ unsafe fn draw_hotel_panel(
                 a,
                 Align::Right,
             );
+            // 웹에서 찾은 업체 쿠폰이 있으면 오른쪽에 따로 '쿠폰가 ≈'(예상)를 적고, 누르면 쿠폰 출처를 연다(2026-12-10)
+            let cp = hotel::coupon_price(o, &state.coupons);
+            if let Some((p, c)) = cp {
+                let t = format!("쿠폰가 ≈ {} · {} ↗", hotel::amount(p, &o.currency), hotel::coupon_label(c));
+                let tw = g.measure(&t, &g.f_tiny) + 4.0;
+                g.text(&t, &g.f_tiny, r - 14.0 - tw, y + 35.0, tw, SUN, a, Align::Right);
+                hits.push(([r - 14.0 - tw, y + 30.0, r - 8.0, y + 54.0], Hit::HotelCoupon(b.id, k)));
+            }
             g.text(
                 &format!(
                     "{}박 총액(쿠폰 전) · 1박 {} · {}",
@@ -196,7 +204,7 @@ unsafe fn draw_hotel_panel(
                 &g.f_tiny,
                 l + 14.0,
                 y + 35.0,
-                r - l - 28.0,
+                if cp.is_some() { (r - l) * 0.48 } else { r - l - 28.0 },
                 FG,
                 a * 0.7,
                 Align::Left,
@@ -227,7 +235,7 @@ unsafe fn draw_hotel_panel(
         drop(button);
         g.text("숙소 가격", &g.f_sub, l, 23.0, 270.0, FG, a, Align::Left);
         g.text(
-            "1시간마다 갱신 · 금액은 업체 판매가(쿠폰 적용 전) · 호텔을 누르면 가격 목록",
+            "1시간마다 갱신 · 금액은 업체 판매가(쿠폰 전) · 노란 쿠폰≈ 은 웹에서 찾은 쿠폰 예상가 · 호텔을 누르면 가격 목록",
             &g.f_tiny,
             l,
             59.0,
@@ -331,19 +339,24 @@ unsafe fn draw_hotel_panel(
             for o in ranked.iter().take(4) {
                 let v = if o.currency == "KRW" { format!("{:.1}만", o.total as f64 / 10000.0) } else { hotel::amount(o.total, &o.currency) };
                 let (nw, vw) = (g.measure(&o.provider, &g.f_tiny), g.measure(&v, &g.f_tiny));
-                let w = 9.0 + nw + 5.0 + vw + 9.0;
+                let cv = hotel::coupon_price(o, &state.coupons).map(|(p, _)| format!("쿠폰≈{:.1}만", p as f64 / 10000.0)).unwrap_or_default();
+                let cw = if cv.is_empty() { 0.0 } else { 5.0 + g.measure(&cv, &g.f_tiny) };
+                let w = 9.0 + nw + 5.0 + vw + cw + 9.0;
                 if total + w > r - l - 214.0 {
                     break;
                 }
                 total += w + 6.0;
-                chips.push((o, v, nw, vw, w));
+                chips.push((o, v, nw, vw, cv, cw, w));
             }
             let mut x0 = r - 12.0 - (total - 6.0).max(0.0); // 싼 곳이 왼쪽, 오른쪽 끝에 맞춘다
-            for (k, (o, v, nw, vw, w)) in chips.into_iter().enumerate() {
+            for (k, (o, v, nw, vw, cv, cw, w)) in chips.into_iter().enumerate() {
                 let best = k == 0;
                 g.rrect(x0, y + 32.0, w, 20.0, 10.0, if best { LIME } else { FG }, a * if best { 0.2 } else { 0.07 });
                 g.text(&o.provider, &g.f_tiny, x0 + 9.0, y + 34.5, nw + 2.0, FG, a * if best { 0.9 } else { 0.6 }, Align::Left);
                 g.text(&v, &g.f_tiny, x0 + 9.0 + nw + 5.0, y + 34.5, vw + 2.0, if best { LIME } else { FG }, a * if best { 1.0 } else { 0.85 }, Align::Left);
+                if cw > 0.0 {
+                    g.text(&cv, &g.f_tiny, x0 + 9.0 + nw + 5.0 + vw + 5.0, y + 34.5, cw, SUN, a, Align::Left);
+                }
                 x0 += w + 6.0;
             }
             hits.push((rect, Hit::HotelView(b.id)));

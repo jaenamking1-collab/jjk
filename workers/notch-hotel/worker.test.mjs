@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch, relayAlert } from './worker.js';
+import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch, relayAlert, validCoupon, liveCoupons, couponPrice } from './worker.js';
 
 test('네이버 중계가 3시간 끊기면 한 번 알리고, 돌아오면 한 번 알린다(10시 전엔 안 봄)', () => {
   const H = 3600e3, at = (h) => Date.UTC(2026, 11, 10, h - 9, 30); // 한국 h:30
@@ -95,4 +95,25 @@ test('쿠폰 구간 첫 진입·5% 급락은 알리고, 밤 값은 급락 비교
   [b, a] = apply(b, o(1420000), at(9, 0)); assert.ok(a && a.title.includes('쿠폰'));
   [b, a] = apply(b, o(1415000), at(10, 0)); assert.equal(a, null);           // 구간 안, 같은 상태
   [b, a] = apply(b, o(1300000), at(11, 0)); assert.ok(a && a.body.includes('낮음'));
+});
+test('쿠폰: 형식 검사·기한·최소결제·최대할인, 찾은 업체는 그 율로 알린다(2026-12-10)', () => {
+  const at = (m, d, h) => Date.UTC(2026, m - 1, d, h - 9, 0);
+  const C = { provider: '아고다', name: '12월 국내숙소', rate: 0.07, until: '2026-12-31', url: 'https://example.com/a' };
+  assert.ok(validCoupon(C));
+  for (const w of [{ rate: 0.6 }, { rate: 0, off: 0 }, { off: 10000 }, { until: '12/31' }, { url: 'http://x.com/a' }, { provider: '' }, { cap: -1 }]) assert.equal(validCoupon({ ...C, ...w }), false);
+  assert.ok(validCoupon({ ...C, rate: 0, off: 20000 }));
+  assert.equal(liveCoupons([C], at(12, 31, 23)).length, 1); assert.equal(liveCoupons([C], at(1, 1, 0) + 365 * 864e5).length, 0);
+  const o = { provider: 'Agoda', total: 800000, currency: 'KRW' };
+  assert.equal(couponPrice(o, [C], at(12, 10, 12)).price, 744000);
+  assert.equal(couponPrice(o, [{ ...C, cap: 30000 }], at(12, 10, 12)).price, 770000);
+  assert.equal(couponPrice(o, [{ ...C, min: 900000 }], at(12, 10, 12)), null);
+  assert.equal(couponPrice({ ...o, provider: '트립닷컴' }, [C], at(12, 10, 12)), null);
+  assert.equal(couponPrice({ ...o, currency: 'JPY' }, [C], at(12, 10, 12)), null);
+  // 기준 760,000: 아고다 쿠폰 7%면 744,000 → 기준 아래(8% 가정은 아고다엔 안 쓴다)
+  let b = { ...B(), paid: 760000, seen_low: 800000 }, a;
+  [b, a] = apply(b, [{ ...o, confirmed: true }], at(12, 10, 12), [C]);
+  assert.ok(a && a.title.includes('Agoda 쿠폰 7%') && a.body.includes('744,000'));
+  // 찾은 쿠폰이 2%뿐이면 8% 가정 대신 2% → 기준 아래 아님
+  [b, a] = apply({ ...B(), paid: 760000, seen_low: 800000 }, [{ ...o }], at(12, 10, 12), [{ ...C, rate: 0.02 }]);
+  assert.equal(a, null); assert.equal(b.coupon_zone, false);
 });

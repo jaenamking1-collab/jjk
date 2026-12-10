@@ -44,6 +44,7 @@ fn hotel_panel_snapshot() {
             version: 0,
             paused: false,
             hist: HashMap::new(),
+            coupons: vec![],
         };
         let sample: serde_json::Value =
             serde_json::from_str(include_str!("../tests/fixtures/myrealtrip.json")).unwrap();
@@ -84,6 +85,9 @@ fn hotel_panel_snapshot() {
             state.hist.insert(id, [781426u64, 769000, 775500, 720154].iter().map(|n| serde_json::json!({"low": n, "fx": 1326.8})).collect());
             state.bookings.push(b);
         }
+        // 쿠폰 예시: 예시 1번 호텔의 둘째로 싼 업체에 7% 쿠폰
+        let second = hotel::prices(&state.reports[&1], "KRW")[1].provider.clone();
+        state.coupons = vec![hotel::Coupon { provider: second, name: "예시 쿠폰".into(), rate: 0.07, cap: 0, off: 0, min: 0, until: "2099-12-31".into(), url: "https://example.com/".into() }];
         gfx.begin();
         gfx.rrect(350.0, 0.0, 860.0, 420.0, 24.0, BG, 1.0);
         let (hits, _) = draw_hotel_panel(
@@ -122,7 +126,7 @@ fn hotel_panel_snapshot() {
             0,
             Some(1),
         );
-        assert_eq!(details.len(), 7);
+        assert_eq!(details.len(), 8); // 쿠폰 출처 1
         gfx.text(
             "시험용 예시 화면 · 실제 예약이 아닙니다",
             &gfx.f_tiny,
@@ -156,6 +160,7 @@ fn hotel_panel_snapshot() {
         assert_eq!(draw_hotel_form(&gfx, &pick, 420.0, 1.0, (-1.0, -1.0)).len(), 4);
         gfx.capture_test_frame(&dir.join("pick.raw")).unwrap();
 
+        state.coupons.clear();
         let b = &mut state.bookings[0];
         b.trivago_id.clear();
         let report = state.reports.get_mut(&b.id).unwrap();
