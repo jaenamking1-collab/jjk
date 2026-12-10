@@ -2,7 +2,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch } from './worker.js';
+import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch, relayAlert } from './worker.js';
+
+test('네이버 중계가 3시간 끊기면 한 번 알리고, 돌아오면 한 번 알린다(10시 전엔 안 봄)', () => {
+  const H = 3600e3, at = (h) => Date.UTC(2026, 11, 10, h - 9, 30); // 한국 h:30
+  assert.equal(relayAlert(at(11) - 2 * H, false, at(11))[1], null);                     // 2시간 전 값 → 괜찮다
+  const [w, a] = relayAlert(at(11) - 4 * H, false, at(11));
+  assert.equal(w, true); assert.match(a.title, /안 들어옵니다/); assert.equal(a.t, at(11));
+  assert.deepEqual(relayAlert(at(12) - 5 * H, true, at(12)), [true, null]);           // 이미 알렸다
+  assert.deepEqual(relayAlert(at(8) - 9 * H, false, at(8)), [false, null]);            // 아침 8시: 밤새 비는 게 정상
+  assert.equal(relayAlert(null, false, at(10))[0], true);                              // 한 번도 안 왔다
+  const [w2, b] = relayAlert(at(13) - 60e3, true, at(13));
+  assert.equal(w2, false); assert.match(b.title, /다시/);
+});
 const tv = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/trivago.json', import.meta.url)));
 const mrt = JSON.parse(fs.readFileSync(new URL('../../notch-cat/tests/fixtures/myrealtrip.json', import.meta.url)));
 const B = () => ({ id: 1, name: '롯데호텔 서울', arrival: '2027-01-20', departure: '2027-01-22', adults: 2, ages: [], rooms: 1, paid: 900000, currency: 'KRW', min_drop: 1000, trivago_id: '100-155465', mrt_id: 2680934, enabled: true });

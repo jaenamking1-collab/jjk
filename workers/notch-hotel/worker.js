@@ -226,6 +226,15 @@ const NAVER_Q = `query domesticHotelRates($adultCnt:Int!,$checkIn:String!,$check
 /** 태블릿에 맡길 네이버 가격 질의(이 값이 그대로 돌아와야 결과를 받는다) */
 export const naverVars = b => ({ adultCnt: b.adults, checkIn: b.arrival, checkOut: b.departure, id: b.naver_id, includeTax: true, impArea: 'renewalSingle', childrenAges: b.ages || [] });
 const RELAY_FRESH = 3 * HOUR;
+/** 네이버 가격(집 태블릿 중계)이 3시간 넘게 안 들어오면 한 번 알리고, 다시 들어오면 한 번 알린다. → [알린 상태, 알림 또는 null]
+ *  태블릿은 07~23시에만 돌므로 10시 전엔 끊김으로 보지 않는다(2026-12-10: 밤새 실패 2 를 아무도 못 봤다) */
+export function relayAlert(last, warned, t = Date.now()) {
+  const stale = last == null || t - last > RELAY_FRESH;
+  if (stale && !warned && kst(t)[1] >= 600)
+    return [true, { app: '숙소 가격 · 중계', title: '네이버 호텔 가격이 3시간째 안 들어옵니다', body: '집 태블릿 중계를 확인해 주세요. 그동안은 다른 업체 가격만 비교합니다.', t }];
+  if (!stale && warned) return [false, { app: '숙소 가격 · 중계', title: '네이버 호텔 가격이 다시 들어옵니다', body: '', t }];
+  return [warned, null];
+}
 /** 네이버 호텔: 호텔 번호가 없으면 이름으로 찾고(하나만 맞을 때), 가격은 태블릿이 올린 것 중 조건이 같고 3시간 안 것만 */
 async function naver(r, n, names, query, relay) {
   if (n.currency !== 'KRW' || n.rooms !== 1) return;
@@ -377,6 +386,13 @@ export class Home {
     if (await this.get('paused', false)) return;
     const now = Date.now();
     const bs = await this.get('bookings', []);
+    const nvs = bs.filter(b => b.naver_id && b.currency === 'KRW' && b.rooms === 1 && active(b, now));
+    if (nvs.length) {
+      let last = null;
+      for (const b of nvs) { const v = await this.get('naver:' + b.id, null); if (v && (last == null || v.t > last)) last = v.t; }
+      const [warned, al] = relayAlert(last, await this.get('relay_warned', false), now);
+      if (al) await this.st.put({ alerts: [...(await this.get('alerts', [])), { ...al, id: crypto.randomUUID() }].slice(-ALERTS), relay_warned: warned });
+    }
     const due = [];
     for (const b of bs) if (active(b, now) && (await this.get('due:' + b.id, 0)) <= now) due.push(b);
     if (!due.length) return;
