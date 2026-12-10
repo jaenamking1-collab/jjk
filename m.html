@@ -10,7 +10,7 @@
   :root {
     --bg:#f4f7ff; --card:#ffffff; --border:#e3ddf3;
     --text:#1a1330; --text2:#4b5563; --text3:#9ca3af;
-    --accent:#5b5bf0; --purple:#7c3aed; --green:#059669; --red:#dc2626;
+    --accent:#5b5bf0; --purple:#7c3aed; --green:#059669; --red:#b42318;
     --mono:'SF Mono',ui-monospace,Menlo,Consolas,monospace;
     --tabbar:64px;
   }
@@ -206,7 +206,7 @@ function showApiDown(on) {
   if (b) return;
   b = document.createElement('div');
   b.id = 'apiDownBar';
-  b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:4000;background:#dc2626;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:6px 10px';
+  b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:4000;background:#b42318;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:6px 10px';
   b.textContent = '🚨 서버 연결 끊김 — 마지막 저장값을 보고 있습니다';
   document.body.appendChild(b);
 }
@@ -645,7 +645,7 @@ function viewDash() {
 
     <div class="card"><div class="card-hd" style="background:#059669">수익률 상위 5</div>
       ${ranked.slice(0,5).map(rankRow).join('') || '<div class="empty">데이터 없음</div>'}</div>
-    <div class="card"><div class="card-hd" style="background:#dc2626">수익률 하위 5</div>
+    <div class="card"><div class="card-hd" style="background:#b42318">수익률 하위 5</div>
       ${ranked.slice(-5).reverse().map(rankRow).join('') || '<div class="empty">데이터 없음</div>'}</div>`;
 }
 
@@ -665,7 +665,7 @@ function matInfo(s) {
   const today = new Date(); today.setHours(0,0,0,0);
   const days = Math.round((d - today) / 86400000);
   if (days < 0)        return { color:'#16a34a', label:`만기 지남 · ${-days}일 경과` };
-  if (days <= 30)      return { color:'#dc2626', label:`만기까지 ${days}일` };
+  if (days <= 30)      return { color:'#b42318', label:`만기까지 ${days}일` };
   if (days <= 91)      return { color:'#ea580c', label:`만기까지 ${days}일` };
   if (days <= 183)     return { color:'#ca8a04', label:`만기까지 ${days}일` };
   return null;
@@ -765,8 +765,8 @@ function viewScreener() {
 // ── 월별 성과 (PC 종목관리 > 월별 성과 와 같은 데이터·같은 표시 규칙) ───────────
 // 서버가 매일 08:20 계산한 걸 읽기만 한다. 36시간 넘게 멈췄으면 한줄평가 자리에 멈춤을 회색으로 쓴다.
 let perf = null;
-const PERF_GC = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#dc2626' };
-const CC_VC = { '키우는 중':'#059669', '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '제살깎기':'#dc2626', '교체 후보':'#dc2626', '판정 보류':'#94a3b8' };
+const PERF_GC = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#b42318' };
+const CC_VC = { '키우는 중':'#059669', '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '제살깎기':'#b42318', '교체 후보':'#b42318', '판정 보류':'#94a3b8' };
 function ccBadge(it) { const v = it.inc || it.cc; return v ? `<span style="font-size:11px;color:#fff;background:${CC_VC[v.verdict]||'#64748b'};border-radius:5px;padding:1px 6px;white-space:nowrap">${esc(v.verdict)}</span>` : ''; }
 function ccLine(it) {
   const inc = it.inc, cc = it.cc, x = v => (v>=1?'+':'') + Math.round((v-1)*100) + '%', out = [];
@@ -795,8 +795,8 @@ function perfChart(months) {
   const all=pr.concat(tr), lo=Math.min(...all)-2, hi=Math.max(...all)+2, W=320, H=130, n=rows.length-1;
   const X=i=>4+i/n*(W-8), Y=v=>6+(hi-v)/(hi-lo)*(H-12);
   const ln=(a,c)=>`<polyline points="${a.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2"/>`;
-  return `<div style="font-size:12px;margin:6px 0 2px"><b style="color:#2563eb">━ 총수익</b> <b style="color:#dc2626">━ 시장가</b> · ${rows[0].ym}=100</div>
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%"><line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#ddd" stroke-dasharray="3 3"/>${ln(tr,'#2563eb')}${ln(pr,'#dc2626')}</svg>`;
+  return `<div style="font-size:12px;margin:6px 0 2px"><b style="color:#2563eb">━ 총수익</b> <b style="color:#b42318">━ 시장가</b> · ${rows[0].ym}=100</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%"><line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#ddd" stroke-dasharray="3 3"/>${ln(tr,'#2563eb')}${ln(pr,'#b42318')}</svg>`;
 }
 function viewPerf() {
   if (perf === null) { loadPerf(); return '<div class="empty">불러오는 중…</div>'; }

@@ -29,7 +29,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
     --accent: #5b5bf0;
     --accent2: #3b82f6;
     --green: #10b981;
-    --red: #f43f5e;
+    --red: #b42318;   /* 2026-12-10 사용자: 밝은 빨강이 형광 같아 눈이 아픔 → 진한 빨강 */
     --yellow: #f59e0b;
     --purple: #a855f7;
     --pink: #ec4899;
@@ -186,7 +186,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
   .scr-table thead th { border-bottom:2px solid #111827; }
   /* 스크리너: 모든 글자 진하게, 등락 색은 배경 위에서도 선명하게 */
   .scr-table td { color:#111827; font-weight:600; }
-  .scr-table td.up { color:#dc2626; }
+  .scr-table td.up { color:#b42318; }
   .scr-table td.down { color:#047857; }
   .scr-table th:nth-child(2),  .scr-table td:nth-child(2),
   .scr-table th:nth-child(3),  .scr-table td:nth-child(3),
@@ -308,7 +308,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
   .notice-card.tiger::before { background:#f97316; }
   .notice-card.ace::before   { background:#059669; }
   .notice-card.plus::before  { background:#7c3aed; }
-  .notice-card.rise::before  { background:#dc2626; }
+  .notice-card.rise::before  { background:#b42318; }
   .notice-card.sol::before   { background:#0891b2; }
   .notice-card.hanaro::before { background:#65a30d; }
   .notice-card.kiwoom::before { background:#db2777; }
@@ -320,7 +320,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
   .notice-brand.tiger { color:#f97316; }
   .notice-brand.ace   { color:#059669; }
   .notice-brand.plus  { color:#7c3aed; }
-  .notice-brand.rise  { color:#dc2626; }
+  .notice-brand.rise  { color:#b42318; }
   .notice-brand.sol   { color:#0891b2; }
   .notice-item {
     padding:4px 0; border-bottom:1px solid var(--border);
@@ -546,7 +546,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
         <div style="position:relative">
           <button id="alertBell" onclick="toggleAlertPanel()" style="background:#fff;border:1px solid #e7e0f5;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:16px;position:relative;transition:.15s" title="알림">
             🔔
-            <span id="alertBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 4px;line-height:18px;text-align:center"></span>
+            <span id="alertBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:#b42318;color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 4px;line-height:18px;text-align:center"></span>
           </button>
           <div id="alertPanel" style="display:none;position:absolute;top:44px;right:0;width:360px;max-height:420px;overflow-y:auto;background:#fff;border:1px solid #e7e0f5;border-radius:12px;box-shadow:0 8px 24px rgba(124,58,237,0.15);z-index:500">
             <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #f0ebfa;position:sticky;top:0;background:#fff">
@@ -1199,7 +1199,7 @@ function renderAlerts() {
     list.innerHTML = '<div style="padding:24px 16px;text-align:center;color:#9ca3af;font-size:12px">새 알림이 없습니다</div>';
     return;
   }
-  const colorOf = lv => lv === '중요' ? '#dc2626' : lv === '경고' ? '#d97706' : '#2563eb';
+  const colorOf = lv => lv === '중요' ? '#b42318' : lv === '경고' ? '#d97706' : '#2563eb';
   const bgOf = lv => lv === '중요' ? '#fef2f2' : lv === '경고' ? '#fffbeb' : '#eff6ff';
   list.innerHTML = _alertsCache.map(a => {
     const dim = a.status === '확인' ? 'opacity:.5;' : '';
@@ -1267,7 +1267,7 @@ function showApiDown(on) {
   if (b) return;
   b = document.createElement('div');
   b.id = 'apiDownBar';
-  b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:4000;background:#dc2626;color:#fff;font-size:13px;font-weight:700;text-align:center;padding:7px 12px';
+  b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:4000;background:#b42318;color:#fff;font-size:13px;font-weight:700;text-align:center;padding:7px 12px';
   b.textContent = '🚨 서버 연결 끊김 — 지금 보이는 숫자는 마지막 저장값입니다. 새 데이터·저장이 안 됩니다.';
   document.body.appendChild(b);
 }
@@ -1756,9 +1756,9 @@ function switchHoldingSub(which) {
 // 서버(buildPerfScores, 매일 08:20)가 계산한 점수를 읽기만 한다. 설계: WORKLOG 202a·204.
 // ⛔ 생존 표시: 계산이 36시간 넘게 멈췄으면 한줄평가 자리에 멈춘 사실을 회색으로 쓴다(사용자 요구 — 고장 감지 장치).
 let _perf = null;
-const PERF_GRADE_COLOR = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#dc2626' };
+const PERF_GRADE_COLOR = { '매우양호':'#059669', '양호':'#10b981', '보통':'#d97706', '주의':'#ea580c', '경고':'#b42318' };
 // 커버드콜 판정(서버 _ccVerdict). '판정 보류'는 자료가 없는 것이라 회색.
-const CC_VERDICT_COLOR = { '키우는 중':'#059669', '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '제살깎기':'#dc2626', '교체 후보':'#dc2626', '판정 보류':'#94a3b8' };
+const CC_VERDICT_COLOR = { '키우는 중':'#059669', '유지':'#059669', '지켜보기':'#d97706', '새 돈 멈춤':'#ea580c', '제살깎기':'#b42318', '교체 후보':'#b42318', '판정 보류':'#94a3b8' };
 // 판정 = 재투자 월 분배금(it.inc, 사용자 목표 축). 낙폭·지수 대비는 참고(it.cc).
 function _ccBadge(it) {
   const v = it.inc || it.cc;
@@ -1810,8 +1810,8 @@ function _perfChart(months) {
   let g = '<line x1="' + L + '" x2="' + (W - 8) + '" y1="' + Y(100) + '" y2="' + Y(100) + '" stroke="var(--border)" stroke-dasharray="3 3"/>'
     + '<text x="2" y="' + (Y(100) + 4) + '" font-size="10" fill="var(--text2)">100</text>';
   rows.forEach((m, i) => { if (i % 3 === 0 || i === n) g += '<text x="' + X(i) + '" y="' + (H - 6) + '" font-size="10" text-anchor="middle" fill="var(--text2)">' + m.ym.slice(2).replace('-', '.') + '</text>'; });
-  return '<div style="font-size:12px;margin:4px 0"><b style="color:#2563eb">━ 총수익</b> (시장가+받은 분배금) &nbsp; <b style="color:#dc2626">━ 시장가</b> &nbsp;— 첫 달 1주 = 100</div>'
-    + '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:560px">' + g + line(tr, '#2563eb') + line(pr, '#dc2626') + '</svg>';
+  return '<div style="font-size:12px;margin:4px 0"><b style="color:#2563eb">━ 총수익</b> (시장가+받은 분배금) &nbsp; <b style="color:#b42318">━ 시장가</b> &nbsp;— 첫 달 1주 = 100</div>'
+    + '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:560px">' + g + line(tr, '#2563eb') + line(pr, '#b42318') + '</svg>';
 }
 function renderPerf() {
   const box = document.getElementById('perfPanel');
@@ -1867,7 +1867,7 @@ function togglePerfDetail(idx) {
   const rows = (it.months || []).slice().reverse().map(m => {
     const gap = (m.nav && m.close) ? (m.close / m.nav - 1) : null;
     const navCell = (m.nav == null && usd) ? '<span style="color:var(--text3)">-</span>' : m.nav == null ? '<span style="color:var(--text3)" title="NAV 이력은 2026-10부터 쌓는다">기록 전</span>'
-      : f(m.nav) + (gap != null && Math.abs(gap) > 0.015 ? ' <b style="color:#dc2626" title="괴리율">(' + (gap > 0 ? '+' : '') + (Math.round(gap * 1000) / 10) + '%)</b>' : '');
+      : f(m.nav) + (gap != null && Math.abs(gap) > 0.015 ? ' <b style="color:#b42318" title="괴리율">(' + (gap > 0 ? '+' : '') + (Math.round(gap * 1000) / 10) + '%)</b>' : '');
     return '<tr><td>' + m.ym + (m.partial ? ' <span style="font-size:10px;color:var(--text3)">진행 중</span>' : '') + '</td><td style="text-align:right">' + f(m.close) + '</td><td style="text-align:right">' + navCell
       + '</td><td style="text-align:right">' + (it.noDist ? '<span style="color:var(--text3)">-</span>' : m.dist ? f(m.dist) : '0') + '</td><td style="text-align:right">' + f(m.real) + '</td><td style="text-align:right">' + _perfPct(m.ret) + '</td></tr>';
   }).join('');
@@ -2093,7 +2093,7 @@ function _renderRecTotal() {
   const el = document.getElementById('recTotal'); if (!el) return;
   const all = Object.values(_recoverMap), got = all.filter(r => r.v != null);
   if (!got.length) { el.innerHTML = ''; return; }
-  const v = got.reduce((s, r) => s + r.v, 0), inv = got.reduce((s, r) => s + r.inv, 0), p = Calc.realPl(v, 0, inv).pct, c = v >= 0 ? '#dc2626' : '#2563eb';
+  const v = got.reduce((s, r) => s + r.v, 0), inv = got.reduce((s, r) => s + r.inv, 0), p = Calc.realPl(v, 0, inv).pct, c = v >= 0 ? '#b42318' : '#2563eb';
   el.innerHTML = `분배금 포함 손익 합계 <b style="font-family:var(--mono);color:${c}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}${p != null ? ` (${v >= 0 ? '+' : ''}${p.toFixed(1)}%)` : ''}</b>`
     + (got.length < all.length ? ` <span style="color:var(--text3)">· ${got.length}/${all.length}종목 시세 반영</span>` : '');
 }
@@ -2656,7 +2656,7 @@ async function loadDivRateGrid() {
       if (cur != null && prv != null) {
         const d = cur - prv;
         if (Math.abs(d) >= (isUsd ? 0.0005 : 0.5)) {
-          const col = d > 0 ? '#dc2626' : '#2563eb';
+          const col = d > 0 ? '#b42318' : '#2563eb';
           deltaStr = `<span style="color:${col};font-weight:700">${d > 0 ? '+' : '−'}${shFmt(Math.abs(d))}<span style="font-weight:500">/주</span></span>`;
         }
       }
@@ -2695,7 +2695,7 @@ async function loadDivRateGrid() {
                          return b.length % 2 ? b[k] : (b[k-1] + b[k]) / 2; };
       const recent = med(vs.slice(-n)), prior = med(vs.slice(-2 * n, -n));
       const pct = prior > 0 ? (recent / prior - 1) * 100 : 0;
-      const col = pct > 1 ? '#dc2626' : pct < -1 ? '#2563eb' : '#64748b';
+      const col = pct > 1 ? '#b42318' : pct < -1 ? '#2563eb' : '#64748b';
       const arrow = pct > 1 ? '▲' : pct < -1 ? '▼' : '–';
       const line = shPts.map((q, i) => (i ? 'L' : 'M') + pt(q).join(' ')).join(' ');
       const last = pt(shPts[shPts.length - 1]);
@@ -2755,7 +2755,7 @@ async function loadDivRateGrid() {
   document.getElementById('dividendGrid').innerHTML = `
     <div style="font-size:11px;color:var(--text2);margin-bottom:6px;line-height:1.5">
       칸 <b>윗줄</b> = 그달 받은 분배금 ·
-      <b style="color:#dc2626">+</b>/<b style="color:#2563eb">−</b> = <b>1주당 분배금</b>의 전달 대비 증감 ·
+      <b style="color:#b42318">+</b>/<b style="color:#2563eb">−</b> = <b>1주당 분배금</b>의 전달 대비 증감 ·
       <b>%</b> = 그달 분배율(그달 원금 대비, 전달과 무관) ·
       종목 이름 아래 <b>꺾은선</b> = 주당 분배금 12개월 추세, 배지 = 최근 회차 평균의 증감
     </div>
@@ -2855,7 +2855,7 @@ function showShTrend(td, hid) {
     const path = pts.map((p, k) => (k ? 'L' : 'M') + PX(p.i) + ' ' + PY(p.v)).join(' ');
     const first = vs[0], last = vs[vs.length - 1];
     const chg = first > 0 ? (last / first - 1) * 100 : 0;
-    const col = chg > 1 ? '#dc2626' : chg < -1 ? '#2563eb' : '#64748b';
+    const col = chg > 1 ? '#b42318' : chg < -1 ? '#2563eb' : '#64748b';
     // 연도 경계선
     const marks = d.years.map((yy, k) => k ? `<line x1="${PX(k*12)}" y1="4" x2="${PX(k*12)}" y2="${H-16}" stroke="#e2e8f0" stroke-width="1"/>` : '').join('')
       + d.years.map((yy, k) => `<text x="${PX(k*12+6)}" y="${H-4}" font-size="9" fill="#94a3b8" text-anchor="middle">${yy}</text>`).join('');
@@ -4096,7 +4096,7 @@ async function syncFromSheet() {
   try {
     await _syncFromSheetInner(body, step);
   } catch (e) {
-    body.innerHTML = `<div style="color:#dc2626;padding:16px;white-space:pre-wrap;font-size:12px">
+    body.innerHTML = `<div style="color:#b42318;padding:16px;white-space:pre-wrap;font-size:12px">
       동기화 중단 (${((Date.now() - t0) / 1000).toFixed(1)}초 지점)
 
 ${(e && e.stack) || e}</div>`;
@@ -4116,7 +4116,7 @@ async function _syncFromSheetInner(body, step) {
   );
 
   if (!sheetItems.length) {
-    body.innerHTML = `<div style="color:#dc2626;padding:16px;">⚠️ 스프레드시트 데이터가 없거나 GAS 재배포가 필요합니다.<br><br>
+    body.innerHTML = `<div style="color:#b42318;padding:16px;">⚠️ 스프레드시트 데이터가 없거나 GAS 재배포가 필요합니다.<br><br>
       Code.gs의 <b>getSheetData</b> 함수를 업데이트하고 <b>기존 배포에 새 버전으로 재배포</b>해주세요.<br>
       (반환 필드: account, ticker, name, quantity, avg_price, currency)</div>`;
     return;
@@ -4207,7 +4207,7 @@ async function _syncFromSheetInner(body, step) {
   const safeRemoved = removed.filter(m => !suspiciousAccs.includes(m.accName));
   let html = '';   // ⚠️ 아래 경고 블록이 먼저 쓰므로 여기서 선언한다(뒤에 두면 TDZ ReferenceError → '비교 중'에서 멈춤)
   if (suspiciousAccs.length) {
-    html += `<div style="background:#fef2f2;border:1px solid #dc2626;border-radius:8px;padding:10px;margin:12px 0;font-size:12px;color:#991b1b">
+    html += `<div style="background:#fef2f2;border:1px solid #b42318;border-radius:8px;padding:10px;margin:12px 0;font-size:12px;color:#991b1b">
       ⚠️ 다음 계좌는 종목 다수가 시트에서 누락되어 <b>정렬/파싱 오류</b>로 판단, 삭제 제안에서 제외했습니다: ${suspiciousAccs.join(', ')}.<br>
       시트의 해당 계좌 A열(계좌명) 표기와 종목 데이터를 확인하세요.</div>`;
   }
@@ -4235,8 +4235,8 @@ async function _syncFromSheetInner(body, step) {
       </tr></thead><tbody>`;
     changes.forEach((c, i) => {
       const cur = c.currency === 'USD' ? '$' : '';
-      const qtyStyle = c.fields.qty ? 'color:#dc2626;font-weight:700;' : '';
-      const priceStyle = c.fields.price ? 'color:#dc2626;font-weight:700;' : '';
+      const qtyStyle = c.fields.qty ? 'color:#b42318;font-weight:700;' : '';
+      const priceStyle = c.fields.price ? 'color:#b42318;font-weight:700;' : '';
       html += `<tr style="border-bottom:1px solid var(--border);">
         <td style="padding:6px;"><input type="checkbox" data-sync-idx="${i}" ${c.checked?'checked':''} onchange="_pendingSyncChanges[${i}].checked=this.checked"></td>
         <td style="padding:6px;font-size:11px;">${c.accName}</td>
@@ -4279,7 +4279,7 @@ async function _syncFromSheetInner(body, step) {
   }
 
   if (_pendingSyncRemoves.length > 0) {
-    html += `<div style="font-weight:700;font-size:14px;margin:16px 0 10px;color:#dc2626;">➖ 시트에서 사라진 종목 ${_pendingSyncRemoves.length}건 (삭제)</div>`;
+    html += `<div style="font-weight:700;font-size:14px;margin:16px 0 10px;color:#b42318;">➖ 시트에서 사라진 종목 ${_pendingSyncRemoves.length}건 (삭제)</div>`;
     html += `<table style="width:auto;margin:0 auto;border-collapse:collapse;font-size:12px;">
       <thead><tr style="background:#e2e8f0;">
         <th style="padding:6px;border:1px solid #64748b;color:#111827">선택</th>
@@ -4416,13 +4416,13 @@ async function syncDividendsFromSheet() {
   try {
     sheetDiv = await api({ action: 'getDivSheetData', year });
   } catch(e) {
-    body.innerHTML = `<div style="color:#dc2626;padding:16px;">오류: ${e}</div>`;
+    body.innerHTML = `<div style="color:#b42318;padding:16px;">오류: ${e}</div>`;
     return;
   }
 
   if (!sheetDiv || sheetDiv.error || !sheetDiv.items || !sheetDiv.items.length) {
     const errMsg = (sheetDiv && sheetDiv.error) ? sheetDiv.error : '데이터 없음';
-    body.innerHTML = `<div style="color:#dc2626;padding:16px;">⚠️ 스프레드시트 분배금 데이터 없음 또는 GAS 재배포 필요.<br>
+    body.innerHTML = `<div style="color:#b42318;padding:16px;">⚠️ 스프레드시트 분배금 데이터 없음 또는 GAS 재배포 필요.<br>
       오류: <code>${errMsg}</code><br><br>
       Code.gs에 <b>getDivSheetData</b> 함수를 추가하고 재배포하세요.</div>`;
     return;
@@ -4537,7 +4537,7 @@ async function syncDividendsFromSheet() {
       <td style="padding:5px;font-weight:600;">${c.ticker} <span style="color:var(--text3);font-weight:400">${c.name}</span></td>
       <td style="padding:5px;text-align:center;">${c.month}월</td>
       <td style="padding:5px;text-align:right;color:var(--text3);">${cur(c.app.currency, c.app.amount)}</td>
-      <td style="padding:5px;text-align:right;font-weight:700;color:${c.clear?'#dc2626':'#166534'};">${c.clear ? '비움' : cur(c.sheet.currency, c.sheet.amount)}</td>
+      <td style="padding:5px;text-align:right;font-weight:700;color:${c.clear?'#b42318':'#166534'};">${c.clear ? '비움' : cur(c.sheet.currency, c.sheet.amount)}</td>
     </tr>`;
   });
   html += '</tbody></table>';
@@ -4781,7 +4781,7 @@ async function loadScorecard() {
   roll.ev.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (b.dep ? 1 : 0) - (a.dep ? 1 : 0));
 
   const n = v => Math.round(v).toLocaleString();
-  const col = v => v > 0 ? '#dc2626' : v < 0 ? '#2563eb' : '#111827';
+  const col = v => v > 0 ? '#b42318' : v < 0 ? '#2563eb' : '#111827';
   const sgn = v => '<span style="color:' + col(v) + '">' + (v > 0 ? '+' : '') + n(v) + '</span>';
   const pct = (a, b) => b > 0 ? '<span style="color:' + col(a) + '">' + (a / b * 100).toFixed(2) + '%</span>' : '-';
   const td = (cls, title, html) => '<td' + (cls ? ' class="' + cls + '"' : '') +
@@ -5035,7 +5035,7 @@ function svMatInfo(s) {
   const mon = Math.floor(Math.abs(days) / 30);
   let color, tint, label;
   if (days < 0)        { color='#16a34a'; tint='rgba(34,197,94,.12)';  label=`만기 지남 · ${-days}일 경과`; }
-  else if (days <= 30) { color='#dc2626'; tint='rgba(239,68,68,.12)';  label=`만기까지 ${days}일`; }
+  else if (days <= 30) { color='#b42318'; tint='rgba(239,68,68,.12)';  label=`만기까지 ${days}일`; }
   else if (days <= 91) { color='#ea580c'; tint='rgba(234,88,12,.16)'; label=`만기까지 ${days}일 (약 ${mon}개월)`; }
   else if (days <= 183){ color='#f59e0b'; tint='rgba(245,158,11,.14)'; label=`만기까지 ${days}일 (약 ${mon}개월)`; }
   else return null;
@@ -5054,7 +5054,7 @@ function svNoticeHTML() {
     <div class="sv-notice-h">📢 만기 알림</div>
     ${body}
     <div class="sv-notice-legend">
-      <span style="color:#f59e0b">■ 6개월</span><span style="color:#ea580c">■ 3개월</span><span style="color:#dc2626">■ 1개월</span><span style="color:#16a34a">■ 만기 지남</span>
+      <span style="color:#f59e0b">■ 6개월</span><span style="color:#ea580c">■ 3개월</span><span style="color:#b42318">■ 1개월</span><span style="color:#16a34a">■ 만기 지남</span>
     </div>
   </aside>`;
 }
@@ -5189,7 +5189,7 @@ const DIST_SOURCES = [
   { id:'tiger', name:'TIGER', label:'미래에셋자산운용', color:'#f59e0b' },
   { id:'ace',   name:'ACE',   label:'한국투자신탁운용', color:'#059669' },
   { id:'plus',  name:'PLUS',  label:'한화자산운용',   color:'#7c3aed' },
-  { id:'rise',  name:'RISE',  label:'KB자산운용',    color:'#dc2626' },
+  { id:'rise',  name:'RISE',  label:'KB자산운용',    color:'#b42318' },
   { id:'sol',   name:'SOL',   label:'신한자산운용',   color:'#0891b2' },
   { id:'hanaro', name:'HANARO', label:'NH-Amundi자산운용', color:'#65a30d', onlyEnd:true },   // 월말만 분배(월중 없음) — 표에서 월중 줄을 뺀다
   { id:'kiwoom', name:'KIWOOM', label:'키움투자자산운용', color:'#db2777' }
@@ -5788,7 +5788,7 @@ function renderMasterCalendar(allData) {
     const border = isToday ? 'border:2px solid #3b82f6;'
       : allPlan ? 'border:1px dashed #cbd5e1;'
       : 'border:1px solid var(--border);';
-    const dateColor = isToday ? '#2563eb' : (hol || dow === 0) ? '#dc2626' : dow === 6 ? '#2563eb' : 'var(--text)';
+    const dateColor = isToday ? '#2563eb' : (hol || dow === 0) ? '#b42318' : dow === 6 ? '#2563eb' : 'var(--text)';
     // 같은 라벨끼리 회사명 그룹핑
     const byLabel = {};
     ms.forEach(mk => {
@@ -5818,7 +5818,7 @@ function renderMasterCalendar(allData) {
       </div>`;
     }).join('');
     return `<div style="padding:5px;border-radius:6px;min-height:95px;display:flex;flex-direction:column;${bg}${border}">
-      <div style="font-size:13px;font-weight:${ms.length||isToday||hol?'700':'400'};color:${dateColor};margin-bottom:2px">${m}/${d}${hol ? `<span style="margin-left:3px;font-size:9px;font-weight:700;color:#dc2626;white-space:nowrap">${hol}</span>` : ''}</div>
+      <div style="font-size:13px;font-weight:${ms.length||isToday||hol?'700':'400'};color:${dateColor};margin-bottom:2px">${m}/${d}${hol ? `<span style="margin-left:3px;font-size:9px;font-weight:700;color:#b42318;white-space:nowrap">${hol}</span>` : ''}</div>
       <div style="margin-top:auto">${buyHtml(buyCut[`${m}-${d}`])}${eventHtml}</div>
     </div>`;
   };
@@ -5969,7 +5969,7 @@ function renderMasterCalendar(allData) {
         <th style="text-align:center;padding:6px 3px;color:#d97706">공시</th>
         <th style="text-align:center;padding:6px 3px;color:#16a34a">분배락</th>
         <th style="text-align:center;padding:6px 3px;color:#2563eb">기준</th>
-        <th style="text-align:center;padding:6px 3px;color:#dc2626">지급</th>
+        <th style="text-align:center;padding:6px 3px;color:#b42318">지급</th>
       </tr></thead>
       <tbody>${rowsData.map(r => {
         // 공지 없는 회차도 줄은 유지(날짜만 비움) — 예: PLUS/RISE 7월 월말 미공지
@@ -5991,7 +5991,7 @@ function renderMasterCalendar(allData) {
             ${dateCell(m, '공시일', '#d97706', bg)}
             ${dateCell(m, '분배락일', '#16a34a', bg)}
             ${dateCell(m, '기준일', '#2563eb', bg)}
-            ${dateCell(m, '지급일', '#dc2626', bg)}
+            ${dateCell(m, '지급일', '#b42318', bg)}
           </tr>`;
         }).join('');
       }).join('')}</tbody>
@@ -6003,7 +6003,7 @@ function renderMasterCalendar(allData) {
 // 운용사 카드 하단 '특별 공지' 줄. 좌측 공지 패널이 쓰는 _noticeData를 그대로 재사용한다(새 데이터 소스 0).
 // 정기 월중·월말 회차는 위 표와 좌측 패널에 이미 있으니 빼고, **비정기 사건만** 최근 30일 최대 3건(2026-10-29 90→30일: 효력이 끝난 9/2 TIGER 전환 안내가 두 달째 남아 있었다).
 // 제목 키워드로만 판정한다 — normalizeNoticeTitle의 cycle은 ACE 분기에서 특별 공지도 '월말'로 떨어진다.
-const NOTICE_COLOR = { kodex:'#2563eb', tiger:'#f97316', ace:'#059669', plus:'#7c3aed', rise:'#dc2626', sol:'#0891b2', hanaro:'#65a30d', kiwoom:'#db2777' };
+const NOTICE_COLOR = { kodex:'#2563eb', tiger:'#f97316', ace:'#059669', plus:'#7c3aed', rise:'#b42318', sol:'#0891b2', hanaro:'#65a30d', kiwoom:'#db2777' };
 // ⚠️ 이 집합은 NOTICE_EVENT_RE 의 **상위집합**이어야 한다. 그래야 왼쪽 카드에서 빠진 공지가
 // 반드시 여기 뜬다 — 둘이 어긋나면 '왼쪽에도 없고 오른쪽에도 없는' 공지가 생긴다(2026-09-04).
 const DIST_ISSUE_RE = /특별|임시|추가분배|결산|상장폐지|해지|청산|합병|분할|병합|정정|변경|중단|조정|전환|투자유의|괴리/;
@@ -6079,7 +6079,7 @@ function renderNoticeBoard() {
     .filter(a => { const s = String(a.time || ''); const t = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s) ? s.replace(' ', 'T') + ':00+09:00' : s);
                    return !isNaN(t) && Date.now() - t.getTime() < 864e5; })
     .slice(0, 3)
-    .map((a, i) => line('변경', '#dc2626',
+    .map((a, i) => line('변경', '#b42318',
       (a.message || '').replace(/</g, '&lt;'),
       String(a.time || '').slice(5, 10), '', false));
 
@@ -6142,18 +6142,22 @@ function renderDistGrid(allData) {
     // 전달 대비 증감(%) — 백엔드가 이미 붙여 보내는 hist(직전 회차) 항목에서
     // 같은 종목·같은 주기의 지난달 분배금을 찾는다. 서버·배포는 손대지 않는다.
     const prevMonth = curMonth === 1 ? 12 : curMonth - 1;
-    const prevAmt = new Map();
+    // 지난달 회차는 hist 만이 아니라 아직 '현재'로 남은 회차(예: 12월 초의 11월 말)에도 있다 — 둘 다 본다.
+    // 회차가 바뀐 종목(2026-12 PLUS 200커버드콜: 11월 월말 → 12월 월중)은 그 달 한 번뿐이면 종목만으로 맞춘다.
+    const prevAmt = new Map(), prevAny = new Map();
     (d.items || []).forEach(it => {
-      if (!it.hist || it.amount == null) return;
+      if (it.amount == null) return;
       const sch = (it.sched && Object.keys(it.sched).length) ? it.sched : (d.schedule || {});
       if (monthOf(sch['기준일'] || sch['지급일']) !== prevMonth) return;
-      prevAmt.set((it.ticker || it.name) + '|' + cycleOf(it, d.schedule), Number(it.amount));
+      const tk = it.ticker || it.name;
+      prevAmt.set(tk + '|' + cycleOf(it, d.schedule), Number(it.amount));
+      prevAny.set(tk, prevAny.has(tk) ? null : Number(it.amount));   // 두 번이면(월중·월말) 어느 쪽인지 몰라 안 쓴다
     });
     // 서버가 붙인 prevAmount(지난달 같은 회차 금액)를 우선 — hist 는 2회차뿐이라 월중은 지난달이 없다(2026-10-01).
-    const prevOf = (it, cyc) => it.prevAmount != null ? Number(it.prevAmount) : prevAmt.get((it.ticker || it.name) + '|' + cyc);
+    const prevOf = (it, cyc) => it.prevAmount != null ? Number(it.prevAmount) : (prevAmt.get((it.ticker || it.name) + '|' + cyc) ?? prevAny.get(it.ticker || it.name));
     const chgHtml = (it, cyc) => {
       const p = prevOf(it, cyc);
-      if (!p || it.amount == null) return '<span style="color:var(--text)" title="전달 회차 데이터 없음">-</span>';
+      if (!p || it.amount == null) return '<span style="color:var(--text)" title="지난달 분배 없음 — 분기·연 1회 분배(채권형 등)이거나 새로 상장">-</span>';
       const pct = (Number(it.amount) - p) / p * 100;
       const c = pct > 0 ? 'var(--green)' : pct < 0 ? 'var(--red)' : 'var(--text)';
       const mark = pct > 0 ? '▲' : pct < 0 ? '▼' : '';
@@ -6293,7 +6297,7 @@ function renderScreener() {
       <td class="num ${pcls(x.yld1y)}" style="background:#ddeefc;padding:1px 8px">${pct(x.yld1y)}</td>
       <td class="num" style="padding:1px 8px">${x.expense==null?'-':fmt(x.expense)+'%'}</td>
       <td class="num" style="padding:1px 8px">${x.aum?x.aum.toLocaleString():'-'}</td>
-      <td class="num" style="padding:1px 8px;color:${x.deviation>0?'#dc2626':x.deviation<0?'#2563eb':'inherit'}">${x.deviation==null?'-':(x.deviation>0?'+':'')+fmt(x.deviation)+'%'}</td>
+      <td class="num" style="padding:1px 8px;color:${x.deviation>0?'#b42318':x.deviation<0?'#2563eb':'inherit'}">${x.deviation==null?'-':(x.deviation>0?'+':'')+fmt(x.deviation)+'%'}</td>
       <td class="num ${pcls(x.buyInd)}" style="background:#d7f5e4;padding:1px 8px">${eok(x.buyInd)}</td>
       <td class="num ${pcls(x.buyFor)}" style="background:#ffe8cc;padding:1px 8px">${eok(x.buyFor)}</td>
       <td class="num ${pcls(x.buyOrg)}" style="background:#ecdcfb;padding:1px 8px">${eok(x.buyOrg)}</td>
@@ -6384,7 +6388,7 @@ async function loadHoldingPrices(holdings) {
           const valKrw = h.currency === 'USD' ? cur * qty2 * (state.exchangeRate||1450) : cur * qty2;
           const investKrw2 = Calc.costKrw(h, state.exchangeRate||1450);
           const plKrw = valKrw - investKrw2;
-          const plColor = plKrw >= 0 ? '#dc2626' : '#2563eb';
+          const plColor = plKrw >= 0 ? '#b42318' : '#2563eb';
           const plSign = plKrw >= 0 ? '+' : '';
           valEl.innerHTML = `<span style="font-family:var(--mono);font-size:12px;font-weight:600;color:#111827">${Math.round(valKrw).toLocaleString()}</span>`;
           const plEl = document.getElementById(`pl-${h.id}`);
@@ -6395,8 +6399,9 @@ async function loadHoldingPrices(holdings) {
             rc.v = v; rc.inv = investKrw2; _renderRecTotal();
             // 본전 개월 수는 줄을 늘리지 않게 롤오버(title)로만 보여 준다(2026-10-06 요청)
             const tip = v >= 0 ? '이미 본전 이상' : n ? `본전까지 약 ${n}개월 (최근 월 분배금 ${Math.round(rc.perMonth).toLocaleString()} 기준)` : '분배금 기록이 없어 본전 시점을 계산 못 함';
-            recEl.innerHTML = `<span title="${tip}" style="cursor:help;font-family:var(--mono);font-size:12px;font-weight:600;color:${v >= 0 ? '#dc2626' : '#2563eb'}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}</span>`
-              + (rp.pct != null ? `<div style="font-family:var(--mono);font-size:11px;color:${v >= 0 ? '#dc2626' : '#2563eb'}">${v >= 0 ? '+' : ''}${rp.pct.toFixed(1)}%</div>` : '');
+            // 금액·% 를 한 줄에(2026-12-10 사용자: 두 줄이 되면 안 됨)
+            recEl.innerHTML = `<span title="${tip}" style="cursor:help;white-space:nowrap;font-family:var(--mono);font-size:12px;font-weight:600;color:${v >= 0 ? '#b42318' : '#2563eb'}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}`
+              + (rp.pct != null ? `<span style="font-size:10px;font-weight:500;margin-left:3px">(${v >= 0 ? '+' : ''}${rp.pct.toFixed(1)}%)</span>` : '') + '</span>';
           }
         }
       }
@@ -6408,7 +6413,7 @@ async function loadHoldingPrices(holdings) {
         const px = parseFloat(priceData.current) || 0;
         if (nav > 0 && px > 0) {
           const disc = (px - nav) / nav * 100;
-          const dColor = disc > 0.05 ? '#dc2626' : disc < -0.05 ? '#2563eb' : '#6b7280';
+          const dColor = disc > 0.05 ? '#b42318' : disc < -0.05 ? '#2563eb' : '#6b7280';
           const dSign = disc > 0 ? '+' : '';
           discEl.innerHTML = `<span title="기준가 ${Math.round(nav).toLocaleString()}" style="font-family:var(--mono);font-size:11px;font-weight:600;color:${dColor}">${dSign}${disc.toFixed(2)}%</span>`;
         } else {
@@ -6420,7 +6425,7 @@ async function loadHoldingPrices(holdings) {
         const pc = parseFloat(priceData.current) || 0;
         const pp = parseFloat(priceData.prev) || 0;
         const d = pc - pp;
-        const dColor = d > 0 ? '#dc2626' : d < 0 ? '#2563eb' : '#6b7280';
+        const dColor = d > 0 ? '#b42318' : d < 0 ? '#2563eb' : '#6b7280';
         const dSign = d > 0 ? '+' : d < 0 ? '-' : '';
         prevEl.innerHTML = `<span style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap"><span style="font-size:10px;color:${dColor}">${dSign}${curr}${fmt(Math.abs(d))}</span><span style="font-family:var(--mono);font-size:12px;font-weight:700;color:${dColor}">${curr}${fmt(priceData.prev)}</span></span>`;
       }
@@ -6436,7 +6441,7 @@ async function loadHoldingPrices(holdings) {
         const mid=(max+min)/2;
         const lo=mid-range/2, hi=mid+range/2;
         const pts=prices.map((p,i)=>`${(pad+(i/(prices.length-1))*(w-pad*2)).toFixed(1)},${(pad+(1-(p-lo)/(hi-lo))*(h2-pad*2)).toFixed(1)}`).join(' ');
-        const color=prices[prices.length-1]>=prices[0]?'#dc2626':'#059669';
+        const color=prices[prices.length-1]>=prices[0]?'#b42318':'#059669';
         trendEl.innerHTML=`<svg width="${w}" height="${h2}" viewBox="0 0 ${w} ${h2}" style="display:block"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
         // 호버 팝업용: 전체 hist를 셀에 저장 + 이벤트 바인딩
         trendEl.style.cursor = 'pointer';
@@ -6471,7 +6476,7 @@ function showTrendPopup(ev, el) {
   const fmt=v=>el.dataset.cur==='USD'?parseFloat(v).toFixed(2):Math.round(v).toLocaleString();
   const pts=hist.map((v,i)=>`${(pad+(i/(hist.length-1))*(W-pad*2)).toFixed(1)},${(pad+(1-(v-min)/range)*(H-pad*2)).toFixed(1)}`).join(' ');
   const up=hist[hist.length-1]>=hist[0];
-  const color=up?'#dc2626':'#059669';
+  const color=up?'#b42318':'#059669';
   const last=hist[hist.length-1], first=hist[0];
   const chgPct=((last-first)/first*100).toFixed(2);
   p.innerHTML = `

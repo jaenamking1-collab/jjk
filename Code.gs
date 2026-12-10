@@ -9,7 +9,7 @@ const SHEET_ID = '1iNlOU1YBRyJ6redmVoLDE4q6VfnWqL22s32IQHdSKN8';
 // 그 시트가 공유되는 순간 토큰이 새고, 그러면 계좌·보유·분배금 **쓰기까지** 열린다.
 // 여기로 나가는 건 보유 티커와 공개 시세뿐이고 수량·금액·계좌는 안 나가므로 공개가 더 안전하다
 // (2026-09-11 소유자 확인).
-const PUBLIC_ACTIONS = ['getDistribution', 'getDistributionAll', 'getDistributionMonth', 'getEtfNotices', 'getEtfNoticesAll', 'hitCounter', 'getPricesCsv', 'getNoticeChanges', 'getApt'];
+const PUBLIC_ACTIONS = ['getDistribution', 'getDistributionAll', 'getDistributionMonth', 'getEtfNotices', 'getEtfNoticesAll', 'hitCounter', 'getPricesCsv', 'getNoticeChanges', 'getApt', 'sendFeedback'];
 // 오답 잠금: 공개 저장소의 지난 기록에 옛 비밀번호가 남아 있어, 값을 하나씩 넣어보는
 // 자동 시도를 막는다. 서로 다른 오답이 5개 쌓이면 5분간 개인 액션을 전부 막는다
 // (그동안은 맞는 비밀번호도 막힌다 — 맞았는지 알려주는 것 자체가 힌트라서).
@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
 ];
 
 function runMaint(name, arg) {
@@ -151,6 +151,7 @@ function doGet(e) {
       case 'getEtfNotices':   result = getEtfNotices(e.parameter.source); break;
       case 'getEtfNoticesAll': result = getEtfNoticesAll(); break;
       case 'getNoticeChanges': result = getNoticeChanges(); break;
+      case 'sendFeedback':    result = sendFeedback(e.parameter.msg); break;
       // 공개 페이지 방문자 카운터: bump='1'이면 +1, 아니면 현재 값만 반환.
       // 누적(VISIT_COUNT)과 오늘(VISIT_TODAY, 날짜는 VISIT_TODAY_DATE로 판별해 자정에 리셋)을 함께 반환.
       case 'hitCounter': {
@@ -4619,6 +4620,21 @@ function _sendMail(to, subject, body) {
   _logSent('메일', true, subject + '\n' + body);
 }
 function _testMail() { _sendMail(Session.getEffectiveUser().getEmail(), '[시험] jjk 메일 발송기록 확인', '이 메일이 오고 발송기록 시트 맨 위에 같은 제목이 있으면 정상입니다.'); console.log('시험 메일 발송'); }
+// 공개 분배금공지 페이지 '💬 의견 보내기'(2026-12-10 요청) — 방문자 한 줄을 텔레그램으로 받는다(발송기록 시트에도 남음).
+// 누구나 부를 수 있는 공개 액션이라 막아 둔다: 한 줄 200자, 같은 글 반복 안 받음, 한 시간 10건·하루 40건까지.
+function sendFeedback(msg) {
+  msg = String(msg || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (msg.length < 2) return { success: false, error: '내용을 적어 주세요' };
+  const cache = CacheService.getScriptCache(), now = new Date();
+  const hk = 'fb_h_' + Utilities.formatDate(now, 'Asia/Seoul', 'yyyyMMddHH'), dk = 'fb_d_' + Utilities.formatDate(now, 'Asia/Seoul', 'yyyyMMdd');
+  const nh = Number(cache.get(hk) || 0), nd = Number(cache.get(dk) || 0);
+  if (nh >= 10 || nd >= 40) return { success: false, error: '지금은 의견이 많아 잠시 뒤에 다시 보내 주세요' };
+  const same = 'fb_m_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, msg, Utilities.Charset.UTF_8));
+  if (cache.get(same)) return { success: true, dup: true };
+  cache.putAll({ [hk]: String(nh + 1), [dk]: String(nd + 1), [same]: '1' }, 21600);
+  const ok = sendKakaoMemo('💬 분배금공지 방문자 의견\n' + msg);
+  return ok ? { success: true } : { success: false, error: '전송에 실패했습니다. 잠시 뒤 다시 시도해 주세요' };
+}
 function sendKakaoMemo(text) {
   // 카카오 토큰 갱신이 예외를 던지면 발송기록에도 안 남고 사라졌다 → 실패로 남기고 false(2026-12-10 점검)
   let ok;
@@ -6658,6 +6674,14 @@ function _exaoneKeyOnce() {
     pr.setProperty('EXAONE_KEY_WARNED', exp);
     sendKakaoMemo('⏰ 엑사원 API 키가 ' + exp.slice(5).replace('-', '/') + '에 만료돼요. 새로 발급받아 DB 시트 config 탭에 exaone_key 줄로 넣어 주세요(분배 공지 대체 읽기용).');
   }
+}
+// 2026-12-10 사용자 결정: 엑사원 그만 씀(30일마다 키 재발급이 사람 몫인데 실제로 대신 읽은 적 없음). 키를 지우면
+// 만료 알림도 안 오고 _exaoneDistCached 는 'EXAONE_KEY 없음' 으로 조용히 건너뛴다. 다시 쓰려면 config 탭에 exaone_key 줄.
+function _exaoneKeyDrop() {
+  const pr = PropertiesService.getScriptProperties(), had = !!pr.getProperty('EXAONE_KEY');
+  ['EXAONE_KEY', 'EXAONE_KEY_EXP', 'EXAONE_KEY_WARNED'].forEach(k => pr.deleteProperty(k));
+  console.log(' | 엑사원 키 ' + (had ? '지움' : '원래 없음') + ' · 남은 키: ' + (pr.getProperty('EXAONE_KEY') ? '있음' : '없음'));
+  return { removed: had };
 }
 // docs.exaone.ai(2026-11-09): POST /v1/chat/completions, 모델 k-exaone_v2.5, 늘 추론을 거쳐 max_tokens 에 추론 몫도 든다.
 function _exaoneCall(prompt, maxTokens) {

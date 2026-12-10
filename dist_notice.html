@@ -9,7 +9,7 @@
   :root{
     --bg:#f4f7ff; --bg2:#ffffff; --bg3:#eef3ff; --bg4:#e3e9f6;
     --border:#e3ddf3; --text:#1a1330; --text2:#4b5563; --text3:#9ca3af;
-    --accent:#5b5bf0; --accent2:#3b82f6; --green:#10b981; --red:#f43f5e; --purple:#a855f7;
+    --accent:#5b5bf0; --accent2:#3b82f6; --green:#10b981; --red:#b42318; --purple:#a855f7;
     --mono:'Pretendard',sans-serif; --sans:'Pretendard',sans-serif;
   }
   *{margin:0;padding:0;box-sizing:border-box;}
@@ -40,6 +40,14 @@
   .refresh{background:#fff; border:1px solid #e7e0f5; border-radius:10px; padding:7px 12px;
     font-size:13px; color:var(--text2); cursor:pointer; white-space:nowrap;}
   .refresh:hover{background:var(--bg3);}
+  .hdr-btns{display:flex; gap:6px; flex-shrink:0;}
+  /* 💬 의견 보내기(2026-12-10): 머리글 아래 한 줄 입력칸 */
+  .fb-bar{display:none; gap:6px; align-items:center; padding:8px 20px; background:#fff; border-bottom:1px solid var(--border);}
+  .fb-bar.on{display:flex;}
+  .fb-bar input{flex:1; min-width:0; padding:7px 10px; border:1px solid #d6cdee; border-radius:8px; font-size:13px; font-family:inherit;}
+  .fb-bar button{padding:7px 12px; border:1px solid #d6cdee; border-radius:8px; background:#5b5bf0; color:#fff; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;}
+  .fb-bar .fb-msg{font-size:12px; color:var(--text); white-space:nowrap;}
+  @media (max-width:430px){ .fb-bar{padding:8px 14px;} .fb-bar .fb-msg{white-space:normal;} }
   .wrap{padding:16px;}
   .panels{display:flex; gap:14px; align-items:stretch; flex-wrap:wrap; justify-content:center;}
   .panel{border-radius:10px; padding:14px;}
@@ -118,7 +126,9 @@
   .dist-grid{display:grid; grid-template-columns:repeat(3, max-content); justify-content:center; gap:10px; container-type:inline-size;
              --dg-name:clamp(70px, calc((100cqw - 20px) / 3 - 328px), 240px);}
   .dist-grid > div{min-width:0;}
-  .dist-items{max-height:340px; overflow-y:auto;}
+  /* 스크롤 상자 없이 전부 펼친다(2026-12-10 사용자: 잘리고 스크롤바 생김 → 칸을 줄여서 다 보이게). 줄 높이도 줄였다. */
+  .dist-items{}
+  #distGrid .dist-items td{padding-top:2px !important; padding-bottom:2px !important; line-height:1.25;}
   #distGrid td.dg-name > div{width:var(--dg-name);}  /* 종목명 열 폭(안쪽 상자로 고정 — td 에 걸면 넘쳐서 옆 칸을 덮는다): 데스크톱 기준, 모바일은 아래에서 축소 */
   .notice-loading{font-size:12px; color:var(--text3); text-align:center; padding:16px 0;}
   .notice-err{font-size:12px; color:#b91c1c; text-align:center; padding:16px 0;}
@@ -210,8 +220,16 @@
     <span id="visitCount" style="font-size:12px;color:#64748b;font-weight:600;white-space:nowrap"></span>
     <span id="dataFresh" style="font-size:12px;color:#475569;font-weight:600;white-space:nowrap"></span>
   </div>
-  <button class="refresh" onclick="pageRefresh()">🔄 새로고침</button>
+  <div class="hdr-btns">
+    <button class="refresh" onclick="toggleFeedback()" title="고칠 점이나 의견을 한 줄로 보내 주세요">💬 의견</button>
+    <button class="refresh" onclick="pageRefresh()">🔄 새로고침</button>
+  </div>
 </header>
+<div class="fb-bar" id="fbBar">
+  <input id="fbInput" maxlength="200" placeholder="틀린 곳·고칠 점·의견을 한 줄로 남겨 주세요 (200자)" onkeydown="if(event.key==='Enter')sendFeedback()">
+  <button type="button" onclick="sendFeedback()">보내기</button>
+  <span class="fb-msg" id="fbMsg"></span>
+</div>
 
 <div class="tabbar">
   <button class="tab-btn active" data-sec="cal" onclick="showSection('cal')">달력</button>
@@ -1456,18 +1474,22 @@ function renderDistGrid(allData){
     // 전달 대비 증감(%) — 백엔드가 이미 붙여 보내는 hist(직전 회차) 항목에서
     // 같은 종목·같은 주기의 지난달 분배금을 찾는다. 서버·배포는 손대지 않는다.
     const prevM = selM === 1 ? 12 : selM - 1;
-    const prevAmt = new Map();
+    // 지난달 회차는 hist 만이 아니라 아직 '현재'로 남은 회차(예: 12월 초의 11월 말)에도 있다 — 둘 다 본다.
+    // 회차가 바뀐 종목(2026-12 PLUS 200커버드콜: 11월 월말 → 12월 월중)은 그 달 한 번뿐이면 종목만으로 맞춘다.
+    const prevAmt = new Map(), prevAny = new Map();
     (d.items || []).forEach(it => {
-      if (!it.hist || it.amount == null) return;
+      if (it.amount == null) return;
       const sch = (it.sched && Object.keys(it.sched).length) ? it.sched : (d.schedule || {});
       if (monthOf(sch['기준일'] || sch['지급일']) !== prevM) return;
-      prevAmt.set((it.ticker || it.name) + '|' + cycleOf(it, d.schedule), Number(it.amount));
+      const tk = it.ticker || it.name;
+      prevAmt.set(tk + '|' + cycleOf(it, d.schedule), Number(it.amount));
+      prevAny.set(tk, prevAny.has(tk) ? null : Number(it.amount));   // 두 번이면(월중·월말) 어느 쪽인지 몰라 안 쓴다
     });
     // 서버가 붙인 prevAmount(지난달 같은 회차 금액)를 우선 — hist 는 2회차뿐이라 월중은 지난달이 없다(2026-10-01).
-    const prevOf = (it, cyc) => it.prevAmount != null ? Number(it.prevAmount) : prevAmt.get((it.ticker || it.name) + '|' + cyc);
+    const prevOf = (it, cyc) => it.prevAmount != null ? Number(it.prevAmount) : (prevAmt.get((it.ticker || it.name) + '|' + cyc) ?? prevAny.get(it.ticker || it.name));
     const chgHtml = (it, cyc) => {
       const p = prevOf(it, cyc);
-      if (!p || it.amount == null) return '<span style="color:var(--text)" title="전달 회차 데이터 없음">-</span>';
+      if (!p || it.amount == null) return '<span style="color:var(--text)" title="지난달 분배 없음 — 분기·연 1회 분배(채권형 등)이거나 새로 상장">-</span>';
       const pct = (Number(it.amount) - p) / p * 100;
       const col = pct > 0 ? 'var(--green)' : pct < 0 ? 'var(--red)' : 'var(--text)';
       const mark = pct > 0 ? '▲' : pct < 0 ? '▼' : '';
@@ -1537,6 +1559,22 @@ function gridPickCo(id) {
 }
 
 // 새로고침 버튼: 페이지 자체를 다시 로드(배포된 새 코드 반영) + 데이터 강제 갱신
+// 💬 의견 보내기 — 서버(sendFeedback)가 한 줄 200자·시간당 건수를 막고 관리자에게 전달한다.
+function toggleFeedback(){
+  const bar = document.getElementById('fbBar'); bar.classList.toggle('on');
+  if (bar.classList.contains('on')) document.getElementById('fbInput').focus();
+}
+async function sendFeedback(){
+  const inp = document.getElementById('fbInput'), msg = document.getElementById('fbMsg'), t = inp.value.trim();
+  if (t.length < 2) { msg.textContent = '내용을 적어 주세요'; return; }
+  msg.textContent = '보내는 중…'; inp.disabled = true;
+  try {
+    const d = await Promise.race([api({ action:'sendFeedback', msg: t }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 30000))]);
+    if (d && d.success) { inp.value = ''; msg.textContent = '✅ 보냈습니다. 고맙습니다!'; setTimeout(() => { document.getElementById('fbBar').classList.remove('on'); msg.textContent = ''; }, 2500); }
+    else msg.textContent = '⚠️ ' + ((d && d.error) || '보내지 못했습니다');
+  } catch (e) { msg.textContent = '⚠️ 보내지 못했습니다. 잠시 뒤 다시 시도해 주세요'; }
+  inp.disabled = false;
+}
 function pageRefresh(){
   sessionStorage.setItem('forceRefresh', '1');
   location.reload();
