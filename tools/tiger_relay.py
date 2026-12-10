@@ -170,7 +170,10 @@ def relay_plus(force=False):
             continue
         d = get('https://www.plusetf.co.kr/customer/notice/detail?n=' + hit[0]).decode('utf-8', 'ignore')
         parts = []
-        for src in re.findall(r'''<img[^>]+src=["'](https?://[^"']*/upload/[^"']+\.(?:png|jpe?g))["']''', d, re.I):
+        # 2026-12-10 공지부터 그림 주소가 '/webapp/upload/…'(상대 주소)로 바뀌어 https:// 만 찾던 탓에 0장 → 0건이었다.
+        for src in re.findall(r'''<img[^>]+src=["']((?:https?://[^"']*)?/[^"']*upload/[^"']+\.(?:png|jpe?g))["']''', d, re.I):
+            if src.startswith('/'):
+                src = 'https://www.plusetf.co.kr' + src
             name = re.sub(r'[^A-Za-z0-9._-]', '', src.rsplit('/', 1)[1])
             files['upload/' + name] = get(src)
             parts.append('<img src="%supload/%s">' % (PLUS_RAW, name))

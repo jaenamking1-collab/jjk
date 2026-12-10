@@ -2792,7 +2792,9 @@ function _fetchDistPlusSite() {
       if (!out.length) {
         // ⚠️ 그림이 여러 장일 수 있다. 2026-10-27 월말 공지는 1장=분배금 표, 2장=지급 일정으로 나뉘어
         // 첫 장만 읽던 탓에 일정이 통째로 빠졌다(달력에 PLUS 대신 PLUS?). 전부 읽어 이어 붙인다.
-        const imgs = [...html.matchAll(/<img[^>]+src=["'](https?:\/\/[^"']*\/upload\/[^"']+\.(?:png|jpg|jpeg|PNG|JPG))["']/gi)].map(m => m[1]);
+        // 2026-12-10 공지부터 그림 주소가 '/webapp/upload/…'(상대 주소) — https:// 만 찾으면 0장이 된다.
+        const imgs = [...html.matchAll(/<img[^>]+src=["']((?:https?:\/\/[^"']*)?\/[^"']*upload\/[^"']+\.(?:png|jpg|jpeg|PNG|JPG))["']/gi)]
+          .map(m => m[1].charAt(0) === '/' ? 'https://www.plusetf.co.kr' + m[1] : m[1]);
         dbg += ' img=' + (imgs.length ? imgs.length + '장 ' + imgs[0].slice(-40) : 'NONE');
         if (imgs.length) {
           const ocrText = imgs.map(u => { const s = ocrImageText(u); dbg += ' ocr[' + _ocrDbg + ']'; return s || ''; }).join(' ').trim();
