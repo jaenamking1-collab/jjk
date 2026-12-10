@@ -188,7 +188,7 @@ unsafe fn draw_hotel_panel(
             );
             g.text(
                 &format!(
-                    "{}박 총액 · 1박 {} · {}",
+                    "{}박 총액(쿠폰 전) · 1박 {} · {}",
                     nights,
                     hotel::amount(o.total / nights, &o.currency).split(' ').next().unwrap_or(""),
                     if o.detail.is_empty() { format!("{} · 객실·취소·추가금 조건 확인 필요", o.room) } else { format!("{} · {}", o.room, o.detail) }
@@ -227,7 +227,7 @@ unsafe fn draw_hotel_panel(
         drop(button);
         g.text("숙소 가격", &g.f_sub, l, 23.0, 270.0, FG, a, Align::Left);
         g.text(
-            "1시간마다 갱신 · 업체별 최저가 · 호텔을 누르면 가격 목록",
+            "1시간마다 갱신 · 금액은 업체 판매가(쿠폰 적용 전) · 호텔을 누르면 가격 목록",
             &g.f_tiny,
             l,
             59.0,
@@ -272,9 +272,9 @@ unsafe fn draw_hotel_panel(
             );
             let change = if let (Some(prev), Some(o)) = (rep.and_then(|r| r.previous), lowest) {
                 if o.total < prev {
-                    format!(" · {} ↓", hotel::amount(prev - o.total, &b.currency))
+                    format!(" · 직전보다 {} ↓", hotel::amount(prev - o.total, &b.currency))
                 } else if o.total > prev {
-                    format!(" · {} ↑", hotel::amount(o.total - prev, &b.currency))
+                    format!(" · 직전보다 {} ↑", hotel::amount(o.total - prev, &b.currency))
                 } else {
                     String::new()
                 }
