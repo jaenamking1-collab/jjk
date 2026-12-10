@@ -3632,7 +3632,7 @@ public class MainActivity extends Activity {
     }
 
     // 기준 기록: 기준이 바뀌기 직전 상태를 날짜·시각과 함께 최근 10개까지 남겨, 잘못 쌓았을 때 그 전으로 돌린다
-    static final int SNAP_MAX = 10;
+    static final int SNAP_MAX = 20;
 
     void snapshotBase(String why) {
         try {
@@ -3644,6 +3644,17 @@ public class MainActivity extends Activity {
             snap.put("seen", prefs.getString("baseSeen", "{}"));
             snap.put("days", prefs.getString("baseDays", "{}"));
             org.json.JSONArray old = new org.json.JSONArray(prefs.getString("baseHist", "[]"));
+            // 반마다 재기 기록이 쌓이면 순회 한 번(10반)에 '기준 전체 지우기 전' 같은 중요한 기록이 밀려났다(2026-12-10 점검).
+            // 30분 안에 이어진 재기는 첫 기록(순회 시작 전 상태) 하나로 충분하다.
+            boolean surveyWhy = why.endsWith(" 기준 더하기 전") || why.endsWith(" 기준 새로 재기 전");
+            if (surveyWhy && old.length() > 0) {
+                org.json.JSONObject top = old.getJSONObject(0);
+                String tw = top.optString("why");
+                if ((tw.endsWith(" 기준 더하기 전") || tw.endsWith(" 기준 새로 재기 전")) && System.currentTimeMillis() - top.optLong("t") < 30 * 60_000L) {
+                    prefs.edit().putLong("baseChangedAt", System.currentTimeMillis()).apply();
+                    return;
+                }
+            }
             org.json.JSONArray a = new org.json.JSONArray();
             a.put(snap);
             prefs.edit().putLong("baseChangedAt", System.currentTimeMillis()).apply(); // 기준을 바꿨으면 다음 감시는 이어 쓰지 않고 새로
@@ -3729,8 +3740,17 @@ public class MainActivity extends Activity {
             org.json.JSONObject o = a.getJSONObject(idx);
             if (collecting()) { collectUntil = 0; prefs.edit().putLong("collectUntil", 0).apply(); }
             snapshotBase("되돌리기 전 (" + o.optString("why") + " 로 되돌림)");
-            prefs.edit().putString("rooms", o.getString("rooms")).putString("baseSeen", o.getString("seen"))
-                    .putString("baseDays", o.getString("days")).apply();
+            // 되돌리는 건 '기준 목록'뿐이다. 마지막으로 본 시각·본 날은 지금 것이 더 새롭다 — 옛 값으로 덮으면
+            // 요즘도 잡히는 기기가 '3일 안 보임·30일 안 보임'으로 판정돼 되돌리자마자 지워졌다(2026-12-10 점검)
+            org.json.JSONObject seen = new org.json.JSONObject(o.getString("seen"));
+            for (Map.Entry<String, Long> e : baseSeen.entrySet()) if (seen.optLong(e.getKey(), 0) < e.getValue()) seen.put(e.getKey(), (long) e.getValue());
+            org.json.JSONObject days = new org.json.JSONObject(o.getString("days"));
+            for (Map.Entry<String, int[]> e : baseDays.entrySet()) {
+                String old = days.optString(e.getKey(), null);
+                days.put(e.getKey(), fmtDays(old == null ? e.getValue() : mergeDays(parseDays(old), e.getValue())));
+            }
+            prefs.edit().putString("rooms", o.getString("rooms")).putString("baseSeen", seen.toString())
+                    .putString("baseDays", days.toString()).apply();
             rooms.clear(); baseSeen.clear(); baseDays.clear();
             loadRooms(); rebuildBaseline(); saveRooms();
             toast("기준을 되돌렸습니다.");
@@ -3738,8 +3758,10 @@ public class MainActivity extends Activity {
         } catch (Exception e) { toast("되돌리지 못했습니다."); }
     }
 
+    boolean roomsBad = false;
     void loadRooms() {
         long now = System.currentTimeMillis();
+        roomsBad = false;
         try {
             org.json.JSONObject s = new org.json.JSONObject(prefs.getString("baseSeen", "{}"));
             java.util.Iterator<String> it = s.keys();
@@ -3750,6 +3772,7 @@ public class MainActivity extends Activity {
                 java.util.Iterator<String> rk = o.keys();
                 while (rk.hasNext()) {
                     String code = rk.next();
+                    try { // 한 곳이 깨져도 나머지 곳은 읽는다(전엔 하나 실패에 뒤쪽 반 기준이 통째로 빠진 채 저장됐다, 2026-12-10)
                     org.json.JSONObject r = o.getJSONObject(code);
                     RoomBase rb = roomOf(Integer.parseInt(code));
                     rb.t = r.optLong("t");
@@ -3763,6 +3786,7 @@ public class MainActivity extends Activity {
                         java.util.Iterator<String> vi = vj.keys(); while (vi.hasNext()) { String f = vi.next(); v.put(f, vj.getDouble(f)); }
                         rb.scans.add(v);
                     }
+                    } catch (Exception badRoom) { roomsBad = true; }
                 }
             } else if (!baseline.isEmpty()) {
                 // 예전 버전 기준은 '이전 기준'으로 옮긴다
@@ -3770,7 +3794,9 @@ public class MainActivity extends Activity {
                 rb.t = now;
                 rb.keys.addAll(baseline);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { roomsBad = true; }
+        // 읽다 깨진 게 있으면 원본을 따로 남긴다 — 아래 저장이 원본을 덮어도 되살릴 수 있게
+        if (roomsBad) { prefs.edit().putString("roomsBadRaw", prefs.getString("rooms", "")).putLong("roomsBadAt", now).apply(); toast("반별 기준 일부를 읽지 못했습니다. 원본은 따로 보관했습니다."); }
         try {
             org.json.JSONObject dj = new org.json.JSONObject(prefs.getString("baseDays", "{}"));
             java.util.Iterator<String> di = dj.keys();
