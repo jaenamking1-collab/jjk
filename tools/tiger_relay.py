@@ -276,7 +276,7 @@ def relay_rise():
                 files['img_%s.png' % hit[0]] = get('https://kbam.co.kr' + img.group(1))
     os.makedirs(RISE_DIR, exist_ok=True)
     # 공시 시간엔 10분마다 돈다 — 내용이 같으면 saved.txt(서버가 20시간 넘게 묵으면 블로그로 가는 기준)만 3시간마다 갱신한다.
-    same = all(rel == 'saved.txt' or (os.path.exists(os.path.join(RISE_DIR, rel)) and open(os.path.join(RISE_DIR, rel), 'rb').read() == data)
+    same = all(rel == 'saved.txt' or (os.path.exists(os.path.join(RISE_DIR, rel)) and open(os.path.join(RISE_DIR, rel), 'rb').read() == files[rel])
                for rel in files) and set(os.listdir(RISE_DIR)) == set(files)
     try:
         age = (datetime.now(KST) - datetime.strptime(open(os.path.join(RISE_DIR, 'saved.txt')).read().strip(), '%Y-%m-%d %H:%M').replace(tzinfo=KST)).total_seconds()
