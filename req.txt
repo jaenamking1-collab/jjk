@@ -1,6 +1,5 @@
 # 집 탭에게 대신 열어 달라는 주소 목록 — tools/tabget.py 가 쓴다. 형식: 아이디 주소 [Referer]
 # 결과는 out/<아이디>, out/<아이디>.txt (tools/tab_fetch.py). 공개 브랜치다 — 개인 자료 주소 금지.
-1210132951hnc https://api.encar.com/v1/readside/vehicle/43272846 https://fem.encar.com/
 1210132959cnm https://api.encar.com/v1/readside/vehicle/43149931 https://fem.encar.com/
 1210133043onk https://api.encar.com/v1/readside/record/vehicle/42801329/open?vehicleNo=135%EB%AA%A88704 https://fem.encar.com/
 1210133048qic https://api.encar.com/v1/readside/record/vehicle/42814131/open?vehicleNo=192%ED%95%989173 https://fem.encar.com/
@@ -20,3 +19,4 @@
 1210135333lig https://search.naver.com/search.naver?ssc=tab.cafe.all&query=%EB%A0%8C%ED%84%B0%EC%B9%B4%20%EC%9D%B4%EB%A0%A5%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%EC%82%AC%EB%8F%84%20%EB%90%98%EB%82%98%EC%9A%94%20%EA%B7%B8%EB%9E%9C%EC%A0%80
 1210141604njh https://www.insunet.co.kr/insurance-terms/3014
 1210141613cdd https://www.thepublic.kr/news/articleView.html?idxno=7174
+1210141623rpt https://www.kbanker.co.kr/news/articleView.html?idxno=67241
