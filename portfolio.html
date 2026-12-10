@@ -5597,6 +5597,8 @@ function distPlanner(allData, parseDay) {
 function renderMasterCalendar(allData) {
   const now = new Date();
   const year = now.getFullYear(), month = now.getMonth() + 1;
+  // 달력·락일·상태줄은 지난달·다음달 칸도 그린다 → 12월에 보이는 1월은 내년, 1월에 보이는 12월은 작년(2026-12-10 점검: 2027-01-04(월)이 일요일로 칠해질 뻔)
+  const _yo = m => m - month > 6 ? year - 1 : month - m > 6 ? year + 1 : year;
   // 달력 제목 표시 안 함
   const parseDay = distParseDay;
 
@@ -5642,7 +5644,7 @@ function renderMasterCalendar(allData) {
   // 분배락일 = 지급기준일 직전 영업일. 주말과 공휴일(HOLIDAYS)을 모두 건너뛴다.
   // 예전엔 주말만 걸러서, 기준일이 8/18(화)이면 8/17(광복절 대체)을 락일로 찍었다.
   const prevBizDay = (m, d) => {
-    const dt = new Date(year, m - 1, d);
+    const dt = new Date(_yo(m), m - 1, d);
     do { dt.setDate(dt.getDate() - 1); }
     while (dt.getDay() === 0 || dt.getDay() === 6 || HOLIDAYS[`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`]);
     return { m: dt.getMonth() + 1, d: dt.getDate() };
@@ -5771,7 +5773,7 @@ function renderMasterCalendar(allData) {
   const cellHtml = (cell) => {
     if (!cell) return '<div style="min-height:95px"></div>';
     const { y, m, d, next } = cell;
-    const dow = new Date(year, m - 1, d).getDay();
+    const dow = new Date(y || _yo(m), m - 1, d).getDay();
     const ms = marks[`${m}-${d}`] || [];
     const hol = HOLIDAYS[`${y}-${m}-${d}`];
     const isToday = m === month && d === today;
@@ -5822,7 +5824,7 @@ function renderMasterCalendar(allData) {
   // ── 회차 상태 한 줄 ── (공지 페이지 dist_notice.html 과 같은 로직·같은 문구. 한쪽 고치면 양쪽)
   // 달력을 본 사용자의 질문은 하나다: "지금 사면 받나, 놓쳤나." 방금 만든 marks 와 prevBizDay 만 쓴다.
   const _md = k => ({ m: +k.split('-')[0], d: +k.split('-')[1] });
-  const _dt = q => new Date(year, q.m - 1, q.d);
+  const _dt = q => new Date(_yo(q.m), q.m - 1, q.d);
   const _t0 = new Date(year, month - 1, today);
   const _DOW = ['일','월','화','수','목','금','토'];
   const _fmt = q => `${q.m}/${q.d}(${_DOW[_dt(q).getDay()]})`;
