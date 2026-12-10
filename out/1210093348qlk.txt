@@ -1,0 +1,6 @@
+url: https://www.plusetf.co.kr/webapp/upload/20261210170044e2bf0a7e-32b7-4dfb-8f91-8a98284a42df.png
+at: 2026-12-10 18:34:37
+status: 200
+type: image/png
+final: https://www.plusetf.co.kr/webapp/upload/20261210170044e2bf0a7e-32b7-4dfb-8f91-8a98284a42df.png
+bytes: 327710
