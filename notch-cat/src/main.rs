@@ -1468,6 +1468,14 @@ impl App {
             let n = self.notes.lock().unwrap();
             if n.ver != self.note.ver { Some(n.clone()) } else { None }
         };
+        // 숙소 가격 쪽을 꺼 두면 그 알림('숙소 가격 · …')도 띄우지 않는다(2026-12-10 사용자: 필요할 때만 쓰는 쪽)
+        let fresh = match fresh {
+            Some(n) if n.app.starts_with("숙소 가격") && !menu::enabled(&self.cfg.pages).contains(&10) => {
+                self.note.ver = n.ver;
+                None
+            }
+            f => f,
+        };
         if let Some(n) = fresh {
             self.note_icon = n.icon.as_ref().and_then(|b| self.g.bitmap(b).ok());
             self.note = n;
