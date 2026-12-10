@@ -886,8 +886,9 @@ async function saveDiv(input) {
   }
 
   try {
-    await apiPost({ action:'saveDividend', holding_id:hid, year:D.year, month:D.month,
+    const r = await apiPost({ action:'saveDividend', holding_id:hid, year:D.year, month:D.month,
                     amount, currency: usd ? 'USD' : 'KRW' });
+    if (r && r.error) alert('저장 실패 — 서버가 거절했습니다(' + r.error + '). 새로고침 뒤 다시 넣어 주세요.');
   } catch (e) { alert('저장 실패 — 통신 오류입니다. 다시 시도하세요.'); }
   updateDivSums();          // render()를 부르면 다음 칸의 포커스가 날아간다 (updateDivSums 주석 참고)
 }
@@ -929,8 +930,9 @@ function applyBoot(b, prices) {
   D.rate = b.rate || 1447;
   D.accounts = b.accounts || [];
   D.holdings = b.holdings || [];
-  D.divs     = b.dividends || [];
   D.divsAll  = b.divsAll || [];
+  // 서버는 이제 divsAll 만 보낸다 → 올해치는 여기서 거른다(PC portfolio.html 과 같게). 전엔 [] 라 연간 분배금이 0원이었다(2026-12-10)
+  D.divs     = b.dividends || D.divsAll.filter(d => String(d.year) === String(new Date().getFullYear()));
   // 시세를 하나도 못 받았으면 스냅샷에서 읽어 둔 지난 시세를 그대로 둔다. 빈 맵이면 전 종목이
   // 평단가로 잡혀 평가금액 = 총매입이 되고, 그게 스냅샷까지 덮어쓴다(2026-09-28 신고).
   if (prices && Object.keys(prices).length) D.priceMap = prices;
