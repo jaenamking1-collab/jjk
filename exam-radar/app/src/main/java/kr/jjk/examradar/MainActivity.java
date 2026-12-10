@@ -1482,6 +1482,7 @@ public class MainActivity extends Activity {
             i.setClipData(android.content.ClipData.newRawUri(name, u));
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(i, "다른 태블릿으로 보내기 (Quick Share 추천)"));
+            toast("받는 태블릿에서 '받은 자료 가져오기' → 파일 고르기 → '합치기'를 눌러야 들어갑니다.");
         } catch (Exception e) { toast("자료 파일을 만들지 못했습니다."); }
     }
 
@@ -1514,7 +1515,7 @@ public class MainActivity extends Activity {
     void applyImport(org.json.JSONObject o, boolean replace) {
         try {
             snapshotBase("다른 태블릿 자료 가져오기 전");
-            if (replace) { rooms.clear(); baseSeen.clear(); log.clear(); }
+            if (replace) { rooms.clear(); baseSeen.clear(); baseDays.clear(); log.clear(); }
             org.json.JSONObject rs = o.optJSONObject("rooms");
             if (rs != null) {
                 java.util.Iterator<String> it = rs.keys();
@@ -1535,8 +1536,9 @@ public class MainActivity extends Activity {
                     if (sca != null) for (int si = 0; si < sca.length(); si++) {
                         org.json.JSONObject vj = sca.getJSONObject(si); HashMap<String, Double> v = new HashMap<>();
                         java.util.Iterator<String> vi = vj.keys(); while (vi.hasNext()) { String f = vi.next(); v.put(f, vj.getDouble(f)); }
-                        rb.scans.add(v);
+                        if (!rb.scans.contains(v)) rb.scans.add(v); // 같은 회차(지문)는 한 번만
                     }
+                    while (rb.scans.size() > 10) rb.scans.remove(0);
                 }
             }
             org.json.JSONObject lbs = o.optJSONObject("labels");
@@ -1545,26 +1547,36 @@ public class MainActivity extends Activity {
             if (bdj != null) {
                 java.util.Iterator<String> di = bdj.keys();
                 while (di.hasNext()) {
-                    String k = di.next(); String[] p2 = bdj.getString(k).split(",");
-                    int[] mine = baseDays.get(k); int c = Integer.parseInt(p2[0]), last = Integer.parseInt(p2[1]);
-                    if (mine == null || c > mine[0]) baseDays.put(k, new int[]{c, last});
+                    String k = di.next(); int[] in = parseDays(bdj.getString(k)); int[] mine = baseDays.get(k);
+                    baseDays.put(k, mine == null || replace ? in : mergeDays(mine, in));
                 }
             }
             org.json.JSONObject bs = o.optJSONObject("baseSeen");
             if (bs != null) { java.util.Iterator<String> it = bs.keys(); while (it.hasNext()) { String k = it.next(); Long t = baseSeen.get(k); long v = bs.getLong(k); if (t == null || v > t) baseSeen.put(k, v); } }
             org.json.JSONObject s = o.optJSONObject("settings");
-            if (s != null) {
+            if (s != null && replace) { // 합치기는 받는 태블릿의 순회/고정·학년·반을 그대로 둔다
                 patrol = s.optBoolean("patrol", patrol); wide = s.optBoolean("wide", wide); 
                 grade = s.optInt("grade", grade); room = s.optInt("room", room);
                 prefs.edit().putBoolean("patrol", patrol).putBoolean("wide", wide).putBoolean("sound", sound)
                         .putInt("grade", grade).putInt("room", room).apply();
             }
-            if (replace || log.isEmpty()) {
-                prefs.edit().putString("log", o.optJSONArray("log") == null ? "[]" : o.optJSONArray("log").toString())
-                        .putLong("watchStart", o.optLong("watchStart", 0)).apply();
-                log.clear();
-                loadLog();
+            // 감시 기록: 덮어쓰기는 통째로, 합치기는 같은 기기(열쇠)끼리 시각·세기를 합친다(0.84 — 전엔 내 기록이 있으면 버렸다)
+            org.json.JSONArray la = o.optJSONArray("log");
+            if (la != null) for (int i = 0; i < la.length(); i++) {
+                org.json.JSONObject lj = la.getJSONObject(i);
+                Rec in = recFrom(lj); String g = lj.optString("g", (in.wifi ? "W" : "B") + "i" + i);
+                Rec r = log.get(g);
+                if (r == null) { log.put(g, in); continue; }
+                if (in.first > 0 && (r.first == 0 || in.first < r.first)) r.first = in.first;
+                if (in.last > r.last) { r.last = in.last; r.goneAt = in.goneAt; r.goneKind = in.goneKind; r.goneLast = in.goneLast; }
+                r.peak = Math.max(r.peak, in.peak); r.flick = Math.max(r.flick, in.flick);
+                r.ignored |= in.ignored;
+                if (r.room <= 0) r.room = in.room;
+                if (r.name == null || r.name.isEmpty()) r.name = in.name;
             }
+            long ws = o.optLong("watchStart", 0);
+            if (replace) watchStart = ws; else if (ws > 0 && (watchStart == 0 || ws < watchStart)) watchStart = ws;
+            saveLog();
             rebuildBaseline();
             saveRooms();
             prefs.edit().putBoolean("askedImport", true).apply();
@@ -1621,17 +1633,22 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    static Rec recFrom(org.json.JSONObject o) {
+        Rec r = new Rec();
+        r.name = o.optString("n"); r.kind = o.optString("k"); r.wifi = o.optBoolean("w"); r.phone = o.optBoolean("p");
+        r.ignored = o.optBoolean("i"); r.first = o.optLong("f"); r.last = o.optLong("l");
+        r.peak = o.optDouble("pk", -999); r.room = o.optInt("r", -1); r.goneAt = o.optLong("x", 0);
+        r.goneKind = o.optInt("gk", 0); r.flick = o.optInt("fl", 0); r.goneLast = o.optDouble("gl", -999);
+        return r;
+    }
+
     void loadLog() {
         try {
             watchStart = prefs.getLong("watchStart", 0);
             org.json.JSONArray a = new org.json.JSONArray(prefs.getString("log", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 org.json.JSONObject o = a.getJSONObject(i);
-                Rec r = new Rec();
-                r.name = o.optString("n"); r.kind = o.optString("k"); r.wifi = o.optBoolean("w"); r.phone = o.optBoolean("p");
-                r.ignored = o.optBoolean("i"); r.first = o.optLong("f"); r.last = o.optLong("l");
-                r.peak = o.optDouble("pk", -999); r.room = o.optInt("r", -1); r.goneAt = o.optLong("x", 0);
-                r.goneKind = o.optInt("gk", 0); r.flick = o.optInt("fl", 0); r.goneLast = o.optDouble("gl", -999);
+                Rec r = recFrom(o);
                 // 0.15 이전 기록의 반 정보는 실제로 재지 않고 '선택된 반'이 들어간 것이라 한 번 비운다
                 if (!prefs.getBoolean("logRoomFix1", false)) r.room = -1;
                 log.put(o.optString("g", (r.wifi ? "W" : "B") + i), r);
@@ -2087,7 +2104,7 @@ public class MainActivity extends Activity {
             }
             if (isAlert(d, now)) {
                 logAlert(d, now);
-                if (important(d, now) && impSeen.add(d.key) && findKey != null && !d.key.equals(findKey)) {
+                if (important(d, now) && findKey != null && !d.key.equals(findKey) && !zoneQuiet(now) && impSeen.add(d.key)) {
                     buzz(new long[]{0, 120});
                     toast("다른 확인할 신호가 생겼습니다: " + plainTitle(d));
                 }
@@ -3166,14 +3183,14 @@ public class MainActivity extends Activity {
      */
     void notifyNew(List<Dev> imp, long now) {
         long delay = zoneQuiet(now) ? 5000 : 0;
-        boolean strong = false;
+        boolean strong = false, waiting = false;
         List<String> pend = new ArrayList<>();
         for (Dev d : imp) {
             String g = d.key;
             if (acked.contains(g) || notified.contains(g)) continue;
             Long f = impFirst.get(g);
             if (f == null) { f = now; impFirst.put(g, now); }
-            if (now - f < delay) continue;
+            if (now - f < delay) { waiting = true; continue; }
             pend.add(g);
             if (!d.wifi && recentMed(d, now) >= -65) strong = true;
         }
@@ -3182,7 +3199,8 @@ public class MainActivity extends Activity {
             if (sound && tone != null) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 300);
             lastVibe = now; lastBeep = now;
             notified.addAll(pend);
-        } else if (pend.isEmpty() && now - lastVibe >= 30_000) {
+        } else if (pend.isEmpty() && !waiting && now - lastVibe >= 30_000) {
+            // 늦춤 중인 새 카드가 있으면 되풀이 진동도 쉰다 — 전엔 이 줄이 늦춤 중에 진동을 먼저 냈다(0.84)
             // 확인 안 한 카드가 남아 있으면 30초마다 짧게 한 번
             buzz(new long[]{0, 120});
             lastVibe = now;
@@ -3250,11 +3268,52 @@ public class MainActivity extends Activity {
         return c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR);
     }
 
+    // 값 = {본 날 수, 마지막 본 날, 본 날 목록(최근 10개)…}. 목록이 있어야 두 태블릿 자료를 합칠 때 같은 날을 두 번 세지 않는다(0.84)
     void markDay(String k) {
         int t = today();
         int[] v = baseDays.get(k);
-        if (v == null) baseDays.put(k, new int[]{1, t});
-        else if (v[1] != t) { v[0]++; v[1] = t; }
+        if (v == null) baseDays.put(k, new int[]{1, t, t});
+        else if (v[1] != t) {
+            java.util.TreeSet<Integer> ds = daySet(v); ds.add(t);
+            baseDays.put(k, packDays(v[0] + 1, t, ds));
+        }
+    }
+
+    static java.util.TreeSet<Integer> daySet(int[] v) {
+        java.util.TreeSet<Integer> ds = new java.util.TreeSet<>();
+        for (int i = 2; i < v.length; i++) ds.add(v[i]);
+        if (ds.isEmpty()) ds.add(v[1]);
+        return ds;
+    }
+
+    static int[] packDays(int c, int last, java.util.TreeSet<Integer> ds) {
+        while (ds.size() > 10) ds.pollFirst();
+        int[] v = new int[2 + ds.size()]; v[0] = Math.max(c, ds.size()); v[1] = last;
+        int i = 2; for (int d : ds) v[i++] = d;
+        return v;
+    }
+
+    /** "본날수,마지막날" 또는 "본날수,마지막날,날1;날2…"(0.84부터). 옛 앱은 앞 두 칸만 읽으므로 서로 호환된다 */
+    static int[] parseDays(String s) {
+        String[] p = s.split(",");
+        int c = Integer.parseInt(p[0]), last = Integer.parseInt(p[1]);
+        java.util.TreeSet<Integer> ds = new java.util.TreeSet<>();
+        if (p.length > 2) for (String d : p[2].split(";")) if (!d.isEmpty()) ds.add(Integer.parseInt(d));
+        if (ds.isEmpty()) ds.add(last);
+        return packDays(c, last, ds);
+    }
+
+    static String fmtDays(int[] v) {
+        StringBuilder b = new StringBuilder().append(v[0]).append(',').append(v[1]).append(',');
+        for (int i = 2; i < v.length; i++) { if (i > 2) b.append(';'); b.append(v[i]); }
+        return b.toString();
+    }
+
+    /** 두 태블릿의 본 날을 합친다: 아는 날은 합집합, 목록 밖(옛 자료)의 날 수는 큰 쪽만 더한다 */
+    static int[] mergeDays(int[] a, int[] b) {
+        java.util.TreeSet<Integer> ds = daySet(a); ds.addAll(daySet(b));
+        int extra = Math.max(a[0] - daySet(a).size(), b[0] - daySet(b).size());
+        return packDays(ds.size() + Math.max(0, extra), Math.max(a[1], b[1]), ds);
     }
 
     int daysOf(String k) { int[] v = baseDays.get(k); return v == null ? 0 : v[0]; }
@@ -3495,7 +3554,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject s = new org.json.JSONObject();
             for (Map.Entry<String, Long> e : baseSeen.entrySet()) s.put(e.getKey(), e.getValue());
             org.json.JSONObject dj = new org.json.JSONObject();
-            for (Map.Entry<String, int[]> e : baseDays.entrySet()) dj.put(e.getKey(), e.getValue()[0] + "," + e.getValue()[1]);
+            for (Map.Entry<String, int[]> e : baseDays.entrySet()) dj.put(e.getKey(), fmtDays(e.getValue()));
             prefs.edit().putString("rooms", o.toString()).putString("baseSeen", s.toString()).putString("baseDays", dj.toString()).apply();
             roomsDirty = false;
         } catch (Exception ignored) { }
@@ -3675,7 +3734,7 @@ public class MainActivity extends Activity {
         try {
             org.json.JSONObject dj = new org.json.JSONObject(prefs.getString("baseDays", "{}"));
             java.util.Iterator<String> di = dj.keys();
-            while (di.hasNext()) { String k = di.next(); String[] p2 = dj.getString(k).split(","); baseDays.put(k, new int[]{Integer.parseInt(p2[0]), Integer.parseInt(p2[1])}); }
+            while (di.hasNext()) { String k = di.next(); baseDays.put(k, parseDays(dj.getString(k))); }
         } catch (Exception ignored) { }
         // 30일 넘게 안 잡힌 항목 정리 (날짜가 없는 항목은 오늘부터 센다)
         for (Map.Entry<Integer, RoomBase> en : rooms.entrySet()) {
@@ -4264,6 +4323,9 @@ public class MainActivity extends Activity {
         TextView ch = label("방과 후 자동 쌓기", 16, LIME, true);
         ch.setPadding(dp(4), dp(16), 0, dp(6));
         basePane.addView(ch);
+        TextView clh = label("돌아다니기만 하세요 — 걸으며 기준을 쌓습니다. 학생이 없을 때 켜고 학교를 돌면, 여러 날 하면 교사·학교 기기가 '상시 기기'로 쌓입니다.", 13, DIM, false);
+        clh.setPadding(dp(4), 0, dp(4), dp(6));
+        basePane.addView(clh);
         LinearLayout crow = hrow(0);
         btnCollect = btn("시작", LIME, NAVY);
         btnCollect.setTextSize(17);
@@ -4302,14 +4364,17 @@ public class MainActivity extends Activity {
         Button sendB = btn("다른 태블릿으로 보내기", SKY, NAVY);
         sendB.setTextSize(14);
         sendB.setOnClickListener(v -> sendToOther());
-        Button getB = btn("받은 자료 가져오기", NAVY2, SKY);
+        Button getB = btn("받은 자료 가져오기", SKY, NAVY); // 받는 쪽은 이걸 눌러야 들어간다 — 보내기와 같은 무게로(0.84)
         getB.setTextSize(14);
         getB.setOnClickListener(v -> pickImport());
         mv.addView(sendB, weighted(dp(50), 0));
         mv.addView(getB, weighted(dp(50), dp(8)));
         basePane.addView(mv);
-        TextView mvt = label("보내기를 누르고 'Quick Share'로 옆 태블릿을 고르면 됩니다. 받은 태블릿에서 알림을 눌러 파일을 열거나 '받은 자료 가져오기'를 누르세요. 반별 기준·기록·설정이 한 번에 옮겨집니다.", 13, DIM, false);
-        mvt.setPadding(dp(4), dp(6), dp(4), 0);
+        TextView mvt = label("⚠ 받기만 하면 들어가지 않습니다. 받은 태블릿에서 꼭 '받은 자료 가져오기'를 눌러 파일을 고르고 '합치기'를 누르세요.", 15, ORANGE, true);
+        mvt.setPadding(dp(4), dp(8), dp(4), 0);
+        basePane.addView(mvt);
+        mvt = label("보내기를 누르고 'Quick Share'로 옆 태블릿을 고르면 됩니다. 반별 기준·기록이 한 번에 옮겨집니다(합치기는 받는 쪽 학년·반 설정을 그대로 둡니다).", 13, DIM, false);
+        mvt.setPadding(dp(4), dp(4), dp(4), 0);
         basePane.addView(mvt);
         TextView setH = label("설정", 16, SKY, true);
         setH.setPadding(dp(4), dp(18), 0, dp(6));
