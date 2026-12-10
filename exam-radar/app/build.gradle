@@ -7,8 +7,8 @@ android {
         applicationId 'kr.jjk.examradar'
         minSdk 26
         targetSdk 35
-        versionCode 81
-        versionName '0.81-beta'
+        versionCode 82
+        versionName '0.82-beta'
     }
     signingConfigs {
         release {

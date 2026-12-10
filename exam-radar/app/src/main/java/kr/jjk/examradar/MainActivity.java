@@ -2591,6 +2591,19 @@ public class MainActivity extends Activity {
 
     // ── 기기 칸(네모): 한 줄에 4~5개, 와이파이(파랑)가 항상 왼쪽 먼저, 블루투스(초록)는 그 뒤 (2026-11-30 사용자) ──
     static final int WIFI_BG = 0xFF13294B, BLE_BG = 0xFF1C3312; // 칸 바탕(와이파이 짙은 파랑, 블루투스 짙은 초록)
+    /** 블루투스는 종류마다 색을 달리한다(2026-12-10 사용자: 애플·구글·이어폰이 구분이 안 간다). {바탕, 글자·테두리} */
+    static int[] kindCol(Dev d) {
+        if (d.wifi) return new int[]{WIFI_BG, SKY};
+        String t = d.typeShort == null ? "" : d.typeShort;
+        switch (t) {
+            case "이어폰": return new int[]{0xFF3B1240, 0xFFF472B6};      // 분홍
+            case "휴대폰": case "태블릿": return new int[]{0xFF3F1111, 0xFFF87171}; // 빨강
+            case "애플 기기": return new int[]{0xFF2A2350, 0xFFC4B5FD};   // 연보라
+            case "구글 신호": case "찾기 신호": return new int[]{0xFF3A2E0A, 0xFFFACC15}; // 노랑
+            case "삼성 기기": return new int[]{0xFF0B3340, 0xFF22D3EE};   // 청록
+            default: return new int[]{BLE_BG, LIME};                     // 그 밖(워치·PC·TV 등) 초록
+        }
+    }
     final HashMap<String, Integer> cardSeq = new HashMap<>();   // 칸이 처음 생긴 순서(같은 종류 안에서 자리 고정)
     int cardSeqNext = 0;
     String gridSig = "";
@@ -2716,16 +2729,17 @@ public class MainActivity extends Activity {
         double m = metersOf(d, rssi);
         int sc = score(rssi);
         boolean unacked = unackedG.contains(gk);
-        h.root.setBackground(round(d.wifi ? WIFI_BG : BLE_BG, 14, unacked ? ORANGE : d.wifi ? SKY : LIME));
+        int[] kc = kindCol(d);
+        h.root.setBackground(round(kc[0], 14, unacked ? ORANGE : kc[1]));
         Integer gn = groupN.get(gk);
         boolean held = !important(d, now);
         h.root.setAlpha(held ? 0.5f : 1f);
         h.badge.setText((unacked ? "● " : "") + (d.wifi ? "와이파이" : "블루투스") + (d.wifi ? (d.phoneLike ? " · 핫스팟" : "") : d.typeShort != null ? " · " + d.typeShort : ""));
-        h.badge.setTextColor(d.wifi ? SKY : LIME);
+        h.badge.setTextColor(kc[1]);
         h.title.setText(tileTitle(d));
         h.title.setTextColor(d.phoneLike ? ORANGE : WHITE);
         h.big.setText(sigText(sc));
-        h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? (d.wifi ? SKY : LIME) : WHITE);
+        h.big.setTextColor(sc >= 70 ? ORANGE : sc >= 50 ? kc[1] : WHITE);
         long ago = Math.max(0, (now - d.lastSeen) / 1000);
         h.small.setText(held ? (ago < 5 ? "신호 약해짐 · 1분 지켜봄" : "안 잡힘 · " + ago + "초 전")
                 : fineDist(m) + (gn != null && gn > 1 ? " · 같은 종류 " + gn + "대" : "") + (nearStay(d, now) ? " · ★오래 머묾" : ""));
@@ -2739,9 +2753,10 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(10), dp(8), dp(10), dp(8));
-        c.setBackground(round(d.wifi ? WIFI_BG : BLE_BG, 14, d.wifi ? SKY : LIME));
+        int[] kc = kindCol(d);
+        c.setBackground(round(kc[0], 14, kc[1]));
         c.setAlpha(0.85f);
-        c.addView(tileLine((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, d.wifi ? SKY : LIME, true, 1));
+        c.addView(tileLine((d.wifi ? "와이파이" : "블루투스") + (d.typeShort != null && !d.wifi ? " · " + d.typeShort : ""), 12, kc[1], true, 1));
         c.addView(tileLine(tileTitle(d), 13, WHITE, true, 2));
         double rssi = recentMed(d, now);
         TextView bn = label("", 26, WHITE, true);
@@ -2801,7 +2816,7 @@ public class MainActivity extends Activity {
         int pad = dp(14);
         r.setPadding(pad, pad, pad, pad);
         boolean isNew = !acked.contains(d.key);
-        r.setBackground(round(NAVY2, 14, isNew ? ORANGE : (d.wifi ? SKY : LIME)));
+        r.setBackground(round(NAVY2, 14, isNew ? ORANGE : kindCol(d)[1]));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(10);
         r.setLayoutParams(lp);
@@ -2809,7 +2824,7 @@ public class MainActivity extends Activity {
         // 한눈에 보이게: 블루투스는 종류(휴대폰·이어폰 등)를 이름표로
         String bt = d.wifi ? (d.phoneLike ? "핫스팟" : "와이파이") : (d.typeShort != null ? d.typeShort : "블루투스");
         TextView badge = label(bt, 13, NAVY, true);
-        badge.setBackground(round(d.phoneLike ? ORANGE : d.wifi ? SKY : LIME, 8));
+        badge.setBackground(round(d.phoneLike ? ORANGE : kindCol(d)[1], 8));
         badge.setPadding(dp(8), dp(4), dp(8), dp(4));
         r.addView(badge);
 
