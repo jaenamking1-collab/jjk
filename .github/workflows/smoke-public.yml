@@ -66,7 +66,7 @@ jobs:
               // 운용사 사이트를 못 읽어 대체 자료(예탁결제원·뉴스·블로그)로 채운 곳 — 헤더 '⚠️ TIGER·RISE 대체 자료'
               const vm = t.match(/⚠️\s*([A-Z·]+)\s*대체 자료/);
               const via = vm ? vm[1].split('·').filter(Boolean) : [];
-              return { fresh: m ? +m[1] : 0, via, cards, chips, total: (typeof DIST_SOURCES !== 'undefined') ? DIST_SOURCES.length : 0 };
+              return { fresh: m ? +m[1] : 0, head: m ? '' : ((t.match(/· 데이터[^\n]*/) || [''])[0]).slice(0, 80), via, cards, chips, total: (typeof DIST_SOURCES !== 'undefined') ? DIST_SOURCES.length : 0 };
             });
             await p.screenshot({ path: 'shot.png' });
             // 운용사별 일정 표 칸 검사(2026-10-14: ACE 10월 월중 분배락·기준 '·', KIWOOM 9월 월중 '공시 전'을 사용자가 먼저 봤다).
@@ -101,7 +101,9 @@ jobs:
             const bad = [];
             cellBad.slice(0, 4).forEach(x => bad.push(x));
             if (errs.length) bad.push('JS 오류: ' + errs.slice(0, 2).join(' / '));
-            if (r.fresh + r.via.length !== r.total) bad.push(`최신 ${r.fresh}/${r.total}곳`);
+            // '곳 최신' 문구가 없으면(머리글이 'PLUS 캐시'·'서버 응답 없음' 등) 0곳으로 세지 말고 머리글을 그대로 알린다
+            // (2026-12-10 16:04: PLUS 한 곳 고장인데 '최신 0/8곳' 으로 와 전부 죽은 줄 알게 했다).
+            if (r.fresh + r.via.length !== r.total) bad.push(r.head ? `머리글 '${r.head}'` : `최신 ${r.fresh}/${r.total}곳`);
             // 대체 자료로 버티는 상태도 한 번은 알린다(같은 문구면 카톡은 다시 안 간다 — 아래 중복 비교).
             // 2026-11-05 사용자: 대체 자료 상태만으로는 알리지 않는다(TIGER 가 됐다 안 됐다 해 매번 메일이 갔다). 화면 머리글 ⚠️ 로만 밝힌다.
             r.cards.filter(c => !c.dated && c.announced).forEach(c => bad.push(c.name + ' 공지 비어 있음'));
