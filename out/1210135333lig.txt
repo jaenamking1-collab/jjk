@@ -1,0 +1,6 @@
+url: https://search.naver.com/search.naver?ssc=tab.cafe.all&query=%EB%A0%8C%ED%84%B0%EC%B9%B4%20%EC%9D%B4%EB%A0%A5%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%EC%82%AC%EB%8F%84%20%EB%90%98%EB%82%98%EC%9A%94%20%EA%B7%B8%EB%9E%9C%EC%A0%80
+at: 2026-12-10 22:54:23
+status: 200
+type: text/html; charset=UTF-8
+final: https://m.search.naver.com/search.naver?ssc=tab.m_cafe.all&query=%EB%A0%8C%ED%84%B0%EC%B9%B4%20%EC%9D%B4%EB%A0%A5%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%EC%82%AC%EB%8F%84%20%EB%90%98%EB%82%98%EC%9A%94%20%EA%B7%B8%EB%9E%9C%EC%A0%80
+bytes: 353588

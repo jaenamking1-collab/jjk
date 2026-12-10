@@ -1,0 +1,6 @@
+url: https://search.naver.com/search.naver?ssc=tab.cafe.all&query=%EB%A0%8C%ED%8A%B8%EC%B9%B4%20%EC%B6%9C%EC%8B%A0%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%ED%9B%84%EA%B8%B0
+at: 2026-12-10 22:54:23
+status: 200
+type: text/html; charset=UTF-8
+final: https://m.search.naver.com/search.naver?ssc=tab.m_cafe.all&query=%EB%A0%8C%ED%8A%B8%EC%B9%B4%20%EC%B6%9C%EC%8B%A0%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%ED%9B%84%EA%B8%B0
+bytes: 311875
