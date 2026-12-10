@@ -1,0 +1,6 @@
+url: https://api.encar.com/search/car/list/general?count=true&q=%28And.Hidden.N._.%28C.CarType.Y._.%28C.Manufacturer.%ED%98%84%EB%8C%80._.%28C.ModelGroup.%EA%B7%B8%EB%9E%9C%EC%A0%80._.Model.%EA%B7%B8%EB%9E%9C%EC%A0%80%20%ED%95%98%EC%9D%B4%EB%B8%8C%EB%A6%AC%EB%93%9C%20%28GN7%29.%29%29%29_.Price.range%282500..3200%29.%29&sr=%7CPriceAsc%7C100%7C100&inav=%7CMetadata%7CSort
+at: 2026-12-10 22:17:22
+status: 200
+type: application/json
+final: https://api.encar.com/search/car/list/general?count=true&q=%28And.Hidden.N._.%28C.CarType.Y._.%28C.Manufacturer.%ED%98%84%EB%8C%80._.%28C.ModelGroup.%EA%B7%B8%EB%9E%9C%EC%A0%80._.Model.%EA%B7%B8%EB%9E%9C%EC%A0%80%20%ED%95%98%EC%9D%B4%EB%B8%8C%EB%A6%AC%EB%93%9C%20%28GN7%29.%29%29%29_.Price.range%282500..3200%29.%29&sr=%7CPriceAsc%7C100%7C100&inav=%7CMetadata%7CSort
+bytes: 308594
