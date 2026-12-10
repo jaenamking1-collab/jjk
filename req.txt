@@ -1,6 +1,5 @@
 # 집 탭에게 대신 열어 달라는 주소 목록 — tools/tabget.py 가 쓴다. 형식: 아이디 주소 [Referer]
 # 결과는 out/<아이디>, out/<아이디>.txt (tools/tab_fetch.py). 공개 브랜치다 — 개인 자료 주소 금지.
-1203063813rjg https://www.alio.go.kr/item/itemOrganList.do?apbaId=C0240&reportFormRootNo=21110
 1203234911kgm https://hermes-hotel-svc-api.naver.com/graphql?operationName=domesticHotelRates&query=query+domesticHotelRates%28%24adultCnt%3AInt%21%2C%24checkIn%3AString%21%2C%24checkOut%3AString%21%2C%24id%3AString%21%2C%24includeTax%3ABoolean%21%2C%24impArea%3ASingleImpArea%21%2C%24childrenAges%3A%5BInt%5D%29%7B+domesticHotelRates%28adultCnt%3A%24adultCnt%2CcheckIn%3A%24checkIn%2CcheckOut%3A%24checkOut%2Cid%3A%24id%2CincludeTax%3A%24includeTax%2CchildrenAges%3A%24childrenAges%2CimpArea%3A%24impArea%29%7B+totalCount+rates%7B+roomName+ota%7Bcode%7D+productFeatures%7BisFreeCancel+freeBreakfast%7D+rate%7BuserRate%7D+%7D+%7D+%7D&variables=%7B%22adultCnt%22%3A2%2C%22checkIn%22%3A%222027-02-06%22%2C%22checkOut%22%3A%222027-02-09%22%2C%22id%22%3A%2218822159%22%2C%22includeTax%22%3Atrue%2C%22impArea%22%3A%22renewalSingle%22%2C%22childrenAges%22%3A%5B%5D%7D https://hotels.naver.com/
 1204004645jdd https://www.naver.com/robots.txt
 1210092852qkr https://www.plusetf.co.kr/customer/notice/detail?n=30832
@@ -20,3 +19,4 @@
 1210132911gbd https://api.encar.com/v1/readside/vehicle/42805776 https://fem.encar.com/
 1210132919ouo https://api.encar.com/v1/readside/vehicle/43029739 https://fem.encar.com/
 1210132927ztn https://api.encar.com/v1/readside/vehicle/43028103 https://fem.encar.com/
+1210132935amk https://api.encar.com/v1/readside/vehicle/43035844 https://fem.encar.com/
