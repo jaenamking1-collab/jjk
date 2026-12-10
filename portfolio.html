@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
 <!-- SheetJS(약 900KB)는 엑셀 탭에서만 쓴다. head 에서 동기 로드하면 그동안 첫 화면이
      통째로 멈춘다 → defer. 순서는 지켜지고 DOMContentLoaded 전에 실행되므로 탭 진입 시엔 준비돼 있다. -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="calc.js?v=5"></script>
+<script src="calc.js?v=6"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -2088,6 +2088,15 @@ function getAccColor(accountId) {
 }
 
 let _recoverMap = {};   // holding_id → { cum: 받은 분배금 합(작년 포함), perMonth: 최근 월 분배금 } — '평가+분배' 칸
+// 평가+분배 합계(= 분배금 포함 손익, 2026-12-10) — 시세가 채워진 줄만 더하고 몇 줄인지 같이 밝힌다
+function _renderRecTotal() {
+  const el = document.getElementById('recTotal'); if (!el) return;
+  const all = Object.values(_recoverMap), got = all.filter(r => r.v != null);
+  if (!got.length) { el.innerHTML = ''; return; }
+  const v = got.reduce((s, r) => s + r.v, 0), inv = got.reduce((s, r) => s + r.inv, 0), p = Calc.realPl(v, 0, inv).pct, c = v >= 0 ? '#dc2626' : '#2563eb';
+  el.innerHTML = `분배금 포함 손익 합계 <b style="font-family:var(--mono);color:${c}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}${p != null ? ` (${v >= 0 ? '+' : ''}${p.toFixed(1)}%)` : ''}</b>`
+    + (got.length < all.length ? ` <span style="color:var(--text3)">· ${got.length}/${all.length}종목 시세 반영</span>` : '');
+}
 async function renderHoldingsTable(holdings) {
   holdings = sortHoldings(holdings);
   if (!holdings.length) {
@@ -2175,6 +2184,7 @@ async function renderHoldingsTable(holdings) {
       <button class="btn btn-primary btn-sm" onclick="loadHoldingPrices(state.holdings)" style="margin-left:4px">📈 시세 불러오기</button>
       <button class="btn btn-ghost btn-sm" onclick="applyAllCategories()" style="margin-left:4px">🏷️ 추종 일괄적용</button>
       <button class="btn btn-ghost btn-sm" onclick="applyAllDivCycles()" style="margin-left:4px">🗓️ 배당주기 공지동기화</button>
+      <span id="recTotal" style="margin-left:12px;font-size:13px;color:#111827"></span>
     </div>
     <div class="table-wrap" style="text-align:center">
     <table class="holdings-compact" style="width:auto;margin:0 auto">
@@ -6370,10 +6380,12 @@ async function loadHoldingPrices(holdings) {
           if (plEl) plEl.innerHTML = `<span style="font-family:var(--mono);font-size:12px;font-weight:600;color:${plColor}">${plSign}${Math.round(plKrw).toLocaleString()}</span>`;
           const recEl = document.getElementById(`rec-${h.id}`), rc = _recoverMap[h.id];
           if (recEl && rc) {
-            const v = plKrw + rc.cum, n = v < 0 && rc.perMonth > 0 ? Math.ceil(-v / rc.perMonth) : 0;
+            const rp = Calc.realPl(plKrw, rc.cum, investKrw2), v = rp.v, n = v < 0 && rc.perMonth > 0 ? Math.ceil(-v / rc.perMonth) : 0;
+            rc.v = v; rc.inv = investKrw2; _renderRecTotal();
             // 본전 개월 수는 줄을 늘리지 않게 롤오버(title)로만 보여 준다(2026-10-06 요청)
             const tip = v >= 0 ? '이미 본전 이상' : n ? `본전까지 약 ${n}개월 (최근 월 분배금 ${Math.round(rc.perMonth).toLocaleString()} 기준)` : '분배금 기록이 없어 본전 시점을 계산 못 함';
-            recEl.innerHTML = `<span title="${tip}" style="cursor:help;font-family:var(--mono);font-size:12px;font-weight:600;color:${v >= 0 ? '#dc2626' : '#2563eb'}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}</span>`;
+            recEl.innerHTML = `<span title="${tip}" style="cursor:help;font-family:var(--mono);font-size:12px;font-weight:600;color:${v >= 0 ? '#dc2626' : '#2563eb'}">${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}</span>`
+              + (rp.pct != null ? `<div style="font-family:var(--mono);font-size:11px;color:${v >= 0 ? '#dc2626' : '#2563eb'}">${v >= 0 ? '+' : ''}${rp.pct.toFixed(1)}%</div>` : '');
           }
         }
       }

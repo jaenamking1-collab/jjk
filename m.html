@@ -167,7 +167,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=5"></script>
+<script src="calc.js?v=6"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -412,7 +412,7 @@ function viewStocks() {
         <dt>총매입</dt><dd>${won(c.invest)}</dd>
         <dt>평가금</dt><dd>${won(c.value)}</dd>
         <dt>손익</dt><dd class="${cls(c.pl)}">${sign(c.pl)}</dd>
-        <dt>평가+분배</dt><dd class="${cls(rc.v)}">${sign(rc.v)}</dd>
+        <dt>평가+분배</dt><dd class="${cls(rc.v)}">${sign(rc.v)} (${pct(rc.v, c.invest)})</dd>
         ${rc.v < 0 ? `<dt>본전까지</dt><dd>${rc.months ? `약 ${rc.months}개월 <span class="muted">(월 ${won(rc.per)})</span>` : '<span class="muted">분배금 기록 없음</span>'}</dd>` : ''}
         <dt>환산 연분배금</dt><dd style="color:var(--purple)">${won(proj)}</dd>
         <dt>배당주기</dt><dd>${esc(h.div_cycle || '-')}</dd>
@@ -423,7 +423,8 @@ function viewStocks() {
       </div></div>` : ''}`;
   }).join('');
 
-  const t = list.reduce((s,h) => { const c = calcHolding(h); return { i:s.i+c.invest, v:s.v+c.value }; }, {i:0,v:0});
+  const t = list.reduce((s,h) => { const c = calcHolding(h); return { i:s.i+c.invest, v:s.v+c.value, r:s.r+recoverOf(h, c.pl).v }; }, {i:0,v:0,r:0});
+  const tr = Calc.realPl(t.r, 0, t.i);   // 분배금 포함 손익 합계(2026-12-10)
 
   return `
     <div class="picker">
@@ -436,6 +437,7 @@ function viewStocks() {
         <div><div class="k">평가금</div><div class="v">${won(t.v)}</div></div>
         <div><div class="k">손익</div><div class="v ${cls(t.v-t.i)}">${pct(t.v-t.i, t.i)}</div></div>
       </div>
+      <div style="margin-top:6px;font-size:13px">분배금 포함 손익 <b class="${cls(tr.v)}">${sign(tr.v)} (${pct(tr.v, t.i)})</b></div>
     </div>
     <div class="card">${rows || '<div class="empty">보유 종목 없음</div>'}</div>`;
 }

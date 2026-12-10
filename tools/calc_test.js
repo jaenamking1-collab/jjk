@@ -57,6 +57,13 @@ if (process.argv.includes('--update')) {
   if (Calc.costKrw({ quantity:'10', avg_price:'20', currency:'USD' }, 1400) !== 280000) bad('krw_cost 없는 달러 종목은 오늘 환율이어야 한다');
 }
 
+// 보유분 실질손익: 평가손익 + 누적분배금, % 는 총매수 대비, 총매수 0 이면 % 없음
+{
+  const r = Calc.realPl(-20000, 30000, 1000000);
+  if (r.v !== 10000 || r.pct !== 1) bad('실질손익(평가손익+누적분배금)·% 가 틀렸다');
+  if (Calc.realPl(500, 0, 0).pct !== null) bad('총매수 0 인데 실질손익 % 가 나온다');
+}
+
 // 받은 달 전환: 월말만 다음 달로, 12월 월말은 다음 해 1월로, 나머지는 그대로
 {
   const hs = [{ id:'e', div_cycle:'월말|AI' }, { id:'m', div_cycle:'월중' }];

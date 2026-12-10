@@ -178,6 +178,12 @@ const Calc = (() => {
     return { run, base, fromNotice, noData };
   }
 
-  return { divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth };
+  // 보유분 실질손익 = 평가손익 + 그 보유분이 받은 누적분배금(세후, 전 기간). % 는 총매수금액 대비(2026-12-10 사용자 확정).
+  function realPl(pl, cum, invest) {
+    const v = (pl || 0) + (cum || 0);
+    return { v, pct: invest > 0 ? v / invest * 100 : null };
+  }
+
+  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용
