@@ -7,12 +7,19 @@ const LIMIT = 95 * 1024 * 1024;     // 파일 하나(무료 요청 크기 100MB 
 const ROOM_MAX = 300 * 1024 * 1024;  // 방 하나에 맡길 수 있는 합
 const CHUNK = 1024 * 1024;           // 저장 칸(한 줄 2MB 제한)
 const TTL = 60 * 60 * 1000;
+const OPEN_PER_HOUR = 20;            // 새 방 열기, 전체 합(노치는 전송 창을 열 때 한 번만 연다)
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     const key = u.pathname.split('/')[1] || '';
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(key)) return new Response('노치 파일 전송', { status: 404 });
+    // 아무나 방을 무한히 열어 파일 창고로 쓰지 못하게 새 방 열기를 시간당 전체 20개로 묶는다(2026-12-10 점검).
+    // 노치 exe 는 공개라 비밀 열쇠를 넣어도 꺼낼 수 있다 → 열쇠 대신 개수로 막는다.
+    if (req.method === 'POST' && u.pathname.split('/')[2] === 'open') {
+      const r = await env.GATE.get(env.GATE.idFromName('gate')).fetch('https://gate/open');
+      if (r.status !== 200) return json({ error: '지금은 방을 열 수 없습니다. 잠시 뒤 다시 시도하세요.' }, 429);
+    }
     return env.ROOM.get(env.ROOM.idFromName(key)).fetch(req);
   },
 };
@@ -62,7 +69,8 @@ export class Room {
         const { done, value } = await rd.read();
         if (done) break;
         size += value.length;
-        if (size > LIMIT) throw new Error('big');
+        // 길이를 안 밝히고(chunked) 보내면 위 검사(len=0)를 지나간다 → 받는 동안에도 방 합계를 본다
+        if (size > LIMIT || used + size > ROOM_MAX) throw new Error('big');
         let off = 0;
         while (off < value.length) {
           const n = Math.min(CHUNK - at, value.length - off);
@@ -141,6 +149,20 @@ export class Room {
       return json({ ok: true });
     }
     return new Response('', { status: 404 });
+  }
+}
+
+// 새 방 열기 개수 세기(전체에 하나). 한 시간 단위로 센다.
+export class Gate {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch() {
+    const hour = Math.floor(Date.now() / 3600000);
+    const st = (await this.ctx.storage.get('c')) || { hour, n: 0 };
+    if (st.hour !== hour) { st.hour = hour; st.n = 0; }
+    if (st.n >= OPEN_PER_HOUR) return new Response('busy', { status: 429 });
+    st.n++;
+    await this.ctx.storage.put('c', st);
+    return new Response('ok');
   }
 }
 
