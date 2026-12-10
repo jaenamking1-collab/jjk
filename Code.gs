@@ -2598,7 +2598,8 @@ function plusOcrItems(ocrText, cycle) {
     pending.push(codes[i]);
     // PLUS 월말 공지 이미지는 분배율 칸에 % 기호가 없다(헤더에만) → % 를 선택적으로.
     // 월중 이미지는 "1.27%"처럼 % 가 붙어 있어 그대로 매칭된다.
-    const pairs = [...seg.matchAll(/(\d+)\s+(\d+\.\d+)\s*%?/g)];
+    // 금액은 '3,452'처럼 쉼표가 붙는다 — \d+ 만 보면 쉼표 뒤 '452'만 잡혔다(2026-12-10 월중, 채권형 9종목).
+    const pairs = [...seg.matchAll(/(\d{1,3}(?:,\d{3})+|\d+)\s+(\d+\.\d+)\s*%?/g)];
     if (!pairs.length) continue;
     const use = pending.slice(-pairs.length);   // 쌍보다 많이 밀려 있으면 가장 오래된 것은 버린다
     // 종목명은 모두 'PLUS'로 시작한다 — 값 앞 구간을 이름 단위로 자른다.
@@ -2609,7 +2610,7 @@ function plusOcrItems(ocrText, cycle) {
     if (names.length > use.length) names.splice(0, names.length - use.length);
     use.forEach((c, j) => out.push({
       name: names.length === use.length ? names[j] : '',
-      ticker: c.code, amount: Number(parseInt(pairs[j][1])), rate: parseFloat(pairs[j][2]), cycle
+      ticker: c.code, amount: Number(pairs[j][1].replace(/,/g, '')), rate: parseFloat(pairs[j][2]), cycle
     }));
     pending = [];
   }
