@@ -1,0 +1,6 @@
+url: https://api.encar.com/v1/readside/record/vehicle/43278871/open?vehicleNo=130%ED%98%B87725
+at: 2026-12-10 22:32:22
+status: 200
+type: application/json;charset=UTF-8
+final: https://api.encar.com/v1/readside/record/vehicle/43278871/open?vehicleNo=130%ED%98%B87725
+bytes: 974

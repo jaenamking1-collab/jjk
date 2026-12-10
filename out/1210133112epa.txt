@@ -1,0 +1,6 @@
+url: https://api.encar.com/v1/readside/record/vehicle/43029712/open?vehicleNo=389%EC%96%B47047
+at: 2026-12-10 22:32:22
+status: 200
+type: application/json;charset=UTF-8
+final: https://api.encar.com/v1/readside/record/vehicle/43029712/open?vehicleNo=389%EC%96%B47047
+bytes: 1037

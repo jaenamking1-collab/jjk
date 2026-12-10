@@ -1,0 +1,6 @@
+url: https://api.encar.com/v1/readside/vehicles/car/42814131/options/choice
+at: 2026-12-10 22:32:23
+status: 200
+type: application/json;charset=UTF-8
+final: https://api.encar.com/v1/readside/vehicles/car/42814131/options/choice
+bytes: 1397
