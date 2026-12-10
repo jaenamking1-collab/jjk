@@ -1,6 +1,5 @@
 # 집 탭에게 대신 열어 달라는 주소 목록 — tools/tabget.py 가 쓴다. 형식: 아이디 주소 [Referer]
 # 결과는 out/<아이디>, out/<아이디>.txt (tools/tab_fetch.py). 공개 브랜치다 — 개인 자료 주소 금지.
-1210094131ryj https://www.plusetf.co.kr/webapp/upload/202611271039205ab61183-0bc7-4c30-989b-f62af6603ae6.png
 1210131540qgk https://api.encar.com/search/car/list/general?count=true&q=%28And.Hidden.N._.%28C.CarType.N._.%28C.Manufacturer.%ED%85%8C%EC%8A%AC%EB%9D%BC._.%28C.ModelGroup.%EB%AA%A8%EB%8D%B8%203._.Model.%EB%AA%A8%EB%8D%B8%203.%29%29%29_.Price.range%282500..3200%29.%29&sr=%7CPriceAsc%7C0%7C100&inav=%7CMetadata%7CSort https://www.encar.com/
 1210131600bcn https://api.encar.com/search/car/list/general?count=true&q=%28And.Hidden.N._.%28C.CarType.Y._.%28C.Manufacturer.%ED%98%84%EB%8C%80._.%28C.ModelGroup.%EA%B7%B8%EB%9E%9C%EC%A0%80._.Model.%EA%B7%B8%EB%9E%9C%EC%A0%80%20%ED%95%98%EC%9D%B4%EB%B8%8C%EB%A6%AC%EB%93%9C%20%28GN7%29.%29%29%29_.Price.range%282500..3200%29.%29&sr=%7CPriceAsc%7C0%7C100&inav=%7CMetadata%7CSort https://www.encar.com/
 1210131644htl https://api.encar.com/search/car/list/general?count=true&q=%28And.Hidden.N._.%28C.CarType.N._.%28C.Manufacturer.%ED%85%8C%EC%8A%AC%EB%9D%BC._.%28C.ModelGroup.%EB%AA%A8%EB%8D%B8%203._.Model.%EB%AA%A8%EB%8D%B8%203.%29%29%29_.Price.range%282500..3200%29.%29&sr=%7CPriceAsc%7C100%7C100&inav=%7CMetadata%7CSort https://www.encar.com/
@@ -20,3 +19,4 @@
 1210132959cnm https://api.encar.com/v1/readside/vehicle/43149931 https://fem.encar.com/
 1210133043onk https://api.encar.com/v1/readside/record/vehicle/42801329/open?vehicleNo=135%EB%AA%A88704 https://fem.encar.com/
 1210133048qic https://api.encar.com/v1/readside/record/vehicle/42814131/open?vehicleNo=192%ED%95%989173 https://fem.encar.com/
+1210133054kww https://api.encar.com/v1/readside/record/vehicle/42986029/open?vehicleNo=350%EC%96%B48290 https://fem.encar.com/
