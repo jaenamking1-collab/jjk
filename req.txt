@@ -1,6 +1,5 @@
 # 집 탭에게 대신 열어 달라는 주소 목록 — tools/tabget.py 가 쓴다. 형식: 아이디 주소 [Referer]
 # 결과는 out/<아이디>, out/<아이디>.txt (tools/tab_fetch.py). 공개 브랜치다 — 개인 자료 주소 금지.
-1210132935amk https://api.encar.com/v1/readside/vehicle/43035844 https://fem.encar.com/
 1210132943frg https://api.encar.com/v1/readside/vehicle/43164980 https://fem.encar.com/
 1210132951hnc https://api.encar.com/v1/readside/vehicle/43272846 https://fem.encar.com/
 1210132959cnm https://api.encar.com/v1/readside/vehicle/43149931 https://fem.encar.com/
@@ -20,3 +19,4 @@
 1210133200iny https://api.encar.com/v1/readside/vehicles/car/42814131/options/choice https://fem.encar.com/
 1210135324xcj https://search.naver.com/search.naver?ssc=tab.cafe.all&query=%EB%A0%8C%ED%8A%B8%EC%B9%B4%20%EC%B6%9C%EC%8B%A0%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%ED%9B%84%EA%B8%B0
 1210135333lig https://search.naver.com/search.naver?ssc=tab.cafe.all&query=%EB%A0%8C%ED%84%B0%EC%B9%B4%20%EC%9D%B4%EB%A0%A5%20%EC%A4%91%EA%B3%A0%EC%B0%A8%20%EC%82%AC%EB%8F%84%20%EB%90%98%EB%82%98%EC%9A%94%20%EA%B7%B8%EB%9E%9C%EC%A0%80
+1210141604njh https://www.insunet.co.kr/insurance-terms/3014
