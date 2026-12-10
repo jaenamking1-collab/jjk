@@ -4617,7 +4617,9 @@ function _sendMail(to, subject, body) {
 }
 function _testMail() { _sendMail(Session.getEffectiveUser().getEmail(), '[시험] jjk 메일 발송기록 확인', '이 메일이 오고 발송기록 시트 맨 위에 같은 제목이 있으면 정상입니다.'); console.log('시험 메일 발송'); }
 function sendKakaoMemo(text) {
-  const ok = _sendKakaoMemo(text);
+  // 카카오 토큰 갱신이 예외를 던지면 발송기록에도 안 남고 사라졌다 → 실패로 남기고 false(2026-12-10 점검)
+  let ok;
+  try { ok = _sendKakaoMemo(text); } catch (e) { console.log('sendKakaoMemo 실패 — ' + e); ok = false; }
   _logSent(ok === 'tg' ? '텔레그램' : '카카오톡', !!ok, text);
   return !!ok;
 }
@@ -4778,7 +4780,8 @@ function flushKakaoPending() {
   let queue = [];
   try { queue = JSON.parse(props.getProperty('KAKAO_PENDING') || '[]'); } catch(e) {}
   if (!queue.length) return true;
-  const msg = ('📢 ETF 분배 알림\n' + queue.join('\n')).slice(0, 200);
+  // 텔레그램은 4천 자까지 된다. 200자로 자른 뒤 대기열을 비워 뒤 공지가 사라졌다(2026-12-10 점검). 카카오 대체 경로는 _sendKakaoMemo 가 200자로 자른다.
+  const msg = ('📢 ETF 분배 알림\n' + queue.join('\n')).slice(0, 3500);
   let ok = false;
   try { ok = sendKakaoMemo(msg); } catch(e) { console.log('flushKakaoPending', e); }
   if (ok) props.deleteProperty('KAKAO_PENDING');
@@ -5100,9 +5103,10 @@ function getPricesCsv(tickers) {
     rows.push(t + ',' + c);
     seen[t.toUpperCase()] = true;
   });
-  String(tickers || '').split(',').forEach(raw => {
+  // 공개 액션이라 개수·모양을 묶는다: 수천 개를 넣으면 하루 외부요청 한도를 남이 태울 수 있었다(2026-12-10 점검)
+  String(tickers || '').split(',').slice(0, 80).forEach(raw => {
     const t = raw.trim().toUpperCase();
-    if (!t || seen[t]) return;
+    if (!t || seen[t] || !/^[0-9A-Z.]{1,10}$/.test(t)) return;
     seen[t] = true;                                  // 시트에 중복 나열돼도 한 번만 조회
     try {
       const r = getStockPrice(t, /^[A-Z.]+$/.test(t) ? 'USD' : 'KRW');
