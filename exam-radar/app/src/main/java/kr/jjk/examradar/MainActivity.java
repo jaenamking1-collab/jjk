@@ -439,12 +439,39 @@ public class MainActivity extends Activity {
         if (hasPerms()) startScanning();
         h.removeCallbacks(tick);
         h.post(tick);
+        // 감시 중에 앱을 벗어났다 돌아오면 그동안은 검색이 멈춰 있었다 → 숨기지 않고 알린다(0.85)
+        if (mode == MODE_WATCH && pausedAt > 0) {
+            long gap = System.currentTimeMillis() - pausedAt;
+            if (gap >= 5_000) {
+                buzz(new long[]{0, 400, 200, 400});
+                new AlertDialog.Builder(this)
+                        .setTitle("감시가 " + (gap >= 60_000 ? (gap / 60_000) + "분 " : "") + ((gap / 1000) % 60) + "초 동안 멈췄습니다")
+                        .setMessage(hm(pausedAt) + " ~ " + hm(System.currentTimeMillis()) + " 동안 앱이 화면에 없어서 신호를 보지 못했습니다.\n\n"
+                                + "그 사이에 켰다 끈 기기는 잡히지 않았습니다. 지금 켜져 있는 기기는 다시 잡힙니다.\n\n"
+                                + "감시 중에는 다른 앱을 열거나 전원 버튼으로 화면을 끄지 마세요.")
+                        .setPositiveButton("확인", null).show();
+            }
+        }
+        pausedAt = 0;
         // 앱으로 돌아올 때도 새 버전 확인(10분에 한 번까지)
         long t = System.currentTimeMillis();
         if (t - lastUpdCheck > 10 * 60_000L) { lastUpdCheck = t; checkUpdate(false); }
     }
 
     long lastUpdCheck = System.currentTimeMillis();
+    long pausedAt = 0;          // 감시 중 앱이 화면에서 빠진 시각
+    long scanBadSince = 0, scanBadBuzz = 0;
+
+    /** 확실히 검색이 안 되는 상태(스위치 꺼짐·블루투스 검색 실패). 조용한 곳(수신 없음)은 넣지 않는다 — 시험날엔 신호가 없는 게 정상이라 */
+    String scanBroken() {
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (lm != null && Build.VERSION.SDK_INT >= 28 && !lm.isLocationEnabled()) return "위치";
+        BluetoothAdapter ad = btAdapter();
+        if (ad == null || !ad.isEnabled()) return "블루투스";
+        if (wifi != null && !wifi.isWifiEnabled()) return "와이파이";
+        if (ble == null && bleFail != 0) return "블루투스 검색";
+        return null;
+    }
 
     @Override
     protected void onPause() {
@@ -452,6 +479,7 @@ public class MainActivity extends Activity {
         // 감시 중이면 화면이 켜져 있는 동안 계속 돈다. 앱을 벗어나면 검색을 멈춘다.
         stopScanning();
         h.removeCallbacks(tick);
+        pausedAt = mode == MODE_WATCH ? System.currentTimeMillis() : 0;
         saveLog();
         if (ledgerDirty) saveLedger();
     }
@@ -1273,7 +1301,19 @@ public class MainActivity extends Activity {
             if (now - lastKick >= wifiGap()) kickWifiScan();
             // 안드로이드는 30분 넘게 돈 블루투스 검색을 느리게 만든다 → 20분마다 다시 시작
             if (ble != null && now - bleStartedAt > 20 * 60_000L) { stopBle(); startBle(); }
-            if (ble == null && hasPerms() && tickN % 5 == 0) startBle();
+            // 실패했으면 30초에 한 번만 다시 켠다: 5초마다 켜면 '30초에 5번' 제한에 걸려 조용히 막힌다(0.85)
+            if (ble == null && hasPerms() && tickN % (bleFail != 0 ? 30 : 5) == 0) startBle();
+            // 감시 중 검색이 15초 넘게 확실히 멈춰 있으면 1분마다 진동·알림(화면을 안 보고 있어도 알게, 0.85)
+            String broken = mode == MODE_WATCH ? scanBroken() : null;
+            if (broken == null) scanBadSince = 0;
+            else {
+                if (scanBadSince == 0) scanBadSince = now;
+                if (now - scanBadSince >= 15_000 && now - scanBadBuzz >= 60_000) {
+                    scanBadBuzz = now;
+                    buzz(new long[]{0, 700, 300, 700, 300, 700});
+                    toast("⚠ " + broken + "이(가) 꺼져 감시가 멈췄습니다. 켜 주세요.");
+                }
+            }
             // 블루투스 결과가 20초 넘게 끊기면 검색이 멈춘 것으로 보고 다시 시작한다(30초에 한 번까지)
             if (ble != null && lastBleResult > 0 && now - lastBleResult > 20_000 && now - bleStartedAt > 30_000) { stopBle(); startBle(); }
             if (mode == MODE_BASELINE && now >= baselineEnd) finishBaseline();
