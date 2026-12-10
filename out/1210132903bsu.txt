@@ -1,0 +1,6 @@
+url: https://api.encar.com/v1/readside/vehicle/43116488
+at: 2026-12-10 22:30:05
+status: 200
+type: application/json;charset=UTF-8
+final: https://api.encar.com/v1/readside/vehicle/43116488
+bytes: 15944

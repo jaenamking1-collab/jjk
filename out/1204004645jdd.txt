@@ -1,6 +1,0 @@
-url: https://www.naver.com/robots.txt
-at: 2026-12-04 09:47:10
-status: 200
-type: application/octet-stream
-final: https://www.naver.com/robots.txt
-bytes: 91

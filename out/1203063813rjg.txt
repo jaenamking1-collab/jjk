@@ -1,6 +1,0 @@
-url: https://www.alio.go.kr/item/itemOrganList.do?apbaId=C0240&reportFormRootNo=21110
-at: 2026-12-03 15:38:44
-status: 200
-type: text/html;charset=UTF-8
-final: https://www.alio.go.kr/mobile/item/itemOrganListSusi.do?apbaId=C0240&reportFormRootNo=21110
-bytes: 40395
