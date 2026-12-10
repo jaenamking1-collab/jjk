@@ -1,6 +1,0 @@
-url: https://www.samsungfund.com/etf/lounge/notice-view.do?no=81185
-at: 2026-12-01 08:18:37
-status: 200
-type: text/html;charset=UTF-8
-final: https://www.samsungfund.com/etf/lounge/notice-view.do?no=81185
-bytes: 97254
