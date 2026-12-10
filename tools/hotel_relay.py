@@ -123,7 +123,9 @@ def seal(k):
 def call(url, body=None, headers=None):
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method='GET' if body is None else 'POST',
                                  headers={'content-type': 'application/json', 'user-agent': 'notch-cat', **(headers or {})})
-    return json.loads(urllib.request.urlopen(req, timeout=40).read())
+    r = urllib.request.urlopen(req, timeout=40)
+    raw = r.read()
+    return json.loads(__import__('gzip').decompress(raw) if r.headers.get('Content-Encoding') == 'gzip' else raw)
 
 
 def main():
@@ -145,8 +147,10 @@ def main():
         if not job.get('url', '').startswith('https://hermes-hotel-svc-api.naver.com/'):
             continue  # Worker 가 엉뚱한 곳을 시키면 따르지 않는다
         try:
+            # 2026-12-09 밤부터 네이버가 'Accept-Encoding: identity'(파이썬 기본)나 origin 머리말이 붙은 요청에 500 을 낸다
+            # (2026-12-10 확인: 브라우저·curl 은 됨) → 압축(gzip)으로 받고 origin 은 뺀다
             data = call(job['url'], job['body'], {'user-agent': UA, 'cookie': 'sessionId=' + str(uuid.uuid4()),
-                                                  'origin': 'https://hotels.naver.com', 'referer': 'https://hotels.naver.com/'})
+                                                  'referer': 'https://hotels.naver.com/', 'accept-encoding': 'gzip'})
             r = call(base + 'naver', {'id': job['id'], 'vars': job['body']['variables'], 'data': data})
             n = len(((data.get('data') or {}).get('domesticHotelRates') or {}).get('rates') or [])
             print('숙소 중계', job['id'], n, '건', r, file=sys.stderr)
