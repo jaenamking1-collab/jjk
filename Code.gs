@@ -3647,17 +3647,28 @@ function _noteChange(src, text, url, date) {
     let added = 0;
     sents.forEach(s => { if (!list.some(c => c.src === src && c.text === s)) { list.unshift({ src: src, text: s, url: url || '', date: date || today }); added++; } });
     if (!added) return;
-    const cut = Date.now() - 31 * 864e5;
-    list = list.filter(c => { const m = String(c.date).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m && new Date(+m[1], +m[2] - 1, +m[3]).getTime() > cut; }).slice(0, 20);
+    list = list.filter(c => _chgUntil(c) + 864e5 > Date.now()).slice(0, 20);
     p.setProperty('noticeChg', JSON.stringify(list));
     console.log('공지 변경 안내 ' + added + '건 보관(' + src + '): ' + sents[0]);
   } catch (e) { console.log('_noteChange 실패 ' + e); }
 }
+// 띄우는 마감 = 공지일 + 30일, 단 본문에 'N월부터'가 있으면 그 달 말일까지(더 늦은 쪽).
+// 2026-12-11 사용자: PLUS 200커버드콜 '12월부터 매월 15일' 안내(11.10 공지)가 12/10 에 30일이 지나
+// 정작 첫 월중 지급(12/15)을 앞두고 📌 공지사항에서 사라졌다 — 바뀌는 달이 끝날 때까진 남겨야 한다.
+function _chgUntil(c) {
+  const m = String(c.date).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+  if (!m) return 0;
+  const y = +m[1], mon = +m[2];
+  let until = new Date(y, mon - 1, +m[3]).getTime() + 30 * 864e5;
+  const f = String(c.text || '').match(/(\d{1,2})\s*월\s*부터/);
+  const em = f ? +f[1] : 0;
+  if (em >= 1 && em <= 12) until = Math.max(until, new Date(em < mon ? y + 1 : y, em, 1).getTime());   // 그 달 다음 달 1일 0시
+  return until;
+}
 function _noticeChanges() {
   try {
-    const cut = Date.now() - 30 * 864e5;
     return JSON.parse(PropertiesService.getScriptProperties().getProperty('noticeChg') || '[]')
-      .filter(c => { const m = String(c.date).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m && new Date(+m[1], +m[2] - 1, +m[3]).getTime() > cut; });
+      .filter(c => _chgUntil(c) > Date.now());
   } catch (e) { return []; }
 }
 // KODEX 공지 파싱 실패 → 자사 API 로 대체하고 그 사실을 남긴다.
