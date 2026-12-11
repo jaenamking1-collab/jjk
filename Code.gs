@@ -322,11 +322,16 @@ function getAccountSummary() {
 // 외부 입금·출금(2026-10-13): 사용자가 "OO계좌에 개인돈 넣었다"고 말해 준 것. 성적표 투자원금·예수금, 계좌 그래프 현금에 들어간다.
 // 그 전엔 '예수금보다 더 산 만큼'을 매수일에 입금으로 짐작했다 — 쌓인 분배금 예수금이 먼저 쓰여 투자원금이 덜 잡혔다.
 // ⛔ 금액은 비공개 시트에만 둔다(저장소·로그 금지). 시트 [계좌이름, 날짜 yyyy-MM-dd, 금액(+입금 −출금), 메모].
-const EXT_DEP_SHEET_ID = '1V28M_daCPy-i62EuWj9GwUaht5G-jjGi78aSoQAYAlM';   // v2 2026-10-22 (커넥터는 칸 추가가 안 돼 새 시트로 옮김)
+// 2026-12-11: 사용자가 재남 키움 일반 올해 입금 전체(1/5~12/11, 18건)를 다시 불러 줘 시트 하나로 정리했다 —
+// 그전 키움 기록(v2·11-04·11-17·12-11)은 날짜가 달랐다(11/4 → 실제 11/2, 11/17 700 → 11/9 500 + 11/17 200).
+// 옛 시트는 등록이 남아 있어도 EXT_DEP_RETIRED 로 빼서 두 번 세지 않는다. IRP 두 장(11-30)은 그대로.
+const EXT_DEP_SHEET_ID = '11tGVCDODsUWBOeP3r_b_hcQg5CLox4JHrz0OVc8v4eM';
+const EXT_DEP_RETIRED = ['1V28M_daCPy-i62EuWj9GwUaht5G-jjGi78aSoQAYAlM', '1VKOfCpdrtdk019XCdzoCVrO0Nxb34tAHSwVsdnrAGLI',
+  '1SnW3HGosmKAw2AsTIUY2nqOQN_IYOhr6HFdrHZKaPNg', '18T0cCN1_MQhT5zj8WmppjIIrZitkz6t0LQmolfO0TKU'];
 // 2026-11-04: 커넥터는 줄을 못 더하니, 새 입금은 새 시트(같은 열)로 만들고 _addExtDepSheet <ID> 로 등록만 한다 — 배포 불필요.
 function _extDepSheetIds() {
   const extra = (PropertiesService.getScriptProperties().getProperty('EXT_DEP_EXTRA') || '').split(',').filter(Boolean);
-  return [EXT_DEP_SHEET_ID].concat(extra);
+  return [EXT_DEP_SHEET_ID].concat(extra.filter(id => id !== EXT_DEP_SHEET_ID && EXT_DEP_RETIRED.indexOf(id) < 0));
 }
 function _addExtDepSheet(id) {
   id = String(id || '').trim();
