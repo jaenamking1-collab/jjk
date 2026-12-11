@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && window.innerWidth <= 768) {
 <!-- SheetJS(약 900KB)는 엑셀 탭에서만 쓴다. head 에서 동기 로드하면 그동안 첫 화면이
      통째로 멈춘다 → defer. 순서는 지켜지고 DOMContentLoaded 전에 실행되므로 탭 진입 시엔 준비돼 있다. -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="calc.js?v=6"></script>
+<script src="calc.js?v=7"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -689,6 +689,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
         <button id="subtab-byacc" class="btn btn-primary" style="font-size:12px;padding:6px 14px" onclick="switchHoldingSub('byacc')">계좌별 종목</button>
         <button id="subtab-byticker" class="btn" style="font-size:12px;padding:6px 14px" onclick="switchHoldingSub('byticker')">티커별 집계</button>
         <button id="subtab-perf" class="btn" style="font-size:12px;padding:6px 14px" onclick="switchHoldingSub('perf')">월별 성과</button>
+        <button id="subtab-cleanup" class="btn" style="font-size:12px;padding:6px 14px" onclick="switchHoldingSub('cleanup')" title="월별 성과 주의·교체 종목 중 분배금까지 치면 본전을 넘은 것부터 — 먼저 정리할 순서">정리 우선</button>
         <div style="flex:1"></div>
         <select id="tickerSortSel" onchange="renderTickerSummary()" style="display:none;padding:6px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px">
           <option value="value">평가금액순</option>
@@ -702,6 +703,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
       <div id="holdingsTable" class="loading"><span class="spinner"></span>계좌를 선택하세요</div>
       <div id="tickerSummary" style="display:none"></div>
       <div id="perfPanel" style="display:none"></div>
+      <div id="cleanupPanel" style="display:none"></div>
     </div>
 
     <!-- 동기화 결과 모달 -->
@@ -1736,20 +1738,78 @@ function switchHoldingSub(which) {
   const accBox = document.getElementById('holdingsTable');
   const ticBox = document.getElementById('tickerSummary');
   const sortSel = document.getElementById('tickerSortSel');
-  const isTic = which === 'byticker', isPerf = which === 'perf';
+  const isTic = which === 'byticker', isClean = which === 'cleanup', isPerf = which === 'perf' || isClean;
   acc.className = (isTic || isPerf) ? 'btn' : 'btn btn-primary';
   tic.className = isTic ? 'btn btn-primary' : 'btn';
-  document.getElementById('subtab-perf').className = isPerf ? 'btn btn-primary' : 'btn';
-  document.getElementById('perfPanel').style.display = isPerf ? '' : 'none';
+  document.getElementById('subtab-perf').className = isPerf && !isClean ? 'btn btn-primary' : 'btn';
+  document.getElementById('subtab-cleanup').className = isClean ? 'btn btn-primary' : 'btn';
+  document.getElementById('perfPanel').style.display = isPerf && !isClean ? '' : 'none';
+  document.getElementById('cleanupPanel').style.display = isClean ? '' : 'none';
   if (isPerf) { accBox.style.display = 'none'; ticBox.style.display = 'none'; sortSel.style.display = 'none';
     const fw0 = document.getElementById('tickerFontWrap'); if (fw0) fw0.style.display = 'none';
-    loadPerf(); return; }
+    isClean ? loadCleanup() : loadPerf(); return; }
   accBox.style.display = isTic ? 'none' : '';
   ticBox.style.display = isTic ? '' : 'none';
   sortSel.style.display = isTic ? '' : 'none';
   const fw = document.getElementById('tickerFontWrap');
   if (fw) fw.style.display = isTic ? 'inline-flex' : 'none';
   if (isTic) renderTickerSummary();
+}
+
+// ── 정리 우선 (종목관리 > 정리 우선, 2026-12-11 사용자 요청) ─────────────
+// 월별 성과에서 주의·교체가 나온 종목 중 '지금은 마이너스지만 분배금까지 치면 본전을 넘은 것'을 맨 위로.
+// 그래야 손해 없이 먼저 정리하고 리밸런싱한다. 순위·본전 계산은 calc.js(Calc.recover·cleanupSort) — m.html 과 같다.
+const CLEANUP_G = { 1: ['정리 1순위', '#b42318', '마이너스지만 분배금 포함 본전 넘음'], 2: ['정리 가능', '#ea580c', '이미 플러스'],
+  3: ['본전 대기', '#2563eb', '분배금 포함해도 아직 마이너스'], 4: ['유지', '#059669', '주의·교체 아님'] };
+async function loadCleanup() {
+  const box = document.getElementById('cleanupPanel');
+  box.innerHTML = '<div class="loading"><span class="spinner"></span>정리 우선 계산 중…</div>';
+  try {
+    const [hs, divs, px, pf] = await Promise.all([api({ action:'getHoldings' }), api({ action:'getDividends' }).catch(() => []),
+      fetchPriceItems(), _perf && _perf.success ? _perf : api({ action:'getPerfScores' })]);
+    _perf = pf;
+    const er = state.exchangeRate || 1400, priceMap = {}, perfBy = {};
+    (px.items || []).forEach(it => { const t = String(it.ticker || '').trim().toUpperCase(); if (t && parseFloat(it.current) > 0) priceMap[t] = parseFloat(it.current); });
+    ((pf && pf.items) || []).forEach(p => { perfBy[String(p.ticker || '').trim().toUpperCase()] = p; });
+    const keyOf = h => { const t = String(h.ticker || '').trim().toUpperCase(); return h.currency === 'KRW' && /^\d{1,5}$/.test(t) ? t.padStart(6, '0') : t; };
+    const rows = (hs || []).filter(h => (parseFloat(h.quantity) || 0) > 0).map(h => {
+      const c = Calc.holding(h, priceMap, er), r = Calc.recover(h, divs, c.pl, er), p = perfBy[keyOf(h)] || perfBy[String(h.ticker || '').trim().toUpperCase()];
+      const acc = state.accounts.find(a => String(a.id) === String(h.account_id));
+      return { h, acc: acc ? acc.name : '', p, flag: Calc.perfFlag(p), live: c.isLive, value: c.value, invest: c.invest, pl: c.pl, v: r.v, months: r.months, per: r.per };
+    });
+    box._rows = Calc.cleanupSort(rows);
+    box._at = new Date();
+    renderCleanup();
+  } catch (e) { box.innerHTML = '<div style="color:var(--text3);padding:12px">⚠️ 정리 우선을 못 불러왔습니다 — ' + e + '</div>'; }
+}
+function renderCleanup() {
+  const box = document.getElementById('cleanupPanel'), rows = box._rows || [];
+  const n = g => rows.filter(r => r.g === g).length;
+  const money = (x, inv) => `<span style="font-family:var(--mono);font-weight:600;color:${x >= 0 ? '#b42318' : '#2563eb'}">${x >= 0 ? '+' : ''}${Math.round(x).toLocaleString()}</span>`
+    + (inv > 0 ? `<span style="font-size:10px;margin-left:3px;color:${x >= 0 ? '#b42318' : '#2563eb'}">(${x >= 0 ? '+' : ''}${(x / inv * 100).toFixed(1)}%)</span>` : '');
+  const perfTag = p => !p ? '<span style="color:var(--text3)">성과 없음</span>'
+    : (p.grade ? '<span style="font-size:11px;padding:1px 6px;border-radius:6px;color:#fff;background:' + (PERF_GRADE_COLOR[p.grade] || '#64748b') + '">' + p.grade + '</span> ' : '') + _ccBadge(p);
+  const t = box._at ? String(box._at.getHours()).padStart(2, '0') + ':' + String(box._at.getMinutes()).padStart(2, '0') : '';
+  let last = 0;
+  const body = rows.map(r => {
+    const hd = r.g !== last ? (last = r.g, `<tr><td colspan="7" style="padding:10px 6px 4px;font-weight:700;color:${CLEANUP_G[r.g][1]}">${CLEANUP_G[r.g][0]} <span style="font-weight:400;font-size:12px;color:var(--text)">· ${CLEANUP_G[r.g][2]} · ${n(r.g)}종목</span></td></tr>`) : '';
+    const wait = r.v >= 0 ? '본전 넘음' : r.months ? `약 ${r.months}개월` : '<span style="color:var(--text3)">분배 기록 없음</span>';
+    return hd + `<tr style="border-bottom:1px solid var(--border)">
+      <td style="padding:6px">${perfTag(r.p)}</td>
+      <td style="padding:6px;font-weight:600">${r.h.name || r.h.ticker} <span style="font-size:11px;color:var(--text2)">${r.h.ticker || ''}</span>${r.live ? '' : ' <span style="font-size:11px;color:var(--text3)">(시세없음)</span>'}</td>
+      <td style="padding:6px;font-size:12px">${r.acc}</td>
+      <td style="padding:6px;text-align:right;font-family:var(--mono)">${Math.round(r.value).toLocaleString()}</td>
+      <td style="padding:6px;text-align:right">${money(r.pl, r.invest)}</td>
+      <td style="padding:6px;text-align:right">${money(r.v, r.invest)}</td>
+      <td style="padding:6px;text-align:right;font-size:12px">${wait}</td></tr>`;
+  }).join('');
+  box.innerHTML = `<div style="font-size:12px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap">
+      <span>월별 성과 <b>주의·경고</b> 또는 분배 판정 <b>교체 후보·제살깎기</b> 종목 중 분배금까지 치면 본전을 넘은 것부터 — 손해 없이 먼저 정리할 순서</span>
+      <span style="margin-left:auto">계산 ${t} · <a href="#" onclick="loadCleanup();return false">다시 계산</a></span></div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="border-bottom:2px solid var(--border);text-align:left">
+      <th style="padding:6px">성과</th><th style="padding:6px">종목</th><th style="padding:6px">계좌</th><th style="padding:6px;text-align:right">평가금</th>
+      <th style="padding:6px;text-align:right">손익</th><th style="padding:6px;text-align:right">평가+분배</th><th style="padding:6px;text-align:right">본전까지</th></tr></thead>
+    <tbody>${body || '<tr><td colspan="7" style="padding:12px">보유 종목이 없습니다.</td></tr>'}</tbody></table>`;
 }
 
 // ── 월별 성과 (종목관리 > 월별 성과) ─────────────────────────────

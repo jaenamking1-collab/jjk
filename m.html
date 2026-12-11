@@ -167,7 +167,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=6"></script>
+<script src="calc.js?v=7"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -288,7 +288,7 @@ const esc  = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({'&':'&a
 // ── 렌더 ──────────────────────────────────────────────
 const NAV = ['home','stocks','divs','dash','screener','more'];
 // 탭바에 자리가 없어 더보기에서 들어가는 화면. 이때 탭바는 '더보기'를 켠 채로 둔다.
-const SUB = { savings:'은경 저축', perf:'월별 성과' };
+const SUB = { savings:'은경 저축', perf:'월별 성과', cleanup:'정리 우선' };
 
 function go(v) {
   view = v;
@@ -313,6 +313,7 @@ function render() {
     : view === 'screener' ? viewScreener()
     : view === 'savings'  ? viewSavings()
     : view === 'perf'     ? viewPerf()
+    : view === 'cleanup'  ? viewCleanup()
     :                       viewMore());
 }
 
@@ -798,6 +799,44 @@ function perfChart(months) {
   return `<div style="font-size:12px;margin:6px 0 2px"><b style="color:#2563eb">━ 총수익</b> <b style="color:#b42318">━ 시장가</b> · ${rows[0].ym}=100</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%"><line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#ddd" stroke-dasharray="3 3"/>${ln(tr,'#2563eb')}${ln(pr,'#b42318')}</svg>`;
 }
+// ── 정리 우선 (PC 종목관리 > 정리 우선 과 같은 순위 — calc.js Calc.cleanupSort, 2026-12-11) ───────────
+// 월별 성과 주의·교체 종목 중 '마이너스지만 분배금 포함 본전 넘은 것'을 맨 위로 — 손해 없이 먼저 정리하려고.
+const CLEANUP_G = { 1:['정리 1순위','#b42318','마이너스지만 분배금 포함 본전 넘음'], 2:['정리 가능','#ea580c','이미 플러스'],
+  3:['본전 대기','#2563eb','분배금 포함해도 아직 마이너스'], 4:['유지','#059669','주의·교체 아님'] };
+function viewCleanup() {
+  if (!D.accounts.length) return '<div class="empty">데이터를 불러오는 중…</div>';
+  if (perf === null) { loadPerf(); return '<div class="empty">불러오는 중…</div>'; }
+  if (!perf.success) return `<div class="empty">⚠️ 월별 성과 ${esc(perf.error || '응답 없음')}</div>`;
+  const by = {};
+  (perf.items || []).forEach(p => { by[String(p.ticker || '').trim().toUpperCase()] = p; });
+  const keyOf = h => { const t = String(h.ticker || '').trim().toUpperCase(); return h.currency === 'KRW' && /^\d{1,5}$/.test(t) ? t.padStart(6, '0') : t; };
+  const rows = Calc.cleanupSort(D.holdings.filter(h => (parseFloat(h.quantity) || 0) > 0).map(h => {
+    const c = calcHolding(h), r = Calc.recover(h, D.divsAll, c.pl, D.rate), p = by[keyOf(h)];
+    const acct = D.accounts.find(a => a.id === h.account_id);
+    return { h, acc: acct ? acct.name : '', p, flag: Calc.perfFlag(p), live: c.isLive, value: c.value, invest: c.invest, pl: c.pl, v: r.v, months: r.months };
+  }));
+  let last = 0;
+  const html = rows.map(r => {
+    const g = CLEANUP_G[r.g], id = 'cu-' + r.h.id;
+    const hd = r.g !== last ? (last = r.g, `<div class="card-hd" style="background:${g[1]};margin-top:8px">${g[0]} · ${rows.filter(x => x.g === r.g).length}종목 <span style="font-weight:400;font-size:11px">${g[2]}</span></div>`) : '';
+    const tag = r.p ? `${r.p.grade ? `<span style="font-size:11px;color:#fff;background:${PERF_GC[r.p.grade]||'#64748b'};border-radius:5px;padding:1px 6px">${esc(r.p.grade)}</span> ` : ''}${ccBadge(r.p)}` : '<span class="muted">성과 없음</span>';
+    return hd + `<button class="row" onclick="toggle('${id}')">
+        <div class="t"><b>${esc(r.h.name || r.h.ticker)}</b><span class="muted">${esc(r.acc)}</span></div>
+        <div class="a ${cls(r.v)}">${sign(r.v)}</div>
+        <div class="c ${cls(r.v)}">${pct(r.v, r.invest)}</div>
+      </button>
+      ${open[id] ? `<div class="detail"><dl>
+        <dt>성과</dt><dd>${tag}</dd>
+        <dt>평가금</dt><dd>${won(r.value)}${r.live ? '' : ' <span class="muted">(시세없음)</span>'}</dd>
+        <dt>손익</dt><dd class="${cls(r.pl)}">${sign(r.pl)} (${pct(r.pl, r.invest)})</dd>
+        <dt>평가+분배</dt><dd class="${cls(r.v)}">${sign(r.v)} (${pct(r.v, r.invest)})</dd>
+        <dt>본전까지</dt><dd>${r.v >= 0 ? '본전 넘음' : r.months ? `약 ${r.months}개월` : '<span class="muted">분배 기록 없음</span>'}</dd>
+      </dl></div>` : ''}`;
+  }).join('');
+  return `<div class="card" style="padding:10px;font-size:12px">월별 성과 <b>주의·경고</b> 또는 <b>교체 후보·제살깎기</b> 종목 중 분배금까지 치면 본전을 넘은 것부터 — 먼저 정리할 순서. 오른쪽 숫자 = 평가+분배.</div>
+    <div class="card">${html || '<div class="empty">보유 종목이 없습니다</div>'}</div>`;
+}
+
 function viewPerf() {
   if (perf === null) { loadPerf(); return '<div class="empty">불러오는 중…</div>'; }
   if (!perf.success) return `<div class="empty">⚠️ ${esc(perf.error || '응답 없음')}</div>`;
@@ -842,6 +881,7 @@ function viewMore() {
       <div class="more">
         ${item('은경 저축','예적금',"go('savings')")}
         ${item('월별 성과','종목 점수·한줄평가',"go('perf')")}
+        ${item('정리 우선','주의·교체 중 본전 넘은 것부터',"go('cleanup')")}
         ${link('분배금공지','일정·달력','dist_notice.html')}
       </div>
     </div>

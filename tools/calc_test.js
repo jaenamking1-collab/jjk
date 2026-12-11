@@ -73,6 +73,22 @@ if (process.argv.includes('--update')) {
   if (p[2].month !== 10) bad('월중이 옮겨졌다');
 }
 
+// 평가+분배·본전 개월 / 정리 우선 순위(2026-12-11)
+{
+  const now = new Date(2026, 4, 15);   // 5월 — 2~4월이 '지난 3개월'
+  const r = Calc.recover(holdings[0], dividends, -5000, RATE, now);   // h1 받은 합 2970, 최근 3개월 (720+750+800)/3
+  if (r.v !== -2030 || Math.round(r.per) !== 757 || r.months !== 3) bad('평가+분배·본전 개월이 틀렸다 ' + JSON.stringify(r));
+  if (!Calc.perfFlag({ grade:'주의' }) || !Calc.perfFlag({ grade:'양호', inc:{ verdict:'교체 후보' } }) || Calc.perfFlag({ grade:'보통', inc:{ verdict:'유지' } })) bad('주의·교체 판정이 틀렸다');
+  const s = Calc.cleanupSort([
+    { id:'keep', flag:false, pl:-10, v:-5, invest:100 },
+    { id:'wait', flag:true, pl:-30, v:-20, invest:100, months:5 },
+    { id:'plus', flag:true, pl:10, v:20, invest:100 },
+    { id:'best2', flag:true, pl:-5, v:2, invest:100 },
+    { id:'best1', flag:true, pl:-8, v:9, invest:100 },
+  ]).map(x => x.id).join(',');
+  if (s !== 'best1,best2,plus,wait,keep') bad('정리 우선 순서가 틀렸다: ' + s);
+}
+
 // ② 화면 파일 구조
 ['portfolio.html', 'm.html'].forEach(f => {
   const src = fs.readFileSync(path.join(root, f), 'utf8');

@@ -184,6 +184,47 @@ const Calc = (() => {
     return { v, pct: invest > 0 ? v / invest * 100 : null };
   }
 
-  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth };
+  // 평가+분배: 손익 + 받은 분배금 전부(전 기간). 월 분배금 = 지난 3개월 합 ÷ 3(월배당) / 12개월 합 ÷ 12(그 밖), 이번 달 제외.
+  // months = 마이너스일 때 그 월 분배금으로 본전까지 몇 달(0 = 계산 못 함).
+  function recover(h, divsAll, pl, er, now) {
+    now = now || new Date();
+    const nowIdx = now.getFullYear() * 12 + now.getMonth();
+    const monthly = /주배당|월/.test((h.div_cycle || '').split('|')[0]);
+    let cum = 0, last3 = 0, last12 = 0;
+    (divsAll || []).forEach(d => {
+      if (d.holding_id !== h.id) return;
+      const a = divKrw(d.amount, d.currency, d.rate, er), ago = nowIdx - (Number(d.year) * 12 + Number(d.month) - 1);
+      cum += a;
+      if (ago >= 1 && ago <= 3) last3 += a;
+      if (ago >= 1 && ago <= 12) last12 += a;
+    });
+    const v = (pl || 0) + cum, per = monthly ? last3 / 3 : last12 / 12;
+    return { v, cum, per, months: v < 0 && per > 0 ? Math.ceil(-v / per) : 0 };
+  }
+
+  // 정리 우선 순위(2026-12-11 사용자): 월별 성과에서 주의·교체가 나온 종목 중 '지금은 마이너스지만 분배금까지 치면
+  // 본전을 넘은 것'을 맨 위로 — 손해 없이 먼저 정리하고 리밸런싱하려고.
+  // perfFlag: 등급 주의·경고, 또는 분배 판정 교체 후보·제살깎기.
+  function perfFlag(p) {
+    if (!p) return false;
+    const vd = (p.inc || p.cc || {}).verdict;
+    return p.grade === '주의' || p.grade === '경고' || vd === '교체 후보' || vd === '제살깎기';
+  }
+  // r: { flag, pl, v, invest, months } → 1 정리 1순위(마이너스·본전 넘음) / 2 정리 가능(플러스) / 3 본전 대기 / 4 나머지
+  function cleanupGroup(r) {
+    if (!r.flag) return 4;
+    if (r.v >= 0) return r.pl < 0 ? 1 : 2;
+    return 3;
+  }
+  function cleanupSort(rows) {
+    const pc = (x, inv) => inv > 0 ? x / inv : 0;
+    return rows.map(r => Object.assign({}, r, { g: cleanupGroup(r) })).sort((a, b) => a.g - b.g
+      || (a.g === 1 ? pc(b.v, b.invest) - pc(a.v, a.invest)
+        : a.g === 2 ? pc(b.pl, b.invest) - pc(a.pl, a.invest)
+        : a.g === 3 ? (a.months || 9999) - (b.months || 9999)
+        : pc(a.v, a.invest) - pc(b.v, b.invest)));
+  }
+
+  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용
