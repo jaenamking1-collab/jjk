@@ -57,6 +57,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
+  '_aptWatchSetupOnce',
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist'
 ];
@@ -189,7 +190,7 @@ function doGet(e) {
       // 유지보수 함수 실행. 토큰 필요(PUBLIC_ACTIONS 에 없다) + 화이트리스트만.
       case 'runMaint':        result = runMaint(e.parameter.fn, e.parameter.arg); break;
       case 'getTaxRates':     result = getTaxRates(); break;   // 토큰 필요 — 보유 종목명이 드러난다
-      case 'getApt':          result = getApt(); break;        // 아파트 실거래(apt.html) — 공개(국토부 공개 자료뿐)
+      case 'getApt':          result = getApt(e.parameter.k === _aptKey() || _tokenValid(e.parameter.token)); break;   // 아파트 실거래(apt.html) — 공개는 의정부 거래만, 알림 단지는 열쇠가 있어야
       default: result = { error: 'Unknown action' };
     }
   } catch(err) {
@@ -6769,14 +6770,34 @@ function testScreener() {
 // 원본: 국토부 '아파트 매매 실거래가 상세 자료' API(공공데이터포털). 실거래공개시스템(rt.molit)은
 // 자동 수집을 금지하고 이 API를 쓰라고 안내한다. 열쇠는 사용자가 DB 시트 config 탭에
 // 'molit_key | <Decoding 키>' 로 넣고, _molitKeyOnce 가 속성 MOLIT_KEY 로 옮긴 뒤 그 줄을 지운다.
-// 화면: apt.html(의정부 동별 주간 시세·대장 단지). 새 신고 중 APT_WATCH 단지·평형이면 텔레그램.
+// 화면: apt.html(의정부 동별 주간 시세·대장 단지). 새 신고 중 알림 단지(비공개 시트)·평형이면 텔레그램.
 // ⚠ 공개 저장소다 — 누가 어느 집을 가졌는지·층·동호는 여기 적지 않는다.
 const APT_SHEET = '아파트실거래';
 const APT_PAGE_URL = 'https://jaenamking1-collab.github.io/jjk/apt.html';
-const APT_REGIONS = [['41150', null], ['11650', ['알림단지B']]];   // [시군구코드, 남길 단지(null=전부)]
-const APT_WATCH = [['알림단지B', 99, 99.2], ['알림단지A', 75.4, 75.7]];   // 새 신고 알림: 단지, 전용㎡ 범위
-// 알림 '비슷한 층'(±3) 기준층은 공개 코드에 두지 않고 비공개 시트(소유자 드라이브 '아파트 알림 기준층': 단지,층)에서 읽는다
+const APT_REGIONS = [['41150', null], ['11650', 'watch']];   // [시군구코드, 남길 단지(null=전부, 'watch'=알림 단지만)]
+// 알림 단지는 공개 코드에 두지 않고 비공개 시트(소유자 드라이브 '아파트 알림 기준층': 단지 | 기준층 | 전용㎡ 하한 | 상한)에서 읽는다(2026-12-12).
+// 공개 화면(getApt)도 열쇠 없이는 의정부 전체 거래만 주고 알림 단지는 안 준다 — 누가 어느 집을 가졌는지 드러나지 않게.
 const APT_FLOOR_SHEET_ID = '1-IZF8Yzl_VSSwQZmTmKrkO2_h_fQ4QI8e-3044z6Fys';
+function _aptWatch() {
+  return SpreadsheetApp.openById(APT_FLOOR_SHEET_ID).getSheets()[0].getDataRange().getValues().slice(1)
+    .filter(r => String(r[0]).trim() && r[2] !== '' && r[3] !== '')
+    .map(r => ({ apt: String(r[0]).trim(), floor: +r[1], lo: +r[2], hi: +r[3] }));
+}
+// 알림 단지를 보는 열쇠: 텔레그램 링크(?k=)로만 건네고, apt.html 이 그 기기에 기억한다. 개인 데이터 쓰기 권한은 없다.
+function _aptKey() {
+  const pr = PropertiesService.getScriptProperties();
+  let k = pr.getProperty('APT_VIEW_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 10); pr.setProperty('APT_VIEW_KEY', k); }
+  return k;
+}
+function _aptLink() { return APT_PAGE_URL + '?k=' + _aptKey(); }
+// 한 번만: 비공개 시트에 전용㎡ 범위 칸을 채우고(행 순서 = 의정부, 서초), 열쇠 링크를 텔레그램으로 보낸다. 이름은 코드에 없다.
+function _aptWatchSetupOnce() {
+  const sh = SpreadsheetApp.openById(APT_FLOOR_SHEET_ID).getSheets()[0];
+  if (sh.getRange('C1').getValue() === '') sh.getRange('C1:D3').setValues([['전용하한', '전용상한'], [75.4, 75.7], [99, 99.2]]);
+  _sendTelegram('🏠 아파트 시세 페이지 — 우리 집 단지 표는 이 링크로 한 번 열면 그 기기에서 계속 보입니다', _aptLink());
+  console.log('알림 단지 ' + _aptWatch().length + '곳 읽힘, 열쇠 링크 보냄');
+}
 const APT_COLS = ['key', 'sgg', 'umd', 'apt', 'dong', 'area', 'floor', 'ymd', 'price', 'build', 'cancel', 'rgst', 'seen'];
 
 function _molitKeyOnce() {
@@ -6980,7 +7001,9 @@ function aptRefresh(arg) {
     const now = new Date(), seen = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
     const add = [], fresh = [], counts = {};
     let cancelFix = 0;
-    APT_REGIONS.forEach(([sgg, keep]) => {
+    const watch = _aptWatch(), names = watch.map(w => w.apt);
+    APT_REGIONS.forEach(([sgg, keep0]) => {
+      const keep = keep0 === 'watch' ? names : keep0;
       for (let m = 0; m < months; m++) {
         const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
         const ym = Utilities.formatDate(d, 'Asia/Seoul', 'yyyyMM');
@@ -7004,7 +7027,7 @@ function aptRefresh(arg) {
           (idx[k] = rowsK).push(-1);
           const key = k + (n > 1 ? '#' + n : '');
           add.push([key, sgg, t.umd, t.apt, t.dong, t.area, t.floor, t.ymd, t.price, t.build, t.cancel, t.rgst, seen]);
-          if (!t.cancel && APT_WATCH.some(w => w[0] === t.apt && t.area >= w[1] && t.area <= w[2])) fresh.push(t);
+          if (!t.cancel && watch.some(w => w.apt === t.apt && t.area >= w.lo && t.area <= w.hi)) fresh.push(t);
         });
       }
     });
@@ -7014,9 +7037,9 @@ function aptRefresh(arg) {
     if (!silent && fresh.length) {
       const won = p => (p >= 10000 ? Math.floor(p / 10000) + '억' + (p % 10000 ? ' ' + (p % 10000).toLocaleString() + '만' : '') : p.toLocaleString() + '만');
       const base = {};
-      try { SpreadsheetApp.openById(APT_FLOOR_SHEET_ID).getSheets()[0].getDataRange().getValues().slice(1).forEach(r => { base[String(r[0]).trim()] = +r[1]; }); } catch (e) { console.log('기준층 시트 못 읽음 — ' + e); }
+      watch.forEach(w => { base[w.apt] = w.floor; });
       _sendTelegram('🏠 새 실거래 신고\n' + fresh.map(t => '· ' + t.apt + (t.dong ? ' ' + t.dong + '동' : '') + ' 전용 ' + t.area + '㎡(' + (t.area / 3.3058).toFixed(1) + '평) ' + t.floor + '층 ' + won(t.price) + ' (' + t.ymd + ' 계약)'
-        + (base[t.apt] && Math.abs(t.floor - base[t.apt]) <= 3 ? ' ⭐비슷한 층' : '')).join('\n'), APT_PAGE_URL);
+        + (base[t.apt] && Math.abs(t.floor - base[t.apt]) <= 3 ? ' ⭐비슷한 층' : '')).join('\n'), _aptLink());
     }
     pr.setProperty('APT_AT', now.toISOString()); pr.deleteProperty('APT_ERR');
     const msg = '실거래 갱신: 새 ' + add.length + '건, 해제 반영 ' + cancelFix + '건, 알림 ' + (silent ? '생략' : fresh.length + '건');
@@ -7117,19 +7140,22 @@ function _aptGeoOnce() {
 }
 
 // apt.html 용: 해제 안 된 거래만, 필요한 칸만. [sgg, umd, apt, dong, area, floor, ymd, price, build]
-function getApt() {
+// full = 열쇠(?k=)나 앱 비밀번호가 맞을 때만: 알림 단지와 그 지역(서초) 거래까지. 아니면 의정부 거래만.
+function getApt(full) {
   const pr = PropertiesService.getScriptProperties();
   const sh = getSheet(APT_SHEET);
   const rows = sh ? sh.getDataRange().getValues().slice(1) : [];
-  const t = rows.filter(r => !r[10]).map(r => [String(r[1]), String(r[2]), String(r[3]), String(r[4]), +r[5], +r[6], String(r[7]), +r[8], String(r[9])]);
+  const t = rows.filter(r => !r[10] && (full || String(r[1]) === '41150')).map(r => [String(r[1]), String(r[2]), String(r[3]), String(r[4]), +r[5], +r[6], String(r[7]), +r[8], String(r[9])]);
   const g = getSheet(APT_GEO_SHEET), xy = {};   // 'sgg|umd|apt' → [lat, lng]
-  if (g) g.getDataRange().getValues().slice(1).forEach(r => { if (r[4] !== '') xy[r[0] + '|' + r[1] + '|' + r[2]] = [+r[4], +r[5]]; });
-  return { success: true, at: pr.getProperty('APT_AT') || '', err: pr.getProperty('APT_ERR') || '', trades: t, xy: xy };
+  if (g) g.getDataRange().getValues().slice(1).forEach(r => { if (r[4] !== '' && (full || String(r[0]) === '41150')) xy[r[0] + '|' + r[1] + '|' + r[2]] = [+r[4], +r[5]]; });
+  let watch = [];
+  if (full) try { watch = _aptWatch().map(w => ({ apt: w.apt, lo: w.lo, hi: w.hi })); } catch (e) { console.log('알림 단지 시트 못 읽음 — ' + e); }
+  return { success: true, at: pr.getProperty('APT_AT') || '', err: pr.getProperty('APT_ERR') || '', trades: t, xy: xy, watch: watch };
 }
 
 // 확인용: 시트 건수와 단지별 최근 거래 몇 줄
 function _diagApt(name) {
-  const r = getApt();
+  const r = getApt(true);
   console.log('갱신 ' + r.at + (r.err ? ' / 오류 ' + r.err : '') + ' / 거래 ' + r.trades.length + '건');
   const byUmd = {};
   r.trades.forEach(x => { if (x[0] === '41150') byUmd[x[1]] = (byUmd[x[1]] || 0) + 1; });

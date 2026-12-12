@@ -75,8 +75,13 @@ const PY = 3.3058;   // ㎡ → 평
 // 분양 평형(공급면적) 어림 — 국토부 자료엔 전용면적만 있다. 작은 집일수록 공용 비율이 커서 곱하기 하나로는 안 맞아
 // 공급 = 전용×1.16 + 9.8㎡ 로 59㎡=24·75.5㎡=29·84.3㎡=33·99㎡=38평형이 다 맞게 했다(2026-10-30 사용자: 59㎡는 24평형)
 function supPy(a) { return Math.round((a * 1.16 + 9.8) / PY); }
-// 알림 단지(Code.gs APT_WATCH 와 같게): 단지, 전용㎡ 범위, 이름
-const WATCH = [['알림단지A', 75.4, 75.7, '알림단지A 29평형'], ['알림단지B', 99, 99.2, '알림단지B 38평형']];
+// 알림 단지: 공개 코드에 두지 않는다 — 서버가 열쇠(텔레그램 링크의 ?k=)나 앱 비밀번호가 있을 때만 준다(2026-12-12).
+// 열쇠는 처음 연 기기에 기억하고 주소창에서는 지운다. 없으면 의정부 지도·동별 시세만 보인다.
+let WATCH = [];
+const APT_K = (() => {
+  const q = new URLSearchParams(location.search).get('k');
+  try { if (q) { localStorage.setItem('apt_k', q); history.replaceState(null, '', location.pathname); } return q || localStorage.getItem('apt_k') || ''; } catch (e) { return q || ''; }
+})();
 // 동별 대장 단지 — 2026-10-27 사용자: 역이 아니라 동 기준. 최근 1년 거래 LEAD_MIN건 이상 단지 중 2년 평당 중앙값이
 // 그 동 1위의 LEAD_PCT 이상인 단지, 많아도 LEAD_MAX 곳(사용자 지정: 1위의 80%·5건·8곳)
 // 지도는 행정동 경계(apt_dong.json, vuski/admdongkor 2026-10 판 단순화)이고, 단지는 서버가 지번으로 찾은 좌표(xy)로 그 안에 넣는다
@@ -103,10 +108,13 @@ async function api(p) {
 }
 async function load() {
   let r;
-  try { r = await api({ action: 'getApt' }); }
+  const p = { action: 'getApt' }, tok = (() => { try { return sessionStorage.getItem('jjk_token') || ''; } catch (e) { return ''; } })();
+  if (APT_K) p.k = APT_K; if (tok) p.token = tok;
+  try { r = await api(p); }
   catch (e) { document.getElementById('main').innerHTML = '<div class="card" style="color:var(--red)">서버 응답 없음 — 잠시 뒤 새로고침해 주세요 (' + e.message + ')</div>'; return; }
   if (!r.success) { document.getElementById('main').innerHTML = '<div class="card" style="color:var(--red)">' + (r.error || '오류') + '</div>'; return; }
   T = r.trades; XY = r.xy || {};
+  WATCH = (r.watch || []).map(w => [w.apt, w.lo, w.hi, w.apt + ' ' + supPy((w.lo + w.hi) / 2) + '평형']);
   try { DONG = await (await fetch('apt_dong.json')).json(); } catch (e) { DONG = []; }
   render(r);
 }
@@ -339,7 +347,7 @@ function weekly(umd) {
   return out;
 }
 function umdHtml() {
-  const ht = T.find(t => t[2] === WATCH[0][0] && hdong(t)), home = ht ? hdong(ht) : null;   // 알림 단지가 든 동을 맨 위로
+  const ht = WATCH[0] && T.find(t => t[2] === WATCH[0][0] && hdong(t)), home = ht ? hdong(ht) : null;   // 알림 단지가 든 동을 맨 위로
   if (!selUmd) selUmd = home || DONG[0].n;
   const umds = DONG.map(d => d.n).sort((a, b) => a === home ? -1 : b === home ? 1 : a.localeCompare(b));
   const done = s => { for (let i = s.length - 1; i >= 0; i--) if (!s[i].pend) return i; return -1; };
