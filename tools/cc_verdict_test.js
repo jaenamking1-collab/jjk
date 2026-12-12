@@ -53,7 +53,10 @@ assert.ok(Math.abs(_incomeVerdict(gap).gi - _incomeVerdict(mk(30, () => 100, () 
 const flat = mk(8, () => 100, () => 0.2).map(b => Object.assign(b, { t: b.t + 14 * DAY }));   // 말일 분배락(다음 달 몫)
 const shifted = flat.concat(Array.from({ length: 22 }, (_, i) => ({ t: flat[7].t + (15 + 30.44 * i) * DAY, c: 100, d: 0.2 })));   // 그다음 15일 분배락
 assert.ok(_incomeVerdict(shifted).gi >= 1, '두 회차 달 때문에 제살깎기로 나오면 안 됨: ' + _incomeVerdict(shifted).gi);
-// 매주 분배(한 달 4~5회)도 회차 평균 × 달당 회차 수로 같게 센다
+// 매주 분배(한 달 4~5회)도 주기(7일)로 나눠 월 몫으로 센다
 const weekly = Array.from({ length: 130 }, (_, i) => ({ t: M0 + i * 7 * DAY, c: 100, d: i ? 0.25 : 0 }));
 assert.strictEqual(_incomeVerdict(weekly).verdict, '키우는 중');
-console.log('income_verdict_test 통과 6/6');
+// 월 1회 → 매주로 바꾸며 주당 금액이 크게 준 경우(TSLY)는 회차 수가 늘어도 제살깎기여야 한다
+const toWeekly = mk(14, () => 100, () => 1).concat(Array.from({ length: 60 }, (_, i) => ({ t: M0 + (14 * 30.44 + 7 * (i + 1)) * DAY, c: 100, d: 0.15 })));
+assert.strictEqual(_incomeVerdict(toWeekly).verdict, '제살깎기');
+console.log('income_verdict_test 통과 7/7');
