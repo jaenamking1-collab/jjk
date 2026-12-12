@@ -17,3 +17,5 @@ paths:
 - Private deny terms belong outside the repository, in the user's local vault.
 - Native hooks are machine-local. A tracked script alone does not prove the
   second computer has installed or executed it.
+- Session startup must update the private protection code before running its
+  installer or archive sync; if that update fails, do not run archive sync.
