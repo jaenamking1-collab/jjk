@@ -65,6 +65,18 @@ pub fn safe_url(u: &str) -> bool {
     u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/")
 }
 
+/// 스팀 프로그램이 깔려 있으면(steam:// 등록) 상점 주소를 스팀 안에서 연다. 없으면 None(브라우저로).
+pub fn client_url(u: &str) -> Option<String> {
+    // steam://openurl 은 지금 스팀에서 창만 띄우고 페이지는 안 바꾼다(2026-12-12 확인) → 게임은 steam://store/번호
+    let id = u.strip_prefix("https://store.steampowered.com/app/").and_then(digits_at)?;
+    steam_installed().then(|| format!("steam://store/{id}"))
+}
+fn steam_installed() -> bool {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CLASSES_ROOT, RRF_RT_REG_SZ};
+    let mut n = 0u32;
+    unsafe { RegGetValueW(HKEY_CLASSES_ROOT, windows::core::w!("steam\\Shell\\Open\\Command"), None, RRF_RT_REG_SZ, None, None, Some(&mut n)).is_ok() && n > 2 }
+}
+
 // ── 날짜 ──
 fn civil(day: i64) -> (i64, u32, u32) {
     let z = day + 719_468;
@@ -420,6 +432,16 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_url_only_for_store() {
+        assert_eq!(client_url("https://www.gamerpower.com/open/x"), None);
+        assert_eq!(client_url("https://store.steampowered.com/sub/12345/"), None); // 꾸러미는 브라우저로
+        if steam_installed() {
+            assert_eq!(client_url("https://store.steampowered.com/app/1623730/").as_deref(), Some("steam://store/1623730"));
+        }
+        println!("steam_installed={}", steam_installed());
+    }
 
     #[test]
     fn search_reads_app_and_sub_ids() {

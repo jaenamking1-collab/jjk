@@ -5133,7 +5133,7 @@ impl App {
             Hit::SteamOpen(k) => {
                 let url = self.steam.lock().unwrap().items.get(k).map(|i| i.url.clone());
                 if let Some(u) = url.filter(|u| steam::safe_url(u)) {
-                    shelf::open(&u);
+                    shelf::open(&steam::client_url(&u).unwrap_or(u)); // 스팀이 깔려 있으면 스팀 프로그램에서
                     self.face.happy(500);
                 }
                 return self.tick();
