@@ -6795,8 +6795,8 @@ function _aptLink() { return APT_PAGE_URL + '?k=' + _aptKey(); }
 function _aptWatchSetupOnce() {
   const sh = SpreadsheetApp.openById(APT_FLOOR_SHEET_ID).getSheets()[0];
   if (sh.getRange('C1').getValue() === '') sh.getRange('C1:D3').setValues([['전용하한', '전용상한'], [75.4, 75.7], [99, 99.2]]);
-  _sendTelegram('🏠 아파트 시세 페이지 — 우리 집 단지 표는 이 링크로 한 번 열면 그 기기에서 계속 보입니다', _aptLink());
-  console.log('알림 단지 ' + _aptWatch().length + '곳 읽힘, 열쇠 링크 보냄');
+  const ok = sendKakaoMemo('🏠 아파트 시세 페이지 — 우리 집 단지 표는 이 링크로 한 번 열면 그 기기에서 계속 보입니다\n' + _aptLink());   // 발송기록 시트(비공개)에 남는다
+  console.log('알림 단지 ' + _aptWatch().length + '곳 읽힘, 열쇠 링크 ' + (ok ? '보냄' : '못 보냄') + ', 열쇠로 본 거래 ' + getApt(true).trades.length + '건(공개 ' + getApt(false).trades.length + '건)');
 }
 const APT_COLS = ['key', 'sgg', 'umd', 'apt', 'dong', 'area', 'floor', 'ymd', 'price', 'build', 'cancel', 'rgst', 'seen'];
 
