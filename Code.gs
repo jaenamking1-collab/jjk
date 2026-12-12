@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist'
 ];
 
 function runMaint(name, arg) {
@@ -5979,6 +5979,78 @@ function _perfNaverMonthly(ticker) {
   return Object.keys(months).length ? { name: '', months: months, noDist: true } : null;
 }
 
+// ── 야후에 없는 국내 종목의 분배 이력(2026-12-12, 475720 판정 보류 해소) ──
+// 원본은 운용사 페이지(KB kbam.co.kr/products/44G3 '분배금 지급현황')인데 Apps Script(해외)에서는 막힌다(2026-10-05~).
+// 그래서 지난 이력은 '분배이력' 시트에 한 번 넣고(_seedDistHist, 국내 PC 가 운용사에서 뽑아 maint 로),
+// 새 달은 앱이 이미 모으는 공지(분배캐시)에서 찾아 시트에 이어 붙인다. 행: ticker | 기준일(yyyy-MM-dd) | 주당 분배금.
+const DIST_HIST_SHEET = '분배이력';
+function _distHistSheet() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let sh = ss.getSheetByName(DIST_HIST_SHEET);
+  if (!sh) { sh = ss.insertSheet(DIST_HIST_SHEET); sh.appendRow(['ticker', 'base_date', 'amount']); }
+  return sh;
+}
+// arg = JSON [[ticker, 'yyyy-MM-dd', amount], ...] — 공개 자료(운용사 공시)라 로그에 남아도 된다. 같은 (ticker, 기준일)은 덮어쓴다.
+function _seedDistHist(arg) {
+  const rows = typeof arg === 'string' ? JSON.parse(arg) : arg;
+  const sh = _distHistSheet();
+  const have = {};
+  sh.getDataRange().getValues().slice(1).forEach(r => { have[String(r[0]) + '|' + _ymdStr(r[1])] = Number(r[2]); });
+  rows.forEach(r => { have[String(r[0]) + '|' + r[1]] = Number(r[2]); });
+  const out = Object.keys(have).sort().map(k => k.split('|').concat([have[k]]));
+  sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 3).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, 3).setNumberFormat('@').setValues(out.map(r => [r[0], r[1], String(r[2])]));
+  console.log('분배이력 ' + rows.length + '건 넣음 · 전체 ' + out.length + '건');
+  return out.length;
+}
+function _ymdStr(v) {
+  return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : String(v || '').trim();
+}
+// ticker 들의 분배 이력 { ticker: [[yyyy-MM-dd, amount], ...] } — 시트 + 분배캐시(새 회차는 시트에 이어 붙임)
+function _distHistFor(tickers) {
+  const sh = _distHistSheet();
+  const have = {}, out = {};
+  tickers.forEach(t => { out[t] = {}; });
+  sh.getDataRange().getValues().slice(1).forEach(r => {
+    const t = String(r[0]); if (out[t]) { out[t][_ymdStr(r[1])] = Number(r[2]); have[t + '|' + _ymdStr(r[1])] = 1; }
+  });
+  const add = [];
+  try {
+    _distCacheSheet().getDataRange().getValues().slice(1).forEach(r => {
+      const ck = String(r[3] || '').match(/(\d{4})-(\d{2})/); if (!ck) return;
+      let p; try { p = JSON.parse(r[1]); } catch (e) { return; }
+      (p.items || []).forEach(it => {
+        if (!out[it.ticker] || !(Number(it.amount) > 0)) return;
+        const md = _mdOfSched(((it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {}))['기준일']);
+        if (!md) return;
+        const y = +ck[1] - (md.m > +ck[2] ? 1 : 0);          // 1월 회차에 실린 12월 기준일은 전년도
+        const ymd = y + '-' + ('0' + md.m).slice(-2) + '-' + ('0' + md.d).slice(-2);
+        if (out[it.ticker][ymd] == null) { out[it.ticker][ymd] = Number(it.amount); add.push([it.ticker, ymd, String(Number(it.amount))]); }
+      });
+    });
+  } catch (e) { console.log('분배이력: 분배캐시 읽기 실패 — ' + e); }
+  if (add.length) { sh.getRange(sh.getLastRow() + 1, 1, add.length, 3).setNumberFormat('@').setValues(add); console.log('분배이력 새 회차 ' + add.length + '건 이어 붙임'); }
+  const res = {};
+  tickers.forEach(t => { res[t] = Object.keys(out[t]).sort().map(d => [d, out[t][d]]); });
+  return res;
+}
+// 네이버 일봉 + 분배 이력 → _ccDaily 와 같은 [{t, c, d}]. 분배락일 = 기준일 전 마지막 거래일(T+2 결제).
+function _naverDailyBars(ticker, dist) {
+  const res = UrlFetchApp.fetch('https://fchart.stock.naver.com/sise.nhn?symbol=' + ticker + '&timeframe=day&count=800&requestType=0',
+    { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (res.getResponseCode() !== 200) return null;
+  const bars = [], re = /data="(\d{4})(\d{2})(\d{2})\|[\d.]+\|[\d.]+\|[\d.]+\|([\d.]+)\|/g;
+  let m;
+  while ((m = re.exec(res.getContentText())) !== null) bars.push({ t: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000, c: Number(m[4]), d: 0, ymd: m[1] + '-' + m[2] + '-' + m[3] });
+  (dist || []).forEach(x => {
+    let j = -1;
+    for (let i = 0; i < bars.length; i++) if (bars[i].ymd < x[0]) j = i; else break;
+    if (j >= 0 && j < bars.length - 1) bars[j].d += x[1];   // 마지막 봉 뒤의 기준일(아직 락 전)은 붙이지 않는다
+  });
+  bars.forEach(b => { delete b.ymd; });
+  return bars.length ? bars : null;
+}
+
 function _perfSymbol(ticker, currency) {
   return String(currency).toUpperCase() === 'USD' ? ticker : ticker + '.KS';
 }
@@ -6206,6 +6278,20 @@ function buildPerfScores() {
         try { const nv = _perfNaverMonthly(t); if (nv) data[syms[i]] = nv; } catch (e) {}
       }
     });
+    // 네이버로 채운 종목(분배 없음)은 '분배이력'(운용사 이력 + 공지)으로 분배를 붙인다 — 분배락 달에 넣는다(야후와 같은 기준)
+    const nvT = tickers.filter((t, i) => data[syms[i]] && data[syms[i]].noDist);
+    const distHist = nvT.length ? _distHistFor(nvT) : {};
+    nvT.forEach(t => {
+      const d = data[syms[tickers.indexOf(t)]], h = distHist[t] || [];
+      if (h.length < 3) return;
+      const keys = Object.keys(d.months).sort();
+      h.forEach(x => {
+        const exYm = (() => { const dt = new Date(x[0] + 'T00:00:00Z'); dt.setUTCDate(dt.getUTCDate() - 1); return Utilities.formatDate(dt, 'UTC', 'yyyy-MM'); })();
+        if (d.months[exYm]) d.months[exYm].dist += x[1];
+        else if (keys.length && exYm > keys[0]) d.months[exYm] = { close: null, dist: x[1] };
+      });
+      d.noDist = false; d.distSrc = '운용사 이력';
+    });
 
     // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
     const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -6223,6 +6309,14 @@ function buildPerfScores() {
     // 커버드콜 판정용 일봉: 커버드콜이면서 기준 ETF 가 있는 종목만
     const ccT = tickers.filter(t => PERF_BENCH[t] && PERF_GEN[t]);
     const wk = ccT.length ? _ccDaily(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
+    // 야후 일봉이 없는 국내 종목 → 네이버 일봉 + 분배이력(3건 이상일 때만 — 분배 0 으로 총수익을 내면 틀린다)
+    ccT.forEach(t => {
+      const s = _perfSymbol(t, hold[t].currency);
+      if (!/\.KS$/.test(s) || (wk[s] && wk[s].length > 2)) return;
+      const h = distHist[t] || (_distHistFor([t])[t]) || [];
+      if (h.length < 3) return;
+      try { const b = _naverDailyBars(t, h); if (b && b.length > 2) { wk[s] = b; console.log('  ' + t + ' 일봉: 네이버 ' + b.length + '일 + 분배이력 ' + h.length + '건'); } } catch (e) { console.log('  ' + t + ' 네이버 일봉 실패 — ' + e); }
+    });
 
     const items = [], missing = [];
     tickers.forEach((t, ti) => {
