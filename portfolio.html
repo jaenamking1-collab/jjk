@@ -534,6 +534,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
   <button class="tab" onclick="showTab('distributions')">분배금공지</button>
   <button class="tab" onclick="showTab('excel')">엑셀</button>
   <button class="tab" onclick="showTab('savings')">은경 저축</button>
+  <button class="tab" onclick="showTab('apt')">아파트 시세</button>
 </div>
 
 <div class="content">
@@ -901,6 +902,11 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
       <div id="sv-table"></div>
       <div style="text-align:center;font-size:13px;color:var(--text3);margin-top:10px">💡 날짜는 <b>20261101</b>처럼 8자리 숫자로 입력하면 자동으로 <b>2026-11-01</b>로 바뀝니다. · Tab 키로 옆 칸 이동 · ▲▼로 순서 변경 · 맨 오른쪽 비고칸에 메모</div>
     </div>
+  </div>
+
+  <!-- ── 아파트 시세 탭(apt.html 을 그대로 띄운다 — 같은 주소라 비밀번호가 이어진다) ── -->
+  <div id="tab-apt" class="page">
+    <iframe id="aptFrame" title="아파트 시세" style="width:100%;height:calc(100vh - 150px);min-height:600px;border:0;border-radius:12px;background:#fff"></iframe>
   </div>
 
   <!-- ── 월배당 스크리너 탭 ── -->
@@ -4641,6 +4647,7 @@ function showTab(name) {
   if (name === 'scorecard') loadScorecard();
   if (name === 'savings') loadSavings();
   if (name === 'screener') loadScreener();
+  if (name === 'apt') { const f = document.getElementById('aptFrame'); if (!f.src) f.src = 'apt.html'; }
   if (name === 'distributions') {
     // 캐시(분배캐시 시트)에서 바로 렌더. 예전엔 여기서 10분마다 force 재파싱을 백그라운드로 돌렸는데,
     // force는 6개사를 실시간 스크랩해서 탭 진입이 30~60초 걸리고 일부 운용사는 타임아웃으로 '불러오기 실패'가 났다.
@@ -7821,7 +7828,10 @@ document.querySelectorAll('.modal-overlay').forEach(m => {
 // 비밀번호는 소스에 저장하지 않는다. 입력한 값을 백엔드 토큰으로 써서 서버가 검증한다.
 // (백엔드 Code.gs의 Script 속성 APP_TOKEN 과 일치해야 통과 → 공개 페이지여도 데이터 보호)
 let _booted = false;
-function bootApp(boot) { if (_booted) return; _booted = true; init(boot); }
+function bootApp(boot) {
+  if (_booted) return; _booted = true; init(boot);
+  if (location.hash === '#apt') { const b = document.querySelector(".tab[onclick*=\"'apt'\"]"); if (b) b.click(); }   // 텔레그램 '새 실거래' 링크
+}
 function hideGate() { document.getElementById('gate').style.display = 'none'; }
 // 토큰 검증 호출. 검증만 하고 버리면 왕복 한 번이 통째로 낭비되므로 부팅 데이터를
 // 받는 getBootstrap으로 겸한다. 재배포 직후·콜드스타트로 첫 요청이 실패할 수 있어 3초 뒤 1회 재시도.

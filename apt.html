@@ -75,13 +75,11 @@ const PY = 3.3058;   // ㎡ → 평
 // 분양 평형(공급면적) 어림 — 국토부 자료엔 전용면적만 있다. 작은 집일수록 공용 비율이 커서 곱하기 하나로는 안 맞아
 // 공급 = 전용×1.16 + 9.8㎡ 로 59㎡=24·75.5㎡=29·84.3㎡=33·99㎡=38평형이 다 맞게 했다(2026-10-30 사용자: 59㎡는 24평형)
 function supPy(a) { return Math.round((a * 1.16 + 9.8) / PY); }
-// 알림 단지: 공개 코드에 두지 않는다 — 서버가 열쇠(텔레그램 링크의 ?k=)나 앱 비밀번호가 있을 때만 준다(2026-12-12).
-// 열쇠는 처음 연 기기에 기억하고 주소창에서는 지운다. 없으면 의정부 지도·동별 시세만 보인다.
+// 이 화면은 앱(포트폴리오) 안 '아파트 시세' 탭에서 연다 — 앱 비밀번호(jjk_token)로만 자료가 온다(2026-12-12).
+// 알림 단지는 공개 코드에 두지 않고 서버가 비공개 시트에서 읽어 준다. 비밀번호 없이 바로 열면 앱으로 보낸다.
 let WATCH = [];
-const APT_K = (() => {
-  const q = new URLSearchParams(location.search).get('k');
-  try { if (q) { localStorage.setItem('apt_k', q); history.replaceState(null, '', location.pathname); } return q || localStorage.getItem('apt_k') || ''; } catch (e) { return q || ''; }
-})();
+const TOK = (() => { try { return sessionStorage.getItem('jjk_token') || ''; } catch (e) { return ''; } })();
+if (!TOK && window.top === window) location.replace('portfolio.html#apt');
 // 동별 대장 단지 — 2026-10-27 사용자: 역이 아니라 동 기준. 최근 1년 거래 LEAD_MIN건 이상 단지 중 2년 평당 중앙값이
 // 그 동 1위의 LEAD_PCT 이상인 단지, 많아도 LEAD_MAX 곳(사용자 지정: 1위의 80%·5건·8곳)
 // 지도는 행정동 경계(apt_dong.json, vuski/admdongkor 2026-10 판 단순화)이고, 단지는 서버가 지번으로 찾은 좌표(xy)로 그 안에 넣는다
@@ -98,7 +96,7 @@ function monday(s) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() 
 const TODAY = ymd(new Date()), PEND = addDays(TODAY, -30);   // 계약 후 30일 안 신고 → 최근 30일은 덜 찼다
 
 async function api(p) {
-  const url = API + '?' + new URLSearchParams(p);   // getApt 는 공개 액션(국토부 공개 자료뿐)
+  const url = API + '?' + new URLSearchParams(p);   // getApt 는 비밀번호 필요
   let last;
   for (let i = 0; i < 3; i++) {
     try { const r = await fetch(url, { redirect: 'follow' }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
@@ -108,11 +106,10 @@ async function api(p) {
 }
 async function load() {
   let r;
-  const p = { action: 'getApt' }, tok = (() => { try { return sessionStorage.getItem('jjk_token') || ''; } catch (e) { return ''; } })();
-  if (APT_K) p.k = APT_K; if (tok) p.token = tok;
-  try { r = await api(p); }
+  if (!TOK) { document.getElementById('main').innerHTML = '<div class="card">앱에서 비밀번호를 넣고 열어 주세요 — <a href="portfolio.html#apt" target="_top">포트폴리오 앱</a></div>'; return; }
+  try { r = await api({ action: 'getApt', token: TOK }); }
   catch (e) { document.getElementById('main').innerHTML = '<div class="card" style="color:var(--red)">서버 응답 없음 — 잠시 뒤 새로고침해 주세요 (' + e.message + ')</div>'; return; }
-  if (!r.success) { document.getElementById('main').innerHTML = '<div class="card" style="color:var(--red)">' + (r.error || '오류') + '</div>'; return; }
+  if (!r.success) { document.getElementById('main').innerHTML = '<div class="card" style="color:var(--red)">' + (r.error === 'unauthorized' ? '비밀번호가 맞지 않습니다 — 앱에서 다시 들어가 주세요' : (r.error || '오류')) + '</div>'; return; }
   T = r.trades; XY = r.xy || {};
   WATCH = (r.watch || []).map(w => [w.apt, w.lo, w.hi, w.apt + ' ' + supPy((w.lo + w.hi) / 2) + '평형']);
   try { DONG = await (await fetch('apt_dong.json')).json(); } catch (e) { DONG = []; }

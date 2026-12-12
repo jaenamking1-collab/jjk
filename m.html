@@ -883,6 +883,7 @@ function viewMore() {
         ${item('월별 성과','종목 점수·한줄평가',"go('perf')")}
         ${item('정리 우선','주의·교체 중 본전 넘은 것부터',"go('cleanup')")}
         ${link('분배금공지','일정·달력','dist_notice.html')}
+        ${link('아파트 시세','실거래·동별 시세','apt.html')}
       </div>
     </div>
     <div class="card"><div class="card-hd" style="background:#94a3b8">PC 화면에서</div>
@@ -1018,6 +1019,7 @@ async function fetchPrices(opts) {
 let _booted = false;
 async function boot(pre) {
   if (_booted) return; _booted = true;
+  if (location.hash === '#apt') { location.replace('apt.html'); return; }   // 텔레그램 '새 실거래' 링크 → 같은 탭이라 비밀번호가 이어진다
   const painted = paintFromSnap();
   if (painted) badge(true);
   try {
