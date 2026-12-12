@@ -6375,6 +6375,12 @@ function buildPerfScores() {
       data[s].distSrc = '예탁결제원';
     });
     console.log('  분배금 예탁결제원 ' + Object.keys(sbDist).length + '/' + krSyms.length + '종목(나머지는 야후)');
+    // 예탁결제원이 통째로 막히면 야후로 조용히 돌아가 빠진 회차가 다시 생긴다 → 하루 한 번 알린다(국내 ETF 는 보통 35종목 넘게 잡힌다)
+    if (krSyms.length >= 20 && Object.keys(sbDist).length < krSyms.length / 2) {
+      const lg = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
+      if (_addAlert(lg, '월별성과', '분배원본', '예탁결제원 분배 ' + Object.keys(sbDist).length + '/' + krSyms.length + '종목 — 야후로 대신 계산(회차 빠질 수 있음)', '경고', true))
+        sendKakaoMemo('⚠️ 월별 성과: 예탁결제원 분배 조회 실패(' + Object.keys(sbDist).length + '/' + krSyms.length + ') — 야후 값으로 계산함');
+    }
 
     // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
     const ss = SpreadsheetApp.openById(SHEET_ID);
