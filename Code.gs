@@ -6035,20 +6035,40 @@ function _distHistFor(tickers) {
   return res;
 }
 // 네이버 일봉 + 분배 이력 → _ccDaily 와 같은 [{t, c, d}]. 분배락일 = 기준일 전 마지막 거래일(T+2 결제).
+// ⛔ 네이버 차트 시세는 분배금만큼 과거를 낮춘 '수정주가'다(2026-12-12 확인: 498400 2025-01-31 네이버 7,117 ↔ 실제 9,790).
+//    그대로 쓰고 분배금을 또 더하면 분배가 두 번 들어간다(그날 475720 총수익을 +25% 로 잘못 냈다).
+//    그래서 뒤에서부터 분배락을 지날 때마다 되돌려 원래 종가를 만든다: 전날 원래 종가 = 전날 수정가 ÷ F + 분배금, F ×= 1 − 분배금 ÷ 그 값.
+//    검증: 498400 을 야후 분배로 되돌리면 실제 종가와 0.1% 안, 475720 은 운용사 '분배금 ÷ 분배율' 기준가와 1~3% 안.
 function _naverDailyBars(ticker, dist) {
   const res = UrlFetchApp.fetch('https://fchart.stock.naver.com/sise.nhn?symbol=' + ticker + '&timeframe=day&count=800&requestType=0',
     { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (res.getResponseCode() !== 200) return null;
+  return _unadjustBars(res.getContentText(), dist);
+}
+function _unadjustBars(xml, dist) {
   const bars = [], re = /data="(\d{4})(\d{2})(\d{2})\|[\d.]+\|[\d.]+\|[\d.]+\|([\d.]+)\|/g;
   let m;
-  while ((m = re.exec(res.getContentText())) !== null) bars.push({ t: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000, c: Number(m[4]), d: 0, ymd: m[1] + '-' + m[2] + '-' + m[3] });
+  while ((m = re.exec(xml)) !== null) bars.push({ t: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000, c: Number(m[4]), d: 0, ymd: m[1] + '-' + m[2] + '-' + m[3] });
+  if (!bars.length) return null;
+  const last = bars[bars.length - 1];
   (dist || []).forEach(x => {
     let j = -1;
     for (let i = 0; i < bars.length; i++) if (bars[i].ymd < x[0]) j = i; else break;
-    if (j >= 0 && j < bars.length - 1) bars[j].d += x[1];   // 마지막 봉 뒤의 기준일(아직 락 전)은 붙이지 않는다
+    if (j < 0) return;
+    if (j === bars.length - 1) {                      // 기준일이 마지막 봉 뒤: 오늘이 분배락일일 때만(다음 거래일이 기준일)
+      const gap = (Date.parse(x[0] + 'T00:00:00Z') / 1000 - last.t) / 86400, dow = new Date(last.t * 1000).getUTCDay();
+      if (!(gap === 1 || (dow === 5 && gap <= 3))) return;
+    }
+    bars[j].d += x[1];
   });
+  let F = 1;                                          // 수정주가 → 원래 종가
+  const adj = bars.map(b => b.c);
+  for (let i = bars.length - 1; i >= 0; i--) {
+    bars[i].c = adj[i] / F;
+    if (i > 0 && bars[i].d > 0) { const rb = adj[i - 1] / F + bars[i].d; F *= 1 - bars[i].d / rb; }
+  }
   bars.forEach(b => { delete b.ymd; });
-  return bars.length ? bars : null;
+  return bars;
 }
 
 function _perfSymbol(ticker, currency) {
@@ -6278,46 +6298,37 @@ function buildPerfScores() {
         try { const nv = _perfNaverMonthly(t); if (nv) data[syms[i]] = nv; } catch (e) {}
       }
     });
-    // 네이버로 채운 종목(분배 없음)은 '분배이력'(운용사 이력 + 공지)으로 분배를 붙인다 — 분배락 달에 넣는다(야후와 같은 기준)
+    // 네이버로 채운 종목(분배 없음)은 '분배이력'(운용사 이력 + 공지)이 3건 이상이면 네이버 일봉을 원래 종가로 되돌려
+    // 월말 종가 + 분배락 달 분배금으로 다시 만든다(야후와 같은 기준). 이력이 없으면 예전처럼 noDist(②③ 빼고 점수).
+    // ponytail: 이력 없는 종목의 ① 은 네이버 수정주가라 실제로는 총수익에 가깝다 — 그런 종목이 생기면 이력부터 넣는다.
     const nvT = tickers.filter((t, i) => data[syms[i]] && data[syms[i]].noDist);
     const distHist = nvT.length ? _distHistFor(nvT) : {};
+    const nvBars = {};
     nvT.forEach(t => {
-      const d = data[syms[tickers.indexOf(t)]], h = distHist[t] || [];
+      const h = distHist[t] || [];
       if (h.length < 3) return;
-      const keys = Object.keys(d.months).sort();
-      h.forEach(x => {
-        const exYm = (() => { const dt = new Date(x[0] + 'T00:00:00Z'); dt.setUTCDate(dt.getUTCDate() - 1); return Utilities.formatDate(dt, 'UTC', 'yyyy-MM'); })();
-        if (d.months[exYm]) d.months[exYm].dist += x[1];
-        else if (keys.length && exYm > keys[0]) d.months[exYm] = { close: null, dist: x[1] };
+      let b = null;
+      try { b = _naverDailyBars(t, h); } catch (e) { console.log('  ' + t + ' 네이버 일봉 실패 — ' + e); }
+      if (!b || b.length < 3) return;
+      nvBars[t] = b;
+      const months = {};
+      b.forEach(x => {
+        const ym = Utilities.formatDate(new Date(x.t * 1000), 'UTC', 'yyyy-MM');
+        if (!months[ym]) months[ym] = { close: null, dist: 0 };
+        months[ym].close = x.c; months[ym].dist += x.d;
       });
-      d.noDist = false; d.distSrc = '운용사 이력';
+      data[syms[tickers.indexOf(t)]] = { name: '', months: months, noDist: false, distSrc: '운용사 이력' };
     });
-
-    // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    let navSh = ss.getSheetByName(PERF_NAV_SHEET);
-    if (!navSh) { navSh = ss.insertSheet(PERF_NAV_SHEET); navSh.appendRow(['ticker', 'ym', 'nav']); }
-    const navRows = navSh.getDataRange().getValues().slice(1);
-    const navHist = {};
-    navRows.forEach(r => { navHist[String(r[0]) + '|' + r[1]] = Number(r[2]); });
-    const navNow = (getNavMap() || {}).navs || {};
-    tickers.forEach(t => { if (navNow[t]) navHist[t + '|' + nowYm] = navNow[t]; });
-    const navOut = Object.keys(navHist).sort().map(k => k.split('|').concat([navHist[k]]));
-    navSh.getRange(2, 1, Math.max(navSh.getLastRow() - 1, 1), 3).clearContent();
-    if (navOut.length) navSh.getRange(2, 1, navOut.length, 3).setNumberFormat('@').setValues(navOut);
 
     // 커버드콜 판정용 일봉: 커버드콜이면서 기준 ETF 가 있는 종목만
     const ccT = tickers.filter(t => PERF_BENCH[t] && PERF_GEN[t]);
     const wk = ccT.length ? _ccDaily(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
-    // 야후 일봉이 없는 국내 종목 → 네이버 일봉 + 분배이력(3건 이상일 때만 — 분배 0 으로 총수익을 내면 틀린다)
+    // 야후 일봉이 없는 국내 종목 → 위에서 만든 네이버 원래 종가 일봉(분배이력 3건 이상일 때만)
     ccT.forEach(t => {
       const s = _perfSymbol(t, hold[t].currency);
-      if (!/\.KS$/.test(s) || (wk[s] && wk[s].length > 2)) return;
-      const h = distHist[t] || (_distHistFor([t])[t]) || [];
-      if (h.length < 3) return;
-      try { const b = _naverDailyBars(t, h); if (b && b.length > 2) { wk[s] = b; console.log('  ' + t + ' 일봉: 네이버 ' + b.length + '일 + 분배이력 ' + h.length + '건'); } } catch (e) { console.log('  ' + t + ' 네이버 일봉 실패 — ' + e); }
+      if (wk[s] && wk[s].length > 2) return;
+      if (nvBars[t]) { wk[s] = nvBars[t]; console.log('  ' + t + ' 일봉: 네이버(원래 종가로 되돌림) ' + nvBars[t].length + '일 + 분배이력 ' + (distHist[t] || []).length + '건'); }
     });
-
     const items = [], missing = [];
     tickers.forEach((t, ti) => {
       const d = data[syms[ti]];
