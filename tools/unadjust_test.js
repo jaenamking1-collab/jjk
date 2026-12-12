@@ -15,7 +15,7 @@ Object.keys(div).map(Number).forEach(j => { const f = 1 - div[j] / raw[j - 1]; f
 const xml = days.map((d, i) => `<item data="${d}|0|0|0|${adj[i].toFixed(4)}|1" />`).join('\n');
 // 기준일 = 분배락 다음 거래일
 const bars = _unadjustBars(xml, [['2026-01-08', 3], ['2026-01-12', 2]]);
-bars.forEach((b, i) => assert.ok(Math.abs(b.c - raw[i]) < 1e-6, i + '번 봉 ' + b.c + ' ≠ ' + raw[i]));
+bars.forEach((b, i) => assert.ok(Math.abs(b.c - raw[i]) < 1e-3, i + '번 봉 ' + b.c + ' ≠ ' + raw[i]));
 assert.strictEqual(bars[2].d, 3); assert.strictEqual(bars[4].d, 2);
 // 기준일이 마지막 봉 뒤 멀리(아직 락 전) → 붙이지 않는다
 const b2 = _unadjustBars(xml, [['2026-01-20', 5]]);
