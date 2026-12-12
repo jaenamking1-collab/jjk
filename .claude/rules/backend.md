@@ -52,3 +52,4 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 
 ### 야후에 없는 국내 종목의 분배 이력 = '분배이력' 시트 (2026-12-12)
 - 월별 성과(`buildPerfScores`)는 야후 일봉이 없는 국내 종목을 네이버 일봉 + `분배이력` 시트(ticker·기준일·주당 분배금)로 계산한다. 운용사 사이트(KB 등)는 Apps Script(해외)에서 막히니 **지난 이력은 국내 PC 가 운용사에서 뽑아 `maint _seedDistHist '<JSON>'`** 로 넣고, 새 달은 `_distHistFor` 가 분배캐시에서 찾아 이어 붙인다. 이력이 3건 미만이면 예전처럼 '판정 보류'.
+- ⛔ **네이버 차트 시세(`fchart` 의 `sise.nhn`·`siseJson.nhn`)는 분배금을 반영한 수정주가다.** 분배를 더할 거면 `_unadjustBars` 로 원래 종가부터 되살린다. 2026-12-12 그대로 쓰고 분배를 더해 475720 총수익을 −0.3% 대신 +25% 로 냈고, 맞았던 점검 문서를 '오판'이라 했다.
