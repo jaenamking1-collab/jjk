@@ -6096,6 +6096,49 @@ function _perfFetch(symbols) {
   return out;
 }
 
+// 국내 ETF 분배금 = 예탁결제원(SEIBRO, 운용사가 신고한 공식 기록). 야후는 회차가 빠질 때가 있다
+// (2026-12-12 대조: 2025-03 말 회차가 11종목에서 없었다 — 금액은 전부 맞았다). 결과 {ticker: [{std:'yyyyMMdd', amt}]}.
+// ETF 가 아니거나(개별 주식·리츠) 실패하면 그 종목은 빠지고, 부르는 쪽은 야후 값을 그대로 쓴다.
+function _krIsin(code) {
+  const b = ('KR7' + code + '00').slice(0, 11);
+  const digits = b.split('').map(c => String(parseInt(c, 36))).join('');
+  let s = 0;
+  digits.split('').reverse().forEach((ch, i) => { let n = Number(ch); if (i % 2 === 0) n *= 2; s += Math.floor(n / 10) + n % 10; });
+  return b + ((10 - s % 10) % 10);
+}
+function _seibroDistByTicker(tickers) {
+  const out = {};
+  if (!tickers.length) return out;
+  const from = Utilities.formatDate(new Date(Date.now() - 1130 * 86400000), 'Asia/Seoul', 'yyyyMMdd');
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
+  const v = (r, k) => ((r.match(new RegExp('<' + k + ' value="([^"]*)"')) || [])[1] || '');
+  const reqs = tickers.map(t => ({ url: 'https://seibro.or.kr/websquare/engine/proworks/callServletService.jsp', method: 'post',
+    contentType: 'application/x-www-form-urlencoded', muteHttpExceptions: true,
+    headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://seibro.or.kr/websquare/control.jsp?w2xPath=/IPORTAL/user/etf/BIP_CNTS06030V.xml&menuNo=174' },
+    payload: '<reqParam action="exerInfoDtramtPayStatPlist" task="ksd.safe.bip.cnts.etf.process.EtfExerInfoPTask">'
+      + '<START_PAGE value="1"/><END_PAGE value="100"/><etf_sort_cd value=""/><etf_big_sort_cd value=""/><mngco_custno value=""/>'
+      + '<isin value="' + _krIsin(t) + '"/><RGT_RSN_DTAIL_SORT_CD value=""/><fromRGT_STD_DT value="' + from + '"/><toRGT_STD_DT value="' + today + '"/></reqParam>' }));
+  for (let i = 0; i < reqs.length; i += 20) {
+    UrlFetchApp.fetchAll(reqs.slice(i, i + 20)).forEach((res, k) => {
+      try {
+        const xml = res.getContentText('UTF-8');
+        if (res.getResponseCode() !== 200 || /<WARNING>/.test(xml)) return;
+        const rows = (xml.match(/<result>[\s\S]*?<\/result>/g) || []).map(r => ({ std: v(r, 'RGT_STD_DT'), amt: Number(v(r, 'ESTM_STDPRC')) || 0 }))
+          .filter(r => /^\d{8}$/.test(r.std) && r.amt > 0 && r.std <= today);
+        if (rows.length) out[tickers[i + k]] = rows;
+      } catch (e) {}
+    });
+  }
+  return out;
+}
+// 기준일 → 분배락 달(yyyy-MM). 분배락일 = 기준일 전 마지막 거래일(주말·KR_HOLIDAYS·1/1·12/31 건너뜀).
+function _exDayOfStd(std) {
+  const d = new Date(Number(std.slice(0, 4)), Number(std.slice(4, 6)) - 1, Number(std.slice(6, 8)));
+  do { d.setDate(d.getDate() - 1); } while (_isOffDay(d) || (d.getMonth() === 0 && d.getDate() === 1) || (d.getMonth() === 11 && d.getDate() === 31));
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyyMMdd');
+}
+function _exYmOfStd(std) { const x = _exDayOfStd(std); return x.slice(0, 4) + '-' + x.slice(4, 6); }
+
 // ── 커버드콜 판정(유지 / 지켜보기 / 새 돈 멈춤 / 교체 후보) — 2026-12-04 사용자와 확정, 같은 날 GPT 4차 검증 반영 ──
 // 2029-02 까지 재투자 단계라 첫째 축은 '총수익이 지수보다 얼마나 뒤처졌나'(연 차이), 둘째 축은 '하락장 방어'(하방 포착률).
 // 임계값은 사용자 투자정책(학술 기준 아님): 허용 열위 연 2%p, 방어가 보이면 연 5%p 까지 지켜보기.
@@ -6319,6 +6362,19 @@ function buildPerfScores() {
       });
       data[syms[tickers.indexOf(t)]] = { name: '', months: months, noDist: false, distSrc: '운용사 이력' };
     });
+    // 국내 ETF(보유 + 기준 ETF)의 분배금은 예탁결제원 기록으로 바꾼다 — 야후 월봉의 분배는 회차가 빠질 수 있다.
+    const krSyms = syms.concat(benchSyms).filter((s, i, a) => /\.KS$/.test(s) && a.indexOf(s) === i
+      && data[s] && !data[s].noDist && !data[s].distSrc);
+    const sbDist = _seibroDistByTicker(krSyms.map(s => s.replace(/\.KS$/, '')));
+    krSyms.forEach(s => {
+      const rows = sbDist[s.replace(/\.KS$/, '')];
+      if (!rows) return;
+      const m = data[s].months;
+      Object.keys(m).forEach(k => { m[k].dist = 0; });
+      rows.forEach(r => { const ym = _exYmOfStd(r.std); if (!m[ym]) m[ym] = { close: null, dist: 0 }; m[ym].dist += r.amt; });
+      data[s].distSrc = '예탁결제원';
+    });
+    console.log('  분배금 예탁결제원 ' + Object.keys(sbDist).length + '/' + krSyms.length + '종목(나머지는 야후)');
 
     // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
     const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -6341,6 +6397,20 @@ function buildPerfScores() {
       const s = _perfSymbol(t, hold[t].currency);
       if (wk[s] && wk[s].length > 2) return;
       if (nvBars[t]) { wk[s] = nvBars[t]; console.log('  ' + t + ' 일봉: 네이버(원래 종가로 되돌림) ' + nvBars[t].length + '일 + 분배이력 ' + (distHist[t] || []).length + '건'); }
+    });
+    // 판정용 일봉도 국내 ETF 는 예탁결제원 분배로: 기준일 전 마지막 거래일(실제 봉) 에 붙인다
+    Object.keys(wk).forEach(s => {
+      const rows = /\.KS$/.test(s) && sbDist[s.replace(/\.KS$/, '')];
+      if (!rows || !wk[s] || !wk[s].length || nvBars[s.replace(/\.KS$/, '')] === wk[s]) return;
+      const bars = wk[s], ds = bars.map(b => Utilities.formatDate(new Date(b.t * 1000), 'Asia/Seoul', 'yyyyMMdd'));
+      bars.forEach(b => { b.d = 0; });
+      rows.forEach(r => {
+        if (r.std <= ds[0]) return;
+        let j = ds.length - 1;
+        while (j >= 0 && ds[j] >= r.std) j--;
+        if (j === ds.length - 1 && ds[j] !== _exDayOfStd(r.std)) return;   // 분배락일 봉이 아직 없다(오늘치 미반영)
+        if (j >= 0) bars[j].d += r.amt;
+      });
     });
     const items = [], missing = [];
     tickers.forEach((t, ti) => {
