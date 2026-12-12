@@ -62,6 +62,10 @@ fn hotel_panel_snapshot() {
                     serde_json::from_str(include_str!("../tests/fixtures/trivago.json")).unwrap();
                 b.trivago_id = "100-155465".into();
                 report.offers.extend(hotel::parse_trivago(&trv, &b).1);
+                // 세전 화면가 예시(공유판 pre)
+                for o in report.offers.iter_mut().filter(|o| o.provider == "마이리얼트립") {
+                    o.pre_tax = o.total * 91 / 100;
+                }
                 if id == 2 {
                     report.previous = Some(850000);
                 }

@@ -98,7 +98,7 @@ export function parseMrt(v, b) {
     const nights = Math.round((Date.parse(b.departure) - Date.parse(b.arrival)) / 864e5);
     const pre = Number(rp.averagePrice) > 0 && nights > 0 ? Math.round(rp.averagePrice) * nights : 0;
     if (rp.priceLabel && pre) attrs.unshift(`${rp.priceLabel} 적용 · 세금 전 ${pre.toLocaleString('en-US')}원`);
-    out.push({ provider: '마이리얼트립', room: r.roomName || '', detail: attrs.join(' · '), total, currency: 'KRW', url: v.property?.shareWebLink || '',
+    out.push({ provider: '마이리얼트립', room: r.roomName || '', detail: attrs.join(' · '), total, ...(pre ? { pre } : {}), currency: 'KRW', url: v.property?.shareWebLink || '',
       confirmed: String(rp.priceDescription || '').includes('세금포함') && r.isFreeCancellation != null });
   }
   return out;

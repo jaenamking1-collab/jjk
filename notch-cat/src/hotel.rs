@@ -62,6 +62,7 @@ pub struct Offer {
     pub signature: Value,
     pub confirmed_total: bool,
     pub comparable: bool,
+    pub pre_tax: u64, // 마이리얼트립 화면가(1박 세금 전×박수, 제로마진가 등). 없으면 0
 }
 
 #[derive(Clone, Default)]
@@ -356,6 +357,7 @@ fn report(r: &Value) -> Report {
             signature: Value::Null,
             confirmed_total: o["confirmed"].as_bool().unwrap_or(false),
             comparable: false,
+            pre_tax: o["pre"].as_u64().unwrap_or(0),
         })
     });
     let candidates = r["candidates"].as_array().into_iter().flatten().map(|c| Candidate { provider: text(c, "provider"), id: text(c, "id"), name: text(c, "name"), detail: text(c, "detail") });
@@ -528,6 +530,7 @@ pub fn parse_trivago(v: &Value, b: &Booking) -> (Vec<Candidate>, Vec<Offer>) {
                 signature: Value::Null,
                 confirmed_total: false,
                 comparable: false,
+                pre_tax: 0,
             });
         }
     }
@@ -583,6 +586,7 @@ pub fn parse_mrt(v: &Value, b: &Booking) -> Vec<Offer> {
                 && b.rooms == 1
                 && b.ages.is_empty()
                 && b.currency == "KRW",
+            pre_tax: 0,
         });
     }
     out
@@ -745,6 +749,7 @@ mod tests {
             signature: json!({"room":"twin","cancel":"2027-01-17 18:00"}),
             confirmed_total: true,
             comparable: true,
+            pre_tax: 0,
         }
     }
     #[test]

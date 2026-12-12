@@ -337,7 +337,11 @@ unsafe fn draw_hotel_panel(
             let mut chips = Vec::new();
             let mut total = 0.0;
             for o in ranked.iter().take(4) {
-                let v = if o.currency == "KRW" { format!("{:.1}만", o.total as f64 / 10000.0) } else { hotel::amount(o.total, &o.currency) };
+                let mut v = if o.currency == "KRW" { format!("{:.1}만", o.total as f64 / 10000.0) } else { hotel::amount(o.total, &o.currency) };
+                // 2026-12-12 사용자: 마이리얼트립 화면가(제로마진가 세금 전)도 첫 화면에
+                if o.pre_tax > 0 && o.currency == "KRW" {
+                    v = format!("{v}(세전 {:.1}만)", o.pre_tax as f64 / 10000.0);
+                }
                 let (nw, vw) = (g.measure(&o.provider, &g.f_tiny), g.measure(&v, &g.f_tiny));
                 let cv = hotel::coupon_price(o, &state.coupons).map(|(p, _)| format!("쿠폰≈{:.1}만", p as f64 / 10000.0)).unwrap_or_default();
                 let cw = if cv.is_empty() { 0.0 } else { 5.0 + g.measure(&cv, &g.f_tiny) };
