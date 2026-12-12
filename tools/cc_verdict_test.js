@@ -48,4 +48,12 @@ assert.strictEqual(_incomeVerdict(mk(8, () => 100, () => 1)).verdict, '판정 �
 // 야후가 한 달을 빠뜨려도 판정이 흔들리지 않는다(빠진 달은 평균으로 메움)
 const gap = mk(30, () => 100, () => 1); gap[10].d = 0;
 assert.ok(Math.abs(_incomeVerdict(gap).gi - _incomeVerdict(mk(30, () => 100, () => 1)).gi) < 0.02);
-console.log('income_verdict_test 통과 4/4');
+// 기준일을 말일→15일로 바꿔 한 달에 두 회차가 들어가도(2026-12-13 490600) 앞 창이 부풀지 않는다
+// (가격 고정·분배 동일 → 재투자로 조금씩 늘어야 정상. 두 회차 달이 앞 창에 있으면 옛 방식은 ×0.9 대로 떨어졌다)
+const flat = mk(8, () => 100, () => 0.2).map(b => Object.assign(b, { t: b.t + 14 * DAY }));   // 말일 분배락(다음 달 몫)
+const shifted = flat.concat(Array.from({ length: 22 }, (_, i) => ({ t: flat[7].t + (15 + 30.44 * i) * DAY, c: 100, d: 0.2 })));   // 그다음 15일 분배락
+assert.ok(_incomeVerdict(shifted).gi >= 1, '두 회차 달 때문에 제살깎기로 나오면 안 됨: ' + _incomeVerdict(shifted).gi);
+// 매주 분배(한 달 4~5회)도 회차 평균 × 달당 회차 수로 같게 센다
+const weekly = Array.from({ length: 130 }, (_, i) => ({ t: M0 + i * 7 * DAY, c: 100, d: i ? 0.25 : 0 }));
+assert.strictEqual(_incomeVerdict(weekly).verdict, '키우는 중');
+console.log('income_verdict_test 통과 6/6');

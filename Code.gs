@@ -6239,17 +6239,26 @@ function _ccVerdict(fund, bench, opts) {
 function _incomeVerdict(bars) {
   if (!bars || bars.length < 3) return null;
   const ym = t => { const d = new Date((t + 5 * 86400 + 9 * 3600) * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };   // 달 말일 분배락은 다음 달 몫
-  let sh = 1 / bars[0].c; const inc = {}, dps = {};
-  bars.forEach(b => { if (b.d > 0) { const m = ym(b.t); inc[m] = (inc[m] || 0) + sh * b.d; dps[m] = (dps[m] || 0) + b.d; sh += sh * b.d / b.c; } });
+  let sh = 1 / bars[0].c; const inc = {}, dps = {}, cnt = {};
+  bars.forEach(b => { if (b.d > 0) { const m = ym(b.t); inc[m] = (inc[m] || 0) + sh * b.d; dps[m] = (dps[m] || 0) + b.d; cnt[m] = (cnt[m] || 0) + 1; sh += sh * b.d / b.c; } });
   const ms = Object.keys(inc).map(Number).sort((a, b) => a - b);
   if (ms.length < 2) return null;
   const first = ms[0] + 1, last = ms[ms.length - 1];  // 첫 달은 일부일 수 있어 뺀다
   const span = last - first + 1, k = span >= 26 ? 12 : 6;
   if (span < 2 * k) return { verdict: '판정 보류', why: '분배 이력 ' + Math.max(0, span) + '개월 — ' + (2 * k) + '개월부터 판정' };
-  const sum = (o, a, b) => { let x = 0, n = 0; for (let m = a; m <= b; m++) if (o[m]) { x += o[m]; n++; } return n ? x / n * (b - a + 1) : 0; };   // 분배 있던 달의 평균 × 달 수(야후가 빠뜨린 달은 평균으로 메움)
+  // 한 달 몫 = 회차 평균 × 그 창에서 흔한 달당 회차 수(중앙값) × 달 수. 분배 없는 달은 평균으로 메운다.
+  // 2026-12-13: 말일→15일로 기준일을 바꾼 달(490600 3/31·4/15)은 두 회차가 한 달에 들어가 앞 창을 부풀렸다(×0.86 → 바로잡으면 ×1.01).
+  const sum = (o, a, b) => {
+    let x = 0, n = 0; const cs = [];
+    for (let m = a; m <= b; m++) if (o[m]) { x += o[m]; n += cnt[m]; cs.push(cnt[m]); }
+    if (!n) return 0;
+    cs.sort((p, q) => p - q);
+    return x / n * cs[Math.floor(cs.length / 2)] * (b - a + 1);
+  };
+  const _medCnt = (a, b) => { const cs = []; for (let m = a; m <= b; m++) if (cnt[m]) cs.push(cnt[m]); cs.sort((p, q) => p - q); return cs.length ? cs[Math.floor(cs.length / 2)] : 1; };
   const gi = sum(inc, last - k + 1, last) / sum(inc, last - 2 * k + 1, last - k);
   const gd = sum(dps, last - k + 1, last) / sum(dps, last - 2 * k + 1, last - k);
-  const rd = (dps[last] || 0) / (sum(dps, last - k + 1, last) / k);   // 지난 분배 달 ÷ 최근 k개월 평균
+  const rd = ((dps[last] || 0) / (cnt[last] || 1)) / (sum(dps, last - k + 1, last) / k / _medCnt(last - k + 1, last));   // 지난 달 회차 평균 ÷ 최근 k개월 회차 평균
   const v = gi < 1 ? '제살깎기' : (gd < 0.9 || rd < 0.85) ? '지켜보기' : '키우는 중';
   const why = v === '제살깎기' ? '분배금을 다시 사도 월 분배금이 줄었음' : v === '지켜보기' ? '재투자로 월 분배금은 늘었지만 주당 분배금이 줄고 있음' : '재투자로 월 분배금이 늘고 주당 분배금도 버팀';
   return { verdict: v, why: why, gi: gi, gd: gd, rd: rd, k: k, months: span,
