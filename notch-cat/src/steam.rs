@@ -1,0 +1,469 @@
+//! 스팀 무료 쪽(쪽 번호 11, 2026-12-12): 스팀에서 공짜로 받거나 해 볼 수 있는 것을 1시간마다 모아 보여 주고,
+//! 새로 생기면 노치 알림으로 알린다.
+//! - 영구 소장: 스팀 상점 검색 '할인 중 + 무료'(100% 할인) → 받으면 계정에 남는다. DLC 는 목록에만(알림 없음).
+//! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
+//! - 키 배포·체험: GamerPower(외부 사이트 배포 키, 플레이테스트·오픈 베타).
+//! 받는 길은 curl.exe(숙소 쪽과 같다). 마지막 확인 시각을 화면에 띄우고, 3시간 넘게 못 받으면 주황으로 바뀐다.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Keep,
+    Weekend,
+    Key,
+    Test,
+    Dlc,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Keep => "영구 소장",
+            Kind::Weekend => "무료 주말",
+            Kind::Key => "키 배포",
+            Kind::Test => "체험",
+            Kind::Dlc => "DLC 소장",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub kind: Kind,
+    pub name: String,
+    pub url: String,
+    pub until: String,
+    pub key: String, // 알림을 한 번만 띄우려고 기억하는 이름표
+}
+
+#[derive(Default)]
+pub struct State {
+    pub items: Vec<Item>,
+    pub ok_ms: i64,      // 마지막으로 받아 온 시각(0 = 아직)
+    pub err: String,     // 못 받은 곳
+    pub busy: bool,
+}
+
+pub type Shared = Arc<Mutex<State>>;
+pub type Poke = mpsc::Sender<()>;
+
+pub fn shared() -> Shared {
+    Arc::new(Mutex::new(State::default()))
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// 누를 수 있는 주소는 스팀 상점·GamerPower 만
+pub fn safe_url(u: &str) -> bool {
+    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/")
+}
+
+// ── 날짜 ──
+fn civil(day: i64) -> (i64, u32, u32) {
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
+}
+/// 유닉스 초 → "12월 15일 03:00"(한국 시각)
+pub fn kst(secs: i64) -> String {
+    let m = secs.div_euclid(60) + 540;
+    let (_, mo, d) = civil(m.div_euclid(1440));
+    let min = m.rem_euclid(1440);
+    format!("{mo}월 {d}일 {:02}:{:02}", min / 60, min % 60)
+}
+/// 유닉스 밀리초 → "14:05"(한국 시각)
+pub fn hm(ms: i64) -> String {
+    let min = (ms.div_euclid(60_000) + 540).rem_euclid(1440);
+    format!("{:02}:{:02}", min / 60, min % 60)
+}
+
+// ── 글 다듬기 ──
+fn unhtml(s: &str) -> String {
+    s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").trim().to_string()
+}
+fn between<'a>(h: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    let i = h.find(a)? + a.len();
+    let j = h[i..].find(b)?;
+    Some(&h[i..i + j])
+}
+fn digits_at(s: &str) -> Option<i64> {
+    let d: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+    d.parse().ok()
+}
+fn name_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// 스팀 검색(json=1) → (번호, 이름, 꾸러미인가)
+pub fn parse_search(raw: &str) -> Vec<(u64, String, bool)> {
+    let v: Value = serde_json::from_str(raw).unwrap_or_default();
+    let mut out = Vec::new();
+    for it in v["items"].as_array().into_iter().flatten() {
+        let (name, logo) = (it["name"].as_str().unwrap_or("").trim(), it["logo"].as_str().unwrap_or(""));
+        let found = ["/apps/", "/subs/"].iter().find_map(|k| logo.find(k).and_then(|i| digits_at(&logo[i + k.len()..])).map(|n| (n as u64, *k == "/subs/")));
+        if let (Some((id, sub)), false) = (found, name.is_empty()) {
+            out.push((id, name.to_string(), sub));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AppInfo {
+    pub name: String,
+    pub dlc: bool,
+    pub until: String,                 // 할인 끝(스팀이 적어 준 글 그대로, 연도는 뺀다)
+    pub weekend: Option<(i64, i64)>,   // 무료 주말 시작·끝(유닉스 초)
+    pub more: Vec<u64>,                // 이 페이지에 보이는 다른 무료 주말 게임
+}
+
+/// 게임 상점 페이지 → 정보
+pub fn parse_app(h: &str, appid: u64) -> AppInfo {
+    let name = between(h, "class=\"apphub_AppName\">", "<").map(unhtml).unwrap_or_default();
+    let until = between(h, "discount_countdown\">", "<")
+        .map(|s| unhtml(s.rsplit(':').next().unwrap_or(s)))
+        .map(|s| match s.find("년 ") { Some(i) if i <= 6 => s[i + "년 ".len()..].to_string(), _ => s })
+        .unwrap_or_default();
+    let mut weekend = None;
+    if h.contains(&format!("game_area_purchase_section_free_{appid}\"")) {
+        if let Some(i) = h.find("free_weekend&quot;:{&quot;start_time&quot;:") {
+            let rest = &h[i + "free_weekend&quot;:{&quot;start_time&quot;:".len()..];
+            let s = digits_at(rest);
+            let e = rest.find("&quot;end_time&quot;:").and_then(|j| digits_at(&rest[j + "&quot;end_time&quot;:".len()..]));
+            if let (Some(s), Some(e)) = (s, e) {
+                weekend = Some((s, e));
+            }
+        }
+    }
+    AppInfo { name, dlc: h.contains("game_area_dlc_bubble"), until, weekend, more: weekend_ids(h).into_iter().filter(|n| *n != appid).collect() }
+}
+
+/// 페이지 안 상품 자료에서 "free_weekend":true 인 게임 번호를 찾는다("1169040":{"name":… ,"free_weekend":true)
+pub fn weekend_ids(h: &str) -> Vec<u64> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = h[from..].find("\"free_weekend\":true") {
+        let at = from + i;
+        let lo = at.saturating_sub(6000);
+        let lo = (lo..at).find(|k| h.is_char_boundary(*k)).unwrap_or(at);
+        if let Some(j) = h[lo..at].rfind("\":{\"name\":\"") {
+            let head = &h[lo..lo + j];
+            let d: String = head.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+            if let Ok(n) = d.parse::<u64>() {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+        from = at + 1;
+    }
+    out
+}
+
+/// 추천 칸(featuredcategories) 중 '무료'가 들어간 스포트라이트의 게임 번호
+pub fn parse_spotlights(raw: &str) -> Vec<u64> {
+    let v: Value = serde_json::from_str(raw).unwrap_or_default();
+    let mut out = Vec::new();
+    for (_, c) in v.as_object().into_iter().flatten() {
+        for it in c["items"].as_array().into_iter().flatten() {
+            let (name, url) = (it["name"].as_str().unwrap_or(""), it["url"].as_str().unwrap_or(""));
+            if name.contains("무료") || name.to_lowercase().contains("free") {
+                if let Some(n) = url.find("/app/").and_then(|i| digits_at(&url[i + 5..])) {
+                    out.push(n as u64);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// GamerPower → 키 배포(Game)·체험(Early Access). DLC 는 오래된 것이 많아 뺀다.
+pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
+    let v: Value = serde_json::from_str(raw).unwrap_or_default();
+    let mut out = Vec::new();
+    for g in v.as_array().into_iter().flatten() {
+        let kind = match g["type"].as_str().unwrap_or("") {
+            "Game" => Kind::Key,
+            "Early Access" => Kind::Test,
+            _ => continue,
+        };
+        let end = g["end_date"].as_str().unwrap_or("N/A");
+        let mut until = String::new();
+        if end.len() >= 10 && end.as_bytes()[4] == b'-' {
+            let (y, m, d) = (end[0..4].parse().unwrap_or(0), end[5..7].parse().unwrap_or(0), end[8..10].parse().unwrap_or(0));
+            if crate::gcal::days(y, m, d) * 86_400 + 86_399 < now_s - 9 * 3600 {
+                continue; // 끝난 배포
+            }
+            until = format!("{m}월 {d}일까지");
+        }
+        let mut name = g["title"].as_str().unwrap_or("").trim().to_string();
+        for tail in [" (Steam) Key Giveaway", " Steam Key Giveaway", " (Steam) Giveaway", " Steam Giveaway", " Key Giveaway", " Giveaway"] {
+            if let Some(s) = name.strip_suffix(tail) {
+                name = s.trim().to_string();
+                break;
+            }
+        }
+        let url = g["open_giveaway_url"].as_str().unwrap_or("").to_string();
+        if name.is_empty() || !safe_url(&url) {
+            continue;
+        }
+        out.push(Item { kind, name, url, until, key: format!("gp:{}", g["id"]) });
+    }
+    out
+}
+
+/// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
+pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
+    let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
+    steam.extend(gp.into_iter().filter(|g| { let k = name_key(&g.name); !names.iter().any(|n| !n.is_empty() && (k.contains(n.as_str()) || n.contains(k.as_str()))) }));
+    steam.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
+    steam
+}
+
+/// 알림을 띄울 새 항목(DLC 는 목록에만)
+pub fn fresh<'a>(items: &'a [Item], seen: &HashSet<String>) -> Vec<&'a Item> {
+    items.iter().filter(|i| i.kind != Kind::Dlc && !seen.contains(&i.key)).collect()
+}
+
+// ── 받기 ──
+fn get(url: &str) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let o = std::process::Command::new("curl.exe")
+        .args(["-s", "-L", "-m", "25", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) notch-cat", "-H", "Cookie: birthtime=0; wants_mature_content=1; lastagecheckage=1-0-1990", "-w", "\n%{http_code}", url])
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|_| "curl 실행 실패".to_string())?;
+    let t = String::from_utf8_lossy(&o.stdout).into_owned();
+    let (body, code) = t.rsplit_once('\n').ok_or("응답 없음")?;
+    if code.trim() != "200" {
+        return Err(format!("HTTP {}", code.trim()));
+    }
+    Ok(body.to_string())
+}
+
+const STORE: &str = "https://store.steampowered.com";
+const Q: &str = "cc=kr&l=koreana";
+
+struct Cache {
+    apps: HashMap<u64, (Instant, AppInfo)>,
+}
+impl Cache {
+    fn app(&mut self, id: u64) -> Option<AppInfo> {
+        if let Some((t, a)) = self.apps.get(&id) {
+            if t.elapsed() < Duration::from_secs(6 * 3600) {
+                return Some(a.clone());
+            }
+        }
+        let h = get(&format!("{STORE}/app/{id}/?{Q}")).ok()?;
+        let a = parse_app(&h, id);
+        self.apps.insert(id, (Instant::now(), a.clone()));
+        std::thread::sleep(Duration::from_millis(400)); // 상점에 몰아서 요청하지 않는다
+        Some(a)
+    }
+}
+
+/// 한 바퀴: (목록, 못 받은 곳)
+fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
+    let now_s = now_ms() / 1000;
+    let mut errs = Vec::new();
+    let mut steam = Vec::new();
+    let mut any = false;
+    // 영구 소장(100% 할인)
+    match get(&format!("{STORE}/search/results/?maxprice=free&specials=1&json=1&{Q}")) {
+        Ok(raw) => {
+            any = true;
+            for (id, name, sub) in parse_search(&raw) {
+                let (url, info) = if sub { (format!("{STORE}/sub/{id}/"), AppInfo::default()) } else { (format!("{STORE}/app/{id}/"), c.app(id).unwrap_or_default()) };
+                let until = if info.until.is_empty() { String::new() } else { format!("{}까지", info.until) };
+                steam.push(Item { kind: if info.dlc { Kind::Dlc } else { Kind::Keep }, name, url, until, key: format!("keep:{id}") });
+            }
+        }
+        Err(e) => {
+            crate::log(&format!("steam: 할인 검색 {e}"));
+            errs.push("스팀 할인");
+        }
+    }
+    // 무료 주말 후보
+    let mut cand: Vec<u64> = Vec::new();
+    match get(&format!("{STORE}/api/featuredcategories?{Q}")) {
+        Ok(raw) => cand.extend(parse_spotlights(&raw)),
+        Err(e) => crate::log(&format!("steam: 추천 칸 {e}")),
+    }
+    match get(&format!("{STORE}/?{Q}")) {
+        Ok(h) => {
+            any = true;
+            cand.extend(weekend_ids(&h));
+        }
+        Err(e) => {
+            crate::log(&format!("steam: 첫 화면 {e}"));
+            errs.push("스팀 무료 주말");
+        }
+    }
+    let mut done = HashSet::new();
+    let mut k = 0;
+    while k < cand.len() && done.len() < 12 {
+        let id = cand[k];
+        k += 1;
+        if !done.insert(id) {
+            continue;
+        }
+        let Some(a) = c.app(id) else { continue };
+        cand.extend(a.more.iter().copied());
+        if let Some((s, e)) = a.weekend.filter(|w| w.1 > now_s) {
+            let until = if s > now_s { format!("{}부터", kst(s)) } else { format!("{}까지", kst(e)) };
+            let name = if a.name.is_empty() { format!("게임 {id}") } else { a.name.clone() };
+            steam.push(Item { kind: Kind::Weekend, name, url: format!("{STORE}/app/{id}/"), until, key: format!("wk:{id}:{e}") });
+        }
+    }
+    // 키 배포·체험
+    let gp = match get("https://www.gamerpower.com/api/giveaways?platform=steam") {
+        Ok(raw) => {
+            any = true;
+            parse_gamerpower(&raw, now_s)
+        }
+        Err(e) => {
+            crate::log(&format!("steam: GamerPower {e}"));
+            errs.push("GamerPower");
+            Vec::new()
+        }
+    };
+    (merge(steam, gp), errs, any)
+}
+
+pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        // 화면 시험은 실서비스에 요청하지 않는다(NOTCH_CAT_STEAM_LIVE 면 받는다)
+        if std::env::var_os("NOTCH_CAT_STEAM_LIVE").is_none() && (std::env::var_os("NOTCH_CAT_TEST").is_some() || std::env::var_os("NOTCH_CAT_SHOT").is_some()) {
+            return;
+        }
+        let seen_file = crate::data_dir().join("steam-seen.txt");
+        let mut cache = Cache { apps: HashMap::new() };
+        std::thread::sleep(Duration::from_secs(20)); // 켜자마자 몰리지 않게
+        loop {
+            state.lock().unwrap().busy = true;
+            let (items, errs, any) = round(&mut cache);
+            {
+                let mut s = state.lock().unwrap();
+                s.busy = false;
+                s.err = errs.join(", ");
+                if any {
+                    // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
+                    let mut keep: Vec<Item> = Vec::new();
+                    if errs.contains(&"GamerPower") {
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test)).cloned());
+                    }
+                    if errs.contains(&"스팀 할인") {
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Keep | Kind::Dlc)).cloned());
+                    }
+                    let mut all = items.clone();
+                    all.extend(keep);
+                    all.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
+                    s.items = all;
+                    s.ok_ms = now_ms();
+                }
+            }
+            crate::log(&format!("steam: {}개 · 못 받음 [{}]", items.len(), errs.join(", ")));
+            if any && !crate::hotel::quiet(crate::hotel::now().1) {
+                let mut seen: HashSet<String> = std::fs::read_to_string(&seen_file).unwrap_or_default().lines().map(str::to_string).collect();
+                let new: Vec<Item> = fresh(&items, &seen).into_iter().cloned().collect();
+                for (n, it) in new.iter().enumerate() {
+                    if n == 4 {
+                        let mut nt = notes.lock().unwrap();
+                        nt.ver += 1;
+                        nt.app = "스팀 무료".into();
+                        nt.title = format!("외 {}개 더", new.len() - 4);
+                        nt.body = "노치의 '스팀 무료' 쪽에서 보세요".into();
+                        nt.icon = None;
+                        break;
+                    }
+                    {
+                        let mut nt = notes.lock().unwrap();
+                        nt.ver += 1;
+                        nt.app = format!("스팀 무료 · {}", it.kind.label());
+                        nt.title = it.name.clone();
+                        nt.body = if it.until.is_empty() { "노치의 '스팀 무료' 쪽에서 눌러 받기".into() } else { it.until.clone() };
+                        nt.icon = None;
+                    }
+                    std::thread::sleep(Duration::from_secs(6));
+                }
+                seen.extend(items.iter().map(|i| i.key.clone()));
+                // 지금 목록 + 최근 것만 남겨 파일이 끝없이 커지지 않게
+                let mut keep: Vec<String> = seen.into_iter().collect();
+                keep.sort();
+                if keep.len() > 2000 {
+                    let now: HashSet<&String> = items.iter().map(|i| &i.key).collect();
+                    keep.retain(|k| now.contains(k));
+                }
+                let _ = std::fs::write(&seen_file, keep.join("\n"));
+            }
+            let _ = rx.recv_timeout(Duration::from_secs(3600));
+            while rx.try_recv().is_ok() {}
+        }
+    });
+    tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_reads_app_and_sub_ids() {
+        let raw = r#"{"desc":"","items":[{"name":"Edge of Memories - Legacy Costume Pack","logo":"https:\/\/shared.fastly.steamstatic.com\/store_item_assets\/steam\/apps\/3896600\/5d96\/capsule_sm_120.jpg?t=1"},{"name":"Pack","logo":"https:\/\/x\/steam\/subs\/12345\/a.jpg"}]}"#;
+        assert_eq!(parse_search(raw), vec![(3896600, "Edge of Memories - Legacy Costume Pack".into(), false), (12345, "Pack".into(), true)]);
+    }
+
+    #[test]
+    fn app_page_free_weekend_and_dlc() {
+        let h = r#"<div id="appHubAppName" class="apphub_AppName">Palworld / 팰월드</div>
+        &quot;free_weekend&quot;:{&quot;start_time&quot;:1796925600,&quot;end_time&quot;:1797271200,&quot;text&quot;:null}
+        <h2 id="game_area_purchase_section_free_1623730" class="title">
+        "2399830":{"name":"Other","os_windows":true,"free_weekend":true,"free_weekend_status":"x"}"#;
+        let a = parse_app(h, 1623730);
+        assert_eq!(a.name, "Palworld / 팰월드");
+        assert_eq!(a.weekend, Some((1796925600, 1797271200)));
+        assert!(!a.dlc);
+        assert_eq!(a.more, vec![2399830]);
+        assert_eq!(kst(1797271200), "12월 15일 03:00"); // 태평양 14일 10시 = 한국 15일 03시
+        // 무료 칸이 이 게임 것이 아니면 무료 주말로 보지 않는다
+        assert_eq!(parse_app(h, 1).weekend, None);
+        let d = parse_app(r#"<div class="game_area_dlc_bubble"><div class="discount_countdown">특별 할인! 종료일: 2026년 12월 17일</div>"#, 5);
+        assert!(d.dlc);
+        assert_eq!(d.until, "12월 17일");
+    }
+
+    #[test]
+    fn gamerpower_keeps_games_and_tests_drops_dlc_and_expired() {
+        let raw = r#"[{"id":1,"type":"Game","title":"Dwarven Realms (Steam) Key Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
+        {"id":2,"type":"DLC","title":"Pack Steam Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/y"},
+        {"id":3,"type":"Early Access","title":"Zero King (Beta) Steam Key Giveaway","end_date":"2026-12-29 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/z"},
+        {"id":4,"type":"Game","title":"Old Steam Giveaway","end_date":"2020-05-31 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/o"},
+        {"id":5,"type":"Game","title":"Evil","end_date":"N/A","open_giveaway_url":"https://evil.example/"}]"#;
+        let now = crate::gcal::days(2026, 12, 12) * 86_400;
+        let v = parse_gamerpower(raw, now);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지")]);
+    }
+
+    #[test]
+    fn merge_dedups_and_fresh_skips_dlc_and_seen() {
+        let it = |kind, name: &str, key: &str| Item { kind, name: name.into(), url: String::new(), until: String::new(), key: key.into() };
+        let m = merge(vec![it(Kind::Dlc, "Edge of Memories - Legacy Costume Pack", "keep:1"), it(Kind::Weekend, "Palworld", "wk:2")], vec![it(Kind::Key, "Edge of Memories - Legacy Costume Pack", "gp:9"), it(Kind::Key, "Dwarven Realms", "gp:3")]);
+        assert_eq!(m.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), vec!["wk:2", "gp:3", "keep:1"]);
+        let seen: HashSet<String> = ["gp:3".to_string()].into();
+        assert_eq!(fresh(&m, &seen).iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), vec!["wk:2"]);
+    }
+}

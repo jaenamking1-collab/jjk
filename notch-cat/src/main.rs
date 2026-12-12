@@ -32,6 +32,7 @@ mod xfer;
 mod launch;
 mod update;
 mod hotel;
+mod steam;
 mod hotel_ui;
 include!("hotel_draw.rs");
 #[cfg(test)]
@@ -84,6 +85,7 @@ const SHELF_SZ: (f32, f32) = (780.0, 250.0); // 파일 선반 쪽
 const XFER_SZ: (f32, f32) = (780.0, 250.0); // 파일 전송 쪽
 const HOTEL_SZ: (f32, f32) = (860.0, 420.0);
 const LAUNCH_SZ: (f32, f32) = (780.0, 346.0); // 실행도구모음 쪽(3줄)
+const STEAM_SZ: (f32, f32) = (780.0, 384.0); // 스팀 무료 쪽(10줄)
 const TRIM_SZ: (f32, f32) = (780.0, 300.0); // 영상 자르기 쪽
 const SET_W: f32 = 300.0; // 노치 옆으로 흘러나오는 설정 물방울 너비
 const SET_GAP: f32 = 18.0;
@@ -970,6 +972,8 @@ enum Hit {
     XferFolder,       // 〃 다운로드 폴더 열기
     XferMode(bool),   // 〃 QR 고르기(true 인터넷 중계, false 같은 와이파이)
     LaunchRun(usize), // 실행도구모음: 실행
+    SteamOpen(usize), // 스팀 무료: 그 상점 페이지 열기
+    SteamCheck,       // 〃 지금 다시 받기
     LaunchDel(usize), // 〃 목록에서 빼기(원본은 그대로)
     HotelBack,
     HotelEdit(u64),
@@ -1058,6 +1062,8 @@ struct App {
     shelf: shelf::Shelf,         // 파일 선반(경로만)
     hotels: hotel::Shared,
     hotel_poke: Option<hotel::Poke>,
+    steam: steam::Shared,
+    steam_poke: Option<steam::Poke>,
     hotel_ver: u64,
     hotel_page: usize,
     hotel_selected: Option<u64>,
@@ -1471,7 +1477,7 @@ impl App {
         };
         // 숙소 가격 쪽을 꺼 두면 그 알림('숙소 가격 · …')도 띄우지 않는다(2026-12-10 사용자: 필요할 때만 쓰는 쪽)
         let fresh = match fresh {
-            Some(n) if n.app.starts_with("숙소 가격") && !menu::enabled(&self.cfg.pages).contains(&10) => {
+            Some(n) if (n.app.starts_with("숙소 가격") && !menu::enabled(&self.cfg.pages).contains(&10)) || (n.app.starts_with("스팀 무료") && !menu::enabled(&self.cfg.pages).contains(&11)) => {
                 self.note.ver = n.ver;
                 None
             }
@@ -1499,7 +1505,9 @@ impl App {
         } else if tiny {
             TINY
         } else if self.hover {
-            if self.page == 10 {
+            if self.page == 11 {
+                STEAM_SZ
+            } else if self.page == 10 {
                 HOTEL_SZ
             } else if self.page == 9 {
                 LAUNCH_SZ
@@ -1539,7 +1547,7 @@ impl App {
         if th > BAR_H + 10.0 {
             // 시세 쪽은 작은 판 높이를 '다 펼친 높이'로 삼는다(큰 판으로 자라는 동안 내용이 흐려지지 않게)
             self.open_h = if self.page == 1 && !noting { q_layout(&self.q.iter().map(|q| q.group).collect::<Vec<_>>(), 1.0, self.cfg.cols()).2 .1 } else { th };
-            self.mode = if noting { 2 } else if self.page == 10 { 12 } else if self.page == 9 { 11 } else if self.page == 8 { 10 } else if self.page == 7 { 9 } else if self.page == 6 { 8 } else if self.page == 5 { 7 } else if self.page == 4 { 6 } else if self.page == 3 { 5 } else if self.page == 2 { 4 } else if self.page == 1 { 3 } else if self.n.has { 0 } else { 1 };
+            self.mode = if noting { 2 } else if self.page == 11 { 13 } else if self.page == 10 { 12 } else if self.page == 9 { 11 } else if self.page == 8 { 10 } else if self.page == 7 { 9 } else if self.page == 6 { 8 } else if self.page == 5 { 7 } else if self.page == 4 { 6 } else if self.page == 3 { 5 } else if self.page == 2 { 4 } else if self.page == 1 { 3 } else if self.n.has { 0 } else { 1 };
             self.w.tune(250.0, 0.62);
             self.h.tune(190.0, 0.68);
         } else {
@@ -2856,6 +2864,9 @@ impl App {
         if h >= 0.5 && self.mode == 11 {
             self.draw_launch(h);
         }
+        if h >= 0.5 && self.mode == 13 {
+            self.draw_steam(h);
+        }
         if h >= 0.5 && (self.set.is_some() || self.sd.pos > 0.02) {
             self.draw_set(h);
         } else {
@@ -3935,6 +3946,66 @@ impl App {
         }
         if let Some(t) = hover_name {
             g.text(&t, &g.f_tiny, l, 52.0 + 3.0 * (tile + 4.0) + 2.0, r - l, FG, a * 0.6, Align::Left);
+        }
+        if live {
+            self.hits.extend(hits);
+        }
+    }
+
+    /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포·체험 목록. 줄을 누르면 그 페이지를 연다.
+    unsafe fn draw_steam(&mut self, h: f32) {
+        let w = self.w.pos;
+        let x = (WIN_W - w) / 2.0;
+        let p = ((h - BAR_H) / (self.open_h - BAR_H)).clamp(0.0, 1.0);
+        let a = ((p - 0.35) / 0.65).clamp(0.0, 1.0) * self.pgf.pos.clamp(0.0, 1.0);
+        if a <= 0.0 {
+            return;
+        }
+        let (items, ok_ms, err, busy) = { let s = self.steam.lock().unwrap(); (s.items.clone(), s.ok_ms, s.err.clone(), s.busy) };
+        let g = &self.g;
+        let (mx, my) = self.mouse;
+        let live = p > 0.9;
+        let over = |b: [f32; 4]| live && mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3];
+        let (l, r) = (x + 24.0, x + w - 24.0);
+        let mut hits: Vec<([f32; 4], Hit)> = Vec::new();
+        g.text("스팀 무료", &g.f_sub, l, 22.0, 300.0, FG, a, Align::Left);
+        let ab = [r - 84.0, 18.0, r, 42.0];
+        g.rrect(ab[0], ab[1], 84.0, 24.0, 12.0, LIME, a * if over(ab) { 1.0 } else { 0.85 });
+        g.text(if busy { "받는 중…" } else { "새로 고침" }, &g.f_bar, ab[0], ab[1] + 4.0, 84.0, BG, a, Align::Center);
+        hits.push((ab, Hit::SteamCheck));
+        // 살아 있는 표시: 마지막 확인 시각(3시간 넘게 못 받으면 주황)
+        let stale = ok_ms > 0 && steam::now_ms() - ok_ms > 3 * 3_600_000;
+        let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{}개 · 확인 {} · 1시간마다", items.len(), steam::hm(ok_ms)) } else { format!("{}개 · 확인 {} · {} 못 받음", items.len(), steam::hm(ok_ms), err) };
+        g.text(&alive, &g.f_tiny, l, 26.0, ab[0] - l - 12.0, if stale || (ok_ms == 0 && !busy) { WARN } else { FG }, a * if stale { 1.0 } else { 0.45 }, Align::Right);
+        if items.is_empty() {
+            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀 상점에서 받아 옵니다." } else { "지금은 스팀에 공짜로 받을 것이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
+            g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
+        }
+        let (top, row) = (54.0, 30.0);
+        let max = 10;
+        for (k, it) in items.iter().enumerate().take(max) {
+            let y = top + k as f32 * row;
+            let b = [l - 6.0, y, r + 6.0, y + row - 2.0];
+            if over(b) {
+                g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
+            }
+            let c = match it.kind { steam::Kind::Keep => LIME, steam::Kind::Weekend => SUN, steam::Kind::Key => GLOW[0], steam::Kind::Test => DOWN, steam::Kind::Dlc => UP };
+            g.rrect(l, y + 5.0, 66.0, 18.0, 9.0, c, a * 0.9);
+            g.text(it.kind.label(), &g.f_tiny, l, y + 8.0, 66.0, BG, a, Align::Center);
+            let uw = if it.until.is_empty() { 0.0 } else { 170.0 };
+            g.clip(l + 76.0, y, r - l - 80.0 - uw, row);
+            g.text(&it.name, &g.f_body, l + 76.0, y + 6.0, r - l - 80.0 - uw, FG, a * 0.95, Align::Left);
+            g.unclip();
+            if uw > 0.0 {
+                g.text(&it.until, &g.f_tiny, r - uw, y + 9.0, uw, FG, a * 0.6, Align::Right);
+            }
+            hits.push((b, Hit::SteamOpen(k)));
+        }
+        if items.len() > max {
+            g.text(&format!("외 {}개", items.len() - max), &g.f_tiny, l, top + max as f32 * row, r - l, FG, a * 0.5, Align::Right);
+        }
+        if busy {
+            self.dirty = true;
         }
         if live {
             self.hits.extend(hits);
@@ -5059,6 +5130,19 @@ impl App {
                 }
                 return self.tick();
             }
+            Hit::SteamOpen(k) => {
+                let url = self.steam.lock().unwrap().items.get(k).map(|i| i.url.clone());
+                if let Some(u) = url.filter(|u| steam::safe_url(u)) {
+                    shelf::open(&u);
+                    self.face.happy(500);
+                }
+                return self.tick();
+            }
+            Hit::SteamCheck => {
+                if let Some(tx) = &self.steam_poke { let _ = tx.send(()); }
+                self.steam.lock().unwrap().busy = true;
+                return self.tick();
+            }
             Hit::LaunchRun(k) => {
                 if let Some(p) = self.launch.items.get(k).cloned() {
                     if Path::new(&p).exists() {
@@ -5330,7 +5414,7 @@ impl App {
             Hit::Line(t) => Cmd::Seek(t as i64),
             Hit::Shuffle => Cmd::Shuffle,
             Hit::Repeat => Cmd::Repeat,
-            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalEdit(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelCoupon(..) | Hit::HotelToggle(_) | Hit::HfField(_) | Hit::HfSave | Hit::HfClose | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
+            Hit::Page(_) | Hit::Layout | Hit::CalNav(_) | Hit::CalDay(_) | Hit::CalEv(..) | Hit::CalEdit(..) | Hit::CalAdd | Hit::CalLogin | Hit::CalNaver | Hit::CalAcct | Hit::AiLogin(_) | Hit::AiOpen(_) | Hit::AiGuideClose | Hit::NaverOpen | Hit::NaverInput | Hit::NaverClose | Hit::Queue | Hit::QItem(_) | Hit::EntField | Hit::EntDay(_) | Hit::EntTime(_) | Hit::EntCal | Hit::EntAcct(_) | Hit::EntSeg(_) | Hit::EntSchool | Hit::EntSave | Hit::EntClose | Hit::SetOpen(_) | Hit::SetClose | Hit::SetChip(_) | Hit::SetOpt(_) | Hit::ClipItem(..) | Hit::ClipPin(_) | Hit::ClipUnpin(_) | Hit::ClipClear | Hit::ClipPage(_) | Hit::ShelfItem(_) | Hit::ShelfDel(_) | Hit::ShelfSend(_) | Hit::SendClose | Hit::XferGot(_) | Hit::XferOut(_) | Hit::XferFolder | Hit::XferMode(_) | Hit::LaunchRun(_) | Hit::SteamOpen(_) | Hit::SteamCheck | Hit::LaunchDel(_) | Hit::LaunchAdd | Hit::HotelAdd | Hit::HotelCheck | Hit::HotelView(_) | Hit::HotelPage(_) | Hit::HotelBack | Hit::HotelEdit(_) | Hit::HotelResolve(_) | Hit::HotelOffer(..) | Hit::HotelCoupon(..) | Hit::HotelToggle(_) | Hit::HfField(_) | Hit::HfSave | Hit::HfClose | Hit::Snap | Hit::Rec | Hit::ClipCopyOpen | Hit::ClipEdit | Hit::ClipFold | Hit::TrimPick | Hit::TrimRecent(_) | Hit::TrimBar(..) | Hit::TrimSel(_) | Hit::TrimNudge(..) | Hit::TrimSave | Hit::TrimPlay | Hit::TrimDot(..) | Hit::TrimOther => return,
         };
         let _ = self.tx.send(cmd);
     }
@@ -5617,6 +5701,8 @@ unsafe fn run() -> Result<()> {
         shelf: shelf::Shelf::load(),
         hotels: hotel::shared(),
         hotel_poke: None,
+        steam: steam::shared(),
+        steam_poke: None,
         hotel_ver: 0,
         hotel_page: 0,
         hotel_selected: None,
@@ -5728,6 +5814,7 @@ unsafe fn run() -> Result<()> {
     }
     ai::spawn(app.ai.clone(), app.ai_poke.clone(), app.notes.clone()); // AI 사용량(5분마다, 50·70·90% 알림)
     app.hotel_poke = Some(hotel::spawn(app.hotels.clone(), app.notes.clone()));
+    app.steam_poke = Some(steam::spawn(app.steam.clone(), app.notes.clone()));
     update::spawn(app.notes.clone()); // 새 판 스스로 받기(6시간마다)
     if let Some(n) = std::env::var("NOTCH_CAT_PAGE").ok().and_then(|v| v.parse().ok()) {
         app.hover = true; // 시험용: 그 쪽을 펼친 채로 띄운다(NOTCH_CAT_SHOT 과 함께 쓰면 마우스 없이 찍힌다)
