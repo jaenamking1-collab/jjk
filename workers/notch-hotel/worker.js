@@ -94,6 +94,10 @@ export function parseMrt(v, b) {
     const total = money(String(rp.totalPrice ?? ''), 'KRW');
     if (!total) continue;
     const attrs = (r.attributes || []).map(a => a.title).filter(Boolean).sort();
+    // 2026-12-12 사용자: 마이리얼트립 화면의 '제로마진가'(1박 세금 전 × 박수)도 보이게. total 은 그 할인이 이미 들어간 세금 포함가.
+    const nights = Math.round((Date.parse(b.departure) - Date.parse(b.arrival)) / 864e5);
+    const pre = Number(rp.averagePrice) > 0 && nights > 0 ? Math.round(rp.averagePrice) * nights : 0;
+    if (rp.priceLabel && pre) attrs.unshift(`${rp.priceLabel} 적용 · 세금 전 ${pre.toLocaleString('en-US')}원`);
     out.push({ provider: '마이리얼트립', room: r.roomName || '', detail: attrs.join(' · '), total, currency: 'KRW', url: v.property?.shareWebLink || '',
       confirmed: String(rp.priceDescription || '').includes('세금포함') && r.isFreeCancellation != null });
   }
