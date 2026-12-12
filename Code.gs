@@ -6320,6 +6320,19 @@ function buildPerfScores() {
       data[syms[tickers.indexOf(t)]] = { name: '', months: months, noDist: false, distSrc: '운용사 이력' };
     });
 
+    // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    let navSh = ss.getSheetByName(PERF_NAV_SHEET);
+    if (!navSh) { navSh = ss.insertSheet(PERF_NAV_SHEET); navSh.appendRow(['ticker', 'ym', 'nav']); }
+    const navRows = navSh.getDataRange().getValues().slice(1);
+    const navHist = {};
+    navRows.forEach(r => { navHist[String(r[0]) + '|' + r[1]] = Number(r[2]); });
+    const navNow = (getNavMap() || {}).navs || {};
+    tickers.forEach(t => { if (navNow[t]) navHist[t + '|' + nowYm] = navNow[t]; });
+    const navOut = Object.keys(navHist).sort().map(k => k.split('|').concat([navHist[k]]));
+    navSh.getRange(2, 1, Math.max(navSh.getLastRow() - 1, 1), 3).clearContent();
+    if (navOut.length) navSh.getRange(2, 1, navOut.length, 3).setNumberFormat('@').setValues(navOut);
+
     // 커버드콜 판정용 일봉: 커버드콜이면서 기준 ETF 가 있는 종목만
     const ccT = tickers.filter(t => PERF_BENCH[t] && PERF_GEN[t]);
     const wk = ccT.length ? _ccDaily(ccT.map(t => _perfSymbol(t, hold[t].currency)).concat(ccT.map(t => PERF_BENCH[t]).filter((b, i, a) => a.indexOf(b) === i))) : {};
