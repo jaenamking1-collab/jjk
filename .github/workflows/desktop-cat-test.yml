@@ -10,6 +10,12 @@ on:
 permissions:
   contents: write
 
+# 결과를 한 브랜치(desktop-cat-test-out)에 덮어쓰므로 동시에 돌면 서로 부딪쳐 실패 메일이 쏟아진다
+# (2026-12-12 브랜치 12개가 한꺼번에 올라와 9건 실패). 한 번에 하나만, 새 것이 오면 옛 것은 취소.
+concurrency:
+  group: desktop-cat-test-out
+  cancel-in-progress: true
+
 jobs:
   win:
     runs-on: windows-latest
