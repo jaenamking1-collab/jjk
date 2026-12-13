@@ -4631,6 +4631,8 @@ function _tgReadBack(arg) {
 }
 // 메일도 한 길로 — 보낸 제목·본문이 발송기록에 남는다. 실패하면 기록하고 예외를 그대로 던진다(호출부 처리 유지).
 function _sendMail(to, subject, body) {
+  // 내게 오는 메일은 전부 '[jjk 알림]' 제목으로 — 듀엣 메일 감시가 이 제목만 본다(2026-12-13 사용자: 다른 알림도 듀엣으로)
+  if (to === Session.getEffectiveUser().getEmail() && !/^\[jjk 알림\]/.test(subject)) subject = '[jjk 알림] ' + subject;
   try { MailApp.sendEmail(to, subject, body); }
   catch (e) { _logSent('메일', false, subject + '\n' + e); throw e; }
   _logSent('메일', true, subject + '\n' + body);
@@ -4675,8 +4677,7 @@ function tabWatch() {
   _tabAlert('🔋 집 갤럭시탭(부푼 배터리) 이상: ' + msg.join(' ') + ' — 충전기 뽑고 확인 필요');
 }
 function _tabAlert(text) {
-  sendKakaoMemo(text);   // 기본은 텔레그램(2026-12-13 사용자: "텔레그램을 기본으로")
-  sendDuetMail(text);   // 듀엣에도 같이(2026-12-13 사용자: 날짜 없이 계속 — 듀엣은 Pro 에 기한 없이 포함)
+  sendKakaoMemo(text);   // 텔레그램 + 듀엣 메일(sendKakaoMemo 가 둘 다 보낸다, 2026-12-13)
 }
 function _testMail() { _sendMail(Session.getEffectiveUser().getEmail(), '[시험] jjk 메일 발송기록 확인', '이 메일이 오고 발송기록 시트 맨 위에 같은 제목이 있으면 정상입니다.'); console.log('시험 메일 발송'); }
 // 공개 분배금공지 페이지 '💬 의견 보내기'(2026-12-10 요청) — 방문자 한 줄을 텔레그램으로 받는다(발송기록 시트에도 남음).
@@ -4699,6 +4700,8 @@ function sendKakaoMemo(text) {
   let ok;
   try { ok = _sendKakaoMemo(text); } catch (e) { console.log('sendKakaoMemo 실패 — ' + e); ok = false; }
   _logSent(ok === 'tg' ? '텔레그램' : '카카오톡', !!ok, text);
+  // 모든 알림을 듀엣에도(2026-12-13 사용자). 메일이 실패해도 텔레그램 결과는 그대로 돌려준다.
+  try { sendDuetMail(text); } catch (e) { console.log('듀엣 메일 실패 — ' + e); }
   return !!ok;
 }
 function _sendKakaoMemo(text) {
