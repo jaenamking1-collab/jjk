@@ -161,6 +161,7 @@ const UP: Rgb = (1.0, 0.361, 0.4); // 국내식: 오르면 빨강, 내리면 파
 const DOWN: Rgb = (0.353, 0.659, 1.0);
 const WHISK: Rgb = (0.81, 0.83, 0.81);
 const GLOW: [Rgb; 3] = [(0.176, 0.831, 0.749), (0.3, 0.8, 0.45), (0.55, 0.85, 0.2)]; // 아래 빛: 청록 → 라임
+const HOVER_DWELL: Duration = Duration::from_millis(250);
 const EAR: f32 = 6.0; // 위쪽 모서리가 바깥으로 휘는 크기
 const TAIL_ROOM: f32 = 22.0; // 꼬리가 나올 옆 여백
 const LIME: Rgb = (0.639, 0.902, 0.208);
@@ -1025,6 +1026,7 @@ struct App {
     hidden: bool,
     maxed: bool, // 앞 창이 화면을 꽉 채웠다(일하는 중)
     shy: bool,   // 〃 + 마우스가 가까이 왔다 → 작게 줄어든다
+    pill_at: Option<Instant>, // 마우스가 노치 몸에 올라온 때(잠깐 머물러야 펼친다)
     note_shy: bool, // 알림이 떠 있는데 마우스가 다가와 접었다(멀어질 때까지 작게)
     last_pt: (i32, i32),
     quotes: Arc<Mutex<quotes::Quotes>>,
@@ -5654,6 +5656,7 @@ unsafe fn run() -> Result<()> {
         hidden: false,
         maxed: false,
         shy: false,
+        pill_at: None,
         note_shy: false,
         last_pt: (0, 0),
         quotes: {
@@ -5994,7 +5997,12 @@ unsafe fn run() -> Result<()> {
                     // 꼬리·그림자 여백 위에서는 펼치지 않는다
                     let px0 = (WIN_W - app.w.pos) / 2.0;
                     let on_pill = app.mouse.0 >= px0 - EAR && app.mouse.0 <= px0 + app.w.pos + EAR && app.mouse.1 <= app.h.pos + 2.0;
-                    if !app.hover && on_pill {
+                    // 지나가다 스치면(크롬 탭을 누르러 가는 길 등) 펼치지 않는다: 몸 위에 HOVER_DWELL 동안 머물러야 펼친다(2026-12-14 사용자 요청)
+                    if !on_pill {
+                        app.pill_at = None;
+                    }
+                    let dwelt = on_pill && app.pill_at.get_or_insert_with(Instant::now).elapsed() >= HOVER_DWELL;
+                    if !app.hover && dwelt {
                         app.hover = true;
                         if editor::is_open() && editor::parked() {
                             // 숨겨 둔 편집 창을 클립보드 쪽과 함께 다시 꺼낸다(노치 몸 뒤에서 물방울처럼 내려온다)
@@ -6056,7 +6064,10 @@ unsafe fn run() -> Result<()> {
                     app.ed_hold = true;
                 }
                 Ev::Leave if app.drag_in => {} // 파일을 끌고 있는 동안은 접지 않는다
-                Ev::Leave => app.leave(),
+                Ev::Leave => {
+                    app.pill_at = None; // 나갔으면 머문 시간도 버린다(안 그러면 밖에서 펼쳐진다)
+                    app.leave()
+                }
                 Ev::DragIn => {
                     // 파일을 끌고 왔다: 펼쳐서 선반을 보여 주고 받는 칸을 빛낸다
                     app.drag_in = true;
@@ -6278,6 +6289,9 @@ unsafe fn run() -> Result<()> {
                     app.tick();
                 }
                 Ev::Tick => {
+                    if !app.hover && app.pill_at.is_some_and(|t| t.elapsed() >= HOVER_DWELL) {
+                        push(Ev::Move(app.mouse.0 * app.scale, app.mouse.1 * app.scale)); // 가만히 머문 채로 시간이 찼다 → 다시 재서 펼친다
+                    }
                     if let Some(p) = app.trim_job.clone() {
                         app.toast("영상 자르는 중", "", Some(p.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0), 60);
                     }
