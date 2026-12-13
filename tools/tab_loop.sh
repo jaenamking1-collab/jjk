@@ -2,7 +2,7 @@
 # 갤럭시탭(Termux)에서 상시 실행. 1분마다 깨어 이 파일을 **다시 읽어** 돈다(exec) — 저장소에서 고친 내용이 탭에 손대지 않고 1분 안에 먹는다.
 #  · 공지 중계(tiger_relay.py: TIGER·PLUS·RISE·IRP 기준가): 08~22시 한 시간마다, 평일 13~18시(공시가 몰리는 때)는 10분마다.
 #    올린 사본은 relay-push.yml 이 서버에 바로 다시 읽힌다.
-#  · 생존 표시 tab_alive.txt: 08~22시 한 시간마다(.github/workflows/tab-alive.yml 이 본다).
+#  · 생존 표시 tab_alive.txt: 08~22시 한 시간마다(Code.gs tabWatch 가 매시 본다 — 멈춤·배터리, 2026-12-13 옮김).
 #  · 숙소 가격 중계(hotel_relay.py): 07~23시 한 시간마다 네이버 호텔 가격을 노치 공유판에 올린다.
 #  · 대신 열기(tab_fetch.py): 하루 종일 1분마다 'tab-fetch' 브랜치 요청을 본다(tools/tabget.py 와 짝).
 # 시작: cd ~/jjk && nohup sh tools/tab_loop.sh >/dev/null 2>&1 &   (재부팅 뒤엔 Termux:Boot 가 tab_boot.sh 로 띄운다)

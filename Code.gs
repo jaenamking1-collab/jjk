@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabBatteryCheck', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist'
 ];
 
 function runMaint(name, arg) {
@@ -4642,24 +4642,41 @@ function sendDuetMail(text) {
   _sendMail(Session.getEffectiveUser().getEmail(), '[jjk 알림] ' + text.split('\n')[0].slice(0, 80), text);
   console.log('듀엣용 메일 발송');
 }
-// 집 탭 배터리 감시(2026-12-13): 탭이 매시 올리는 tab_alive.txt 끝 '배터리 N% T도 VmV' 를 읽어
-// 40도 이상이거나 충전 전압 4.3V 초과(=배터리 보호 풀림)면 듀엣용 메일 1번. 정상으로 돌아오면 다시 알릴 수 있게 풀어 둔다.
-// GitHub 예약(tab-alive.yml)은 하루에 몇 번 안 돌아서(2026-12-13 실측) 이 트리거로 옮겼다.
-function tabBatteryCheck() {
-  const t = UrlFetchApp.fetch('https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/tab_alive.txt', { muteHttpExceptions: true }).getContentText();
+// 집 탭 감시(2026-12-13, 매시 트리거): 탭이 08~22시 매시 올리는 tab_alive.txt 를 읽어
+//  ① 멈춤: KST 10~22시에 마지막 표시가 2시간 넘게 묵으면 1번 알림, 다시 살아나면 알림 1번 후 풀어 둔다.
+//  ② 배터리(부풂): 끝의 '배터리 N% T도 VmV' 가 40도 이상이거나 4.3V 초과(=배터리 보호 풀림)면 1번 알림.
+// 원래 GitHub 예약(tab-alive.yml)이 했는데 11/24 이후 실행이 1건뿐이었다(2026-12-13 실측) — 그래서 여기로 옮겼다.
+function tabWatch() {
+  const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/tab_alive.txt', { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { console.log('tab_alive.txt 못 읽음 ' + r.getResponseCode()); return; }
+  const t = r.getContentText().trim(), p = PropertiesService.getScriptProperties();
+  const at = new Date(t.slice(0, 16).replace(' ', 'T') + ':00+09:00');
+  const age = Math.round((Date.now() - at.getTime()) / 60000);
+  const h = +Utilities.formatDate(new Date(), 'Asia/Seoul', 'H');
+  console.log('탭 마지막 표시 ' + t.slice(0, 16) + ' (' + age + '분 전)');
+  if (isNaN(age)) { console.log('시각을 못 읽음: ' + t.slice(0, 60)); return; }
+  if (age > 120 && h >= 10 && h <= 22) {
+    if (!p.getProperty('TAB_DEAD_ALERT')) {
+      p.setProperty('TAB_DEAD_ALERT', '1');
+      _tabAlert('🚨 집 갤럭시탭 중계가 ' + age + '분째 멈춤 — 탭 재부팅·Termux 확인 필요 (TIGER·PLUS 공지 지연 가능)');
+    }
+    return;   // 멈춘 동안의 배터리 값은 묵은 값이라 보지 않는다
+  }
+  if (age <= 120 && p.getProperty('TAB_DEAD_ALERT')) { p.deleteProperty('TAB_DEAD_ALERT'); _tabAlert('✅ 집 갤럭시탭 중계 다시 살아남 (' + t.slice(0, 16) + ')'); }
   const m = t.match(/배터리 \d+% (\d+)\.\d도 (\d+)mV/);
-  if (!m) { console.log('배터리 값 없음: ' + t.slice(0, 120)); return; }
+  if (!m) { console.log('배터리 값 없음'); return; }
   const temp = +m[1], mv = +m[2], msg = [];
   if (temp >= 40) msg.push('온도 ' + temp + '도');
   if (mv > 4300) msg.push('충전전압 ' + mv + 'mV(배터리 보호 풀림)');
-  const p = PropertiesService.getScriptProperties();
   console.log('탭 배터리 ' + temp + '도 ' + mv + 'mV → ' + (msg.join(' ') || '정상'));
   if (!msg.length) { p.deleteProperty('TAB_BAT_ALERT'); return; }
   if (p.getProperty('TAB_BAT_ALERT')) return;
   p.setProperty('TAB_BAT_ALERT', '1');
-  const text = '🔋 집 갤럭시탭(부푼 배터리) 이상: ' + msg.join(' ') + ' — 충전기 뽑고 확인 필요';
+  _tabAlert('🔋 집 갤럭시탭(부푼 배터리) 이상: ' + msg.join(' ') + ' — 충전기 뽑고 확인 필요');
+}
+function _tabAlert(text) {
   sendKakaoMemo(text);   // 기본은 텔레그램(2026-12-13 사용자: "텔레그램을 기본으로")
-  if (new Date() < new Date(DUET_UNTIL)) sendDuetMail(text + '\n' + t.trim());   // 듀엣은 지원 기간에만 덧붙여
+  if (new Date() < new Date(DUET_UNTIL)) sendDuetMail(text);   // 듀엣은 지원 기간에만 덧붙여
 }
 // 듀엣(Claude Duet)은 한시 지원으로 쓰는 것이라 이 날짜까지만 '[jjk 알림]' 메일을 같이 보낸다(2026-12-13 사용자 결정).
 // 기간은 사용자 말 '3달'을 2026-12-10 정식 출시부터로 잡은 것 — 실제 종료일을 알면 여기만 고친다.
@@ -8068,7 +8085,7 @@ const TRIGGER_PLAN = [
   ['pushTrendData',          () => ScriptApp.newTrigger('pushTrendData').timeBased().atHour(16).nearMinute(40).everyDays(1).create()],
   ['buildPerfScores',        () => ScriptApp.newTrigger('buildPerfScores').timeBased().atHour(8).nearMinute(20).everyDays(1).create()],
   ['compactPriceLog',        () => ScriptApp.newTrigger('compactPriceLog').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4).create()],
-  ['tabBatteryCheck',        () => ScriptApp.newTrigger('tabBatteryCheck').timeBased().everyHours(1).create()],   // 탭 부푼 배터리 감시(2026-12-13) — GitHub 예약이 자주 빠져 여기로
+  ['tabWatch',               () => ScriptApp.newTrigger('tabWatch').timeBased().everyHours(1).create()],   // 집 탭 멈춤·배터리 감시(2026-12-13) — GitHub 예약이 자주 빠져 여기로
   ['aptRefresh',             () => ScriptApp.newTrigger('aptRefresh').timeBased().atHour(7).nearMinute(40).everyDays(1).create()]   // 아파트 실거래(매일 — 새 신고 알림은 빨리, 페이지는 주 단위로 묶어 보여 줌)
 ];
 function resetAllTriggers() {
@@ -8076,7 +8093,7 @@ function resetAllTriggers() {
   const before = ScriptApp.getProjectTriggers();
   const others = {};
   let removed = 0;
-  const retired = ['flushCalPending'];   // 쓰지 않게 된 트리거(2026-11-13 캘린더 알림 끔) — 남아 있으면 지운다
+  const retired = ['flushCalPending', 'tabBatteryCheck'];   // 쓰지 않게 된 트리거(2026-11-13 캘린더 알림 끔) — 남아 있으면 지운다
   before.forEach(t => {
     const f = t.getHandlerFunction();
     if (known.indexOf(f) >= 0 || retired.indexOf(f) >= 0) { ScriptApp.deleteTrigger(t); removed++; }
