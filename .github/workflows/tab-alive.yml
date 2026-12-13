@@ -31,6 +31,20 @@ jobs:
           N=$(gh issue list -R "$R" --state open --search "집 탭 중계 멈춤 in:title" --json number --jq '.[0].number // empty')
           if [ "$age" -le 120 ]; then
             [ -n "$N" ] && gh issue close "$N" -R "$R" -c "다시 살아남 (${age}분 전 갱신)"
+            # 배터리(2026-12-13 추가): 부푼 배터리라 40도 이상이거나 충전 전압이 4.3V 를 넘으면(=배터리 보호 풀림) 카톡 1번(열린 이슈 있으면 생략).
+            L=$(gh api "repos/$R/contents/tab_alive.txt" --jq .content | base64 -d)
+            echo "$L"
+            bt=$(echo "$L" | sed -n 's/.*배터리 [0-9]*% \([0-9]*\)\.[0-9]도.*/\1/p'); bv=$(echo "$L" | sed -n 's/.*도 \([0-9]*\)mV.*/\1/p')
+            B=$(gh issue list -R "$R" --state open --search "집 탭 배터리 in:title" --json number --jq '.[0].number // empty')
+            msg=""
+            [ -n "$bt" ] && [ "$bt" -ge 40 ] && msg="온도 ${bt}도"
+            [ -n "$bv" ] && [ "$bv" -gt 4300 ] && msg="$msg 충전전압 ${bv}mV(배터리 보호 풀림)"
+            if [ -z "$msg" ]; then [ -n "$B" ] && gh issue close "$B" -R "$R" -c "정상으로 돌아옴"; exit 0; fi
+            [ -n "$B" ] && { echo "::warning::이미 알림(이슈 #$B)"; exit 0; }
+            gh issue create -R "$R" --title "🔋 집 탭 배터리 이상" --body "$msg"
+            curl -sL -o /dev/null -G --max-time 120 --data-urlencode action=runMaint --data-urlencode fn=sendKakaoMemo \
+              --data-urlencode "arg=🔋 집 갤럭시탭(부푼 배터리) 이상: $msg — 충전기 뽑고 확인 필요" --data-urlencode "token=$TOKEN" \
+              'https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec' || true
             exit 0
           fi
           [ -n "$N" ] && { echo "::warning::이미 알림(이슈 #$N)"; exit 0; }
