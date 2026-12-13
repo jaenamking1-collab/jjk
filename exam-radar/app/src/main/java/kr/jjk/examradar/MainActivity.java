@@ -1526,6 +1526,78 @@ public class MainActivity extends Activity {
         } catch (Exception e) { toast("자료 파일을 만들지 못했습니다."); }
     }
 
+    // ── 번호로 옮기기(2026-12-14): 자료를 중계 서버에 10분 맡기고 6자리 번호로 받는다. 한 번 받으면 서버에서 지워진다 ──
+    static final String RELAY = "https://exam-radar-relay.distributionjn.workers.dev/";
+
+    void sendByCode() {
+        toast("번호를 만드는 중입니다…");
+        new Thread(() -> {
+            String code = null;
+            try {
+                byte[] body = exportJson().getBytes("UTF-8");
+                HttpURLConnection c = open(RELAY);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream o = c.getOutputStream()) { o.write(body); }
+                if (c.getResponseCode() == 200) code = new org.json.JSONObject(readAll(c.getInputStream())).getString("code");
+            } catch (Exception ignored) { }
+            final String fc = code;
+            runOnUiThread(() -> {
+                if (fc == null) { toast("번호를 만들지 못했습니다. 인터넷 연결을 확인하세요."); return; }
+                TextView big = label(fc.substring(0, 3) + " " + fc.substring(3), 48, LIME, true);
+                big.setGravity(Gravity.CENTER);
+                big.setPadding(0, dp(16), 0, dp(16));
+                new AlertDialog.Builder(this)
+                        .setTitle("받는 태블릿에 이 번호를 넣으세요")
+                        .setView(big)
+                        .setMessage("'기준' 탭 → '번호로 받기'에 넣으면 됩니다. 10분 안에, 한 번만 받을 수 있습니다.")
+                        .setPositiveButton("닫기", null).show();
+            });
+        }).start();
+    }
+
+    void getByCode() {
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        et.setHint("6자리 번호");
+        et.setTextSize(28);
+        et.setGravity(Gravity.CENTER);
+        new AlertDialog.Builder(this)
+                .setTitle("번호로 받기")
+                .setMessage("보내는 태블릿 화면에 뜬 6자리 번호를 넣으세요.")
+                .setView(et)
+                .setPositiveButton("받기", (d, w) -> {
+                    final String code = et.getText().toString().replaceAll("\\D", "");
+                    if (code.length() != 6) { toast("번호 6자리를 넣으세요."); return; }
+                    new Thread(() -> {
+                        org.json.JSONObject o = null; int st = 0;
+                        try {
+                            HttpURLConnection c = open(RELAY + code);
+                            st = c.getResponseCode();
+                            if (st == 200) o = new org.json.JSONObject(readAll(c.getInputStream()));
+                            if (o != null && !"exam-radar".equals(o.optString("app"))) o = null;
+                        } catch (Exception ignored) { }
+                        final org.json.JSONObject fo = o; final int fst = st;
+                        runOnUiThread(() -> {
+                            if (fo != null) askImport(fo);
+                            else if (fst == 404) toast("없는 번호입니다. 10분이 지났거나 이미 받았으면 보내는 쪽에서 번호를 다시 만드세요.");
+                            else toast("받지 못했습니다. 인터넷 연결을 확인하세요.");
+                        });
+                    }).start();
+                })
+                .setNegativeButton("취소", null).show();
+    }
+
+    static String readAll(InputStream in) throws Exception {
+        try (InputStream i = in) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int r;
+            while ((r = i.read(b)) > 0) bo.write(b, 0, r);
+            return bo.toString("UTF-8");
+        }
+    }
+
     void pickImport() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1543,6 +1615,10 @@ public class MainActivity extends Activity {
             o = new org.json.JSONObject(bo.toString("UTF-8"));
             if (!"exam-radar".equals(o.optString("app"))) throw new Exception();
         } catch (Exception e) { toast("시험감독 레이더 자료 파일이 아닙니다."); return; }
+        askImport(o);
+    }
+
+    void askImport(org.json.JSONObject o) {
         int n = o.optJSONObject("rooms") == null ? 0 : o.optJSONObject("rooms").length();
         new AlertDialog.Builder(this)
                 .setTitle("자료 가져오기")
@@ -4436,6 +4512,21 @@ public class MainActivity extends Activity {
         mv.addView(sendB, weighted(dp(50), 0));
         mv.addView(getB, weighted(dp(50), dp(8)));
         basePane.addView(mv);
+        LinearLayout mv2 = hrow(0);
+        Button codeS = btn("번호로 보내기", LIME, NAVY);
+        codeS.setTextSize(14);
+        codeS.setOnClickListener(v -> sendByCode());
+        Button codeG = btn("번호로 받기", LIME, NAVY);
+        codeG.setTextSize(14);
+        codeG.setOnClickListener(v -> getByCode());
+        mv2.addView(codeS, weighted(dp(50), 0));
+        mv2.addView(codeG, weighted(dp(50), dp(8)));
+        LinearLayout.LayoutParams mv2lp = new LinearLayout.LayoutParams(-1, -2);
+        mv2lp.topMargin = dp(8);
+        basePane.addView(mv2, mv2lp);
+        TextView mvc = label("Quick Share가 안 되면(갤럭시탭 S3 등) 번호로 옮기세요. 두 태블릿 모두 인터넷이 되어야 합니다. 자료는 서버에 10분만 있고, 한 번 받으면 지워집니다.", 13, DIM, false);
+        mvc.setPadding(dp(4), dp(4), dp(4), 0);
+        basePane.addView(mvc);
         TextView mvt = label("⚠ 받기만 하면 들어가지 않습니다. 받은 태블릿에서 꼭 '받은 자료 가져오기'를 눌러 파일을 고르고 '합치기'를 누르세요.", 15, ORANGE, true);
         mvt.setPadding(dp(4), dp(8), dp(4), 0);
         basePane.addView(mvt);
