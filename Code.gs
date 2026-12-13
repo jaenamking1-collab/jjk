@@ -4676,11 +4676,8 @@ function tabWatch() {
 }
 function _tabAlert(text) {
   sendKakaoMemo(text);   // 기본은 텔레그램(2026-12-13 사용자: "텔레그램을 기본으로")
-  if (new Date() < new Date(DUET_UNTIL)) sendDuetMail(text);   // 듀엣은 지원 기간에만 덧붙여
+  sendDuetMail(text);   // 듀엣에도 같이(2026-12-13 사용자: 날짜 없이 계속 — 듀엣은 Pro 에 기한 없이 포함)
 }
-// 듀엣(Claude Duet)은 한시 지원으로 쓰는 것이라 이 날짜까지만 '[jjk 알림]' 메일을 같이 보낸다(2026-12-13 사용자 결정).
-// 기간은 사용자 말 '3달'을 2026-12-10 정식 출시부터로 잡은 것 — 실제 종료일을 알면 여기만 고친다.
-const DUET_UNTIL = '2027-03-10T00:00:00+09:00';
 function _testMail() { _sendMail(Session.getEffectiveUser().getEmail(), '[시험] jjk 메일 발송기록 확인', '이 메일이 오고 발송기록 시트 맨 위에 같은 제목이 있으면 정상입니다.'); console.log('시험 메일 발송'); }
 // 공개 분배금공지 페이지 '💬 의견 보내기'(2026-12-10 요청) — 방문자 한 줄을 텔레그램으로 받는다(발송기록 시트에도 남음).
 // 누구나 부를 수 있는 공개 액션이라 막아 둔다: 한 줄 200자, 같은 글 반복 안 받음, 한 시간 10건·하루 40건까지.
