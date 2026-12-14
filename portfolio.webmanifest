@@ -2,7 +2,6 @@
   "name": "포트폴리오 관리",
   "short_name": "포트폴리오",
   "start_url": "./m.html",
-  "id": "./m.html",
   "scope": "./m.html",
   "display": "standalone",
   "orientation": "portrait",
