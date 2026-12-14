@@ -4622,7 +4622,8 @@ public class MainActivity extends Activity {
         topText = label("", 17, WHITE, true);
         topText.setPadding(0, dp(10), 0, 0);
         patrolBox.addView(topText);
-        TextView ph = label("반을 옮길 때 ▶ 또는 '여기서 재기'를 눌러야 반별 판정이 맞습니다.", 12, DIM, false);
+        // '고른 곳'이 있으니 거기서만 감시를 눌러야 하나 헷갈린다(2026-12-14 사용자) → 경고와 상관없음을 먼저 말한다
+        TextView ph = label("감시는 아무 곳에서나 시작해도 됩니다 — 경고는 고른 곳과 상관없이 울립니다.\n고른 곳은 기록용입니다: 반을 옮길 때 ▶ 또는 '여기서 재기'를 누르면 기록에 그 반 이름이 맞게 남습니다.", 14, SKY, false);
         ph.setPadding(0, dp(6), 0, 0);
         patrolBox.addView(ph);
         LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(-1, -2);
