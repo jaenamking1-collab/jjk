@@ -125,6 +125,21 @@ export function parseNaver(v, b) {
   }
   return out;
 }
+/** 네이버 화면 맨 위 '트립어드바이저 광고' 칸(singleHotelCpcRates). 여기 가격이 일반 목록보다 쌀 때가 있다
+ *  (2026-12-14: 더글라스 아고다 1,856,594 — 광고 경유 쿠폰 AGODASPONSORED 적용가, 결제 화면에서 같은 값 확인). 누르면 그 광고 주소로 간다. */
+export function parseCpc(v, b) {
+  const r = v?.data?.singleHotelCpcRates;
+  if (!r || b.currency !== 'KRW' || b.rooms !== 1) return [];
+  const page = `https://hotels.naver.com/accommodation/search/detail/domestic/${b.naver_id}?checkIn=${b.arrival}&checkOut=${b.departure}&adultCnt=${b.adults}`;
+  const out = [];
+  for (const x of r.cpcRates || []) {
+    const total = money(String(x?.rate ?? ''), 'KRW');
+    if (!total) continue;
+    const url = /^https:\/\/\S+$/.test(x.bookUrl || '') ? x.bookUrl : page;
+    out.push({ provider: OTA[x.ota?.code] || x.ota?.code || '네이버', room: '', total, currency: 'KRW', url, confirmed: true, detail: '네이버 호텔 · 트립어드바이저 광고 경유' });
+  }
+  return out;
+}
 /** 업체마다 가장 싼 것 하나, 싼 순서 */
 export function prices(offers, cur) {
   const best = new Map();
@@ -255,6 +270,10 @@ function addTrivago(r, n, v, names) {
 const NAVER_Q = `query domesticHotelRates($adultCnt:Int!,$checkIn:String!,$checkOut:String!,$id:String!,$includeTax:Boolean!,$impArea:SingleImpArea!,$childrenAges:[Int]){
  domesticHotelRates(adultCnt:$adultCnt,checkIn:$checkIn,checkOut:$checkOut,id:$id,includeTax:$includeTax,childrenAges:$childrenAges,impArea:$impArea){
   totalCount rates{ roomName ota{code} productFeatures{isFreeCancel freeBreakfast} rate{userRate} } } }`;
+const CPC_Q = `query singleHotelCpcRates($id:String!,$checkIn:String!,$checkOut:String!,$adultCnt:Int!,$childrenAges:[Int],$includeTax:Boolean!){
+ singleHotelCpcRates(id:$id,checkIn:$checkIn,checkOut:$checkOut,adultCnt:$adultCnt,childrenAges:$childrenAges,includeTax:$includeTax){
+  cpcRates{ bookUrl rate ota{code} } } }`;
+export const cpcVars = b => ({ id: b.naver_id, checkIn: b.arrival, checkOut: b.departure, adultCnt: b.adults, childrenAges: b.ages || [], includeTax: true });
 /** 태블릿에 맡길 네이버 가격 질의(이 값이 그대로 돌아와야 결과를 받는다) */
 export const naverVars = b => ({ adultCnt: b.adults, checkIn: b.arrival, checkOut: b.departure, id: b.naver_id, includeTax: true, impArea: 'renewalSingle', childrenAges: b.ages || [] });
 const RELAY_FRESH = 3 * HOUR;
@@ -268,7 +287,7 @@ export function relayAlert(last, warned, t = Date.now()) {
   return [warned, null];
 }
 /** 네이버 호텔: 호텔 번호가 없으면 이름으로 찾고(하나만 맞을 때), 가격은 태블릿이 올린 것 중 조건이 같고 3시간 안 것만 */
-async function naver(r, n, names, query, relay) {
+async function naver(r, n, names, query, relay, cpc) {
   if (n.currency !== 'KRW' || n.rooms !== 1) return;
   const h = { 'user-agent': NAVER_UA, cookie: 'sessionId=' + crypto.randomUUID(), origin: 'https://hotels.naver.com', referer: 'https://hotels.naver.com/' };
   if (!n.naver_id) {
@@ -281,9 +300,10 @@ async function naver(r, n, names, query, relay) {
   }
   // 직접 부르면 Cloudflare 에서는 500(이름표를 바꿔도 같음, 2026-12-03) → 태블릿이 올린 것만 쓴다
   if (relay && Date.now() - relay.t < RELAY_FRESH && JSON.stringify(relay.vars) === JSON.stringify(naverVars(n))) r.offers.push(...parseNaver(relay.data, n));
+  if (cpc && Date.now() - cpc.t < RELAY_FRESH && JSON.stringify(cpc.vars) === JSON.stringify(cpcVars(n))) r.offers.push(...parseCpc(cpc.data, n));
 }
 // 순서(Codex c46b59d 와 같다): trivago 이름 검색 → 마이리얼트립(호텔 이름·위치 확인) → 그 이름으로 trivago 다시 맞추기 → 3곳 미만이면 위치 주변 검색
-async function check(b, relay = null) {
+async function check(b, relay = null, cpc = null) {
   const r = { candidates: [], offers: [], errors: [] };
   const n = { ...b };
   const names = [b.name, ...(b.trivago_query ? [b.trivago_query] : [])];
@@ -312,7 +332,7 @@ async function check(b, relay = null) {
     }
   } catch (e) { r.errors.push('마이리얼트립: ' + e.message); }
   if (first) addTrivago(r, n, first, names);
-  try { await naver(r, n, names, query, relay); } catch (e) { r.errors.push('네이버 호텔: ' + e.message); }
+  try { await naver(r, n, names, query, relay, cpc); } catch (e) { r.errors.push('네이버 호텔: ' + e.message); }
   if (first && tv && identity && prices(r.offers, b.currency).filter(o => providerKey(o.provider) !== 'myrealtrip').length < 3) {
     const lat = identity.location?.latitude, lon = identity.location?.longitude;
     try {
@@ -349,7 +369,8 @@ export class Home {
       const now = Date.now();
       await this.st.put('relay_at', now); // 태블릿이 다녀간 시각(중계가 살아 있는지 밖에서 보려고)
       return json((await this.get('bookings', [])).filter(b => b.naver_id && b.currency === 'KRW' && b.rooms === 1 && active(b, now))
-        .map(b => ({ id: b.id, url: NAVER, body: { operationName: 'domesticHotelRates', query: NAVER_Q, variables: naverVars(b) } })));
+        .flatMap(b => [{ id: b.id, url: NAVER, body: { operationName: 'domesticHotelRates', query: NAVER_Q, variables: naverVars(b) } },
+          { id: b.id, url: NAVER, body: { operationName: 'singleHotelCpcRates', query: CPC_Q, variables: cpcVars(b) } }]));
     }
     if (req.method !== 'POST') return json({ error: '없는 길' }, 404);
     let body = {};
@@ -368,7 +389,7 @@ export class Home {
       const id = Number(parts[1]);
       delete reports[id];
       await this.st.put({ bookings: bs.filter(b => b.id !== id), reports });
-      await this.st.delete(['hist:' + id, 'due:' + id, 'naver:' + id]);
+      await this.st.delete(['hist:' + id, 'due:' + id, 'naver:' + id, 'cpc:' + id]);
     } else if (op === 'pause') {
       await this.st.put('paused', !!body.paused);
       if (!body.paused) await this.wake();
@@ -380,6 +401,10 @@ export class Home {
     } else if (op === 'naver') {
       // 태블릿이 받아 온 네이버 가격. 지금 숙소 조건과 같은 질의의 답만 받고, 바로 다시 판단한다.
       const b = bs.find(b => b.id === body.id);
+      if (b && b.naver_id && body.data?.data?.singleHotelCpcRates && JSON.stringify(body.vars) === JSON.stringify(cpcVars(b))) {
+        await this.st.put('cpc:' + b.id, { t: Date.now(), vars: body.vars, data: body.data }); // 광고 칸은 따로 받아 두고 다음 조회 때 합친다
+        return json({ ok: true });
+      }
       if (!b || !b.naver_id || JSON.stringify(body.vars) !== JSON.stringify(naverVars(b)) || !body.data?.data?.domesticHotelRates) return json({ error: '맞지 않는 결과' }, 409);
       await this.st.put({ ['naver:' + b.id]: { t: Date.now(), vars: body.vars, data: body.data }, ['due:' + b.id]: 0 });
       await this.wake();
@@ -435,7 +460,7 @@ export class Home {
     if (!due.length) return;
     const fx = await usdKrw();
     for (const snap of due.slice(0, PER_TICK)) {
-      const [found, rep] = await check(snap, await this.get('naver:' + snap.id, null));
+      const [found, rep] = await check(snap, await this.get('naver:' + snap.id, null), await this.get('cpc:' + snap.id, null));
       const t = Date.now();
       // 조회 중 고쳐졌거나 지워졌으면 이 결과는 버린다
       const cur = await this.get('bookings', []);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseNaverSearch, relayAlert, validCoupon, liveCoupons, couponPrice } from './worker.js';
+import { money, kst, quiet, unique, providerKey, pending, mrtMatches, parseTrivago, parseMrt, prices, apply, note, valid, rpcParse, payload, active, parseNaver, parseCpc, parseNaverSearch, relayAlert, validCoupon, liveCoupons, couponPrice } from './worker.js';
 
 test('네이버 중계가 3시간 끊기면 한 번 알리고, 돌아오면 한 번 알린다(10시 전엔 안 봄)', () => {
   const H = 3600e3, at = (h) => Date.UTC(2026, 11, 10, h - 9, 30); // 한국 h:30
@@ -81,6 +81,10 @@ test('네이버 호텔: 업체별 세금 포함 총액, 원화·1객실만, 검�
   assert.ok(os[0].url.includes('18822159') && os[0].detail.includes('무료 취소'));
   assert.equal(parseNaver(nv, { ...b, currency: 'USD' }).length, 0); assert.equal(parseNaver(nv, { ...b, rooms: 2 }).length, 0);
   assert.equal(prices([...os, { ...os[0], provider: 'Agoda', total: 1 }], 'KRW').filter(o => providerKey(o.provider) === 'agoda').length, 1);
+  const cp = parseCpc({ data: { singleHotelCpcRates: { cpcRates: [{ bookUrl: 'https://www.agoda.com/x', rate: 1856594, ota: { code: 'NAGD' } }, { bookUrl: 'javascript:1', rate: '2107980', ota: { code: 'IAN' } }, { rate: null }] } } }, b);
+  assert.deepEqual(cp.map(o => [o.provider, o.total, o.url.slice(0, 20)]), [['아고다', 1856594, 'https://www.agoda.co'], ['호텔스닷컴', 2107980, 'https://hotels.naver']]);
+  assert.equal(prices([...os, ...cp], 'KRW').find(o => o.provider === '아고다').total, 1856594); // 광고 칸이 더 싸면 그 값
+  assert.equal(parseCpc({ data: { singleHotelCpcRates: { cpcRates: [{ rate: 1 }] } } }, { ...b, rooms: 2 }).length, 0);
   const cs = parseNaverSearch('x"__typename":"TravelHotelDomesticSearchItem","id":"18822159","title":"더글라스 \\"하우스\\"","rank":1');
   assert.deepEqual(cs.map(c => [c.id, c.name]), [['18822159', '더글라스 "하우스"']]);
   assert.deepEqual(pending({}, cs).length, 1); assert.deepEqual(pending({ naver_id: '1' }, cs).length, 0);
