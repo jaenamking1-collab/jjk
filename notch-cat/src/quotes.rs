@@ -221,8 +221,10 @@ impl Gecko {
                     self.mid.insert(base.to_string(), (day, p));
                 }
             }
-            if let (Some(p), Some(n), Some(m)) = (prices.iter().find(|x| x.0 == base), now[id]["krw"].as_f64(), self.mid.get(base).filter(|m| m.0 == day)) {
-                vals.push((format!("{base}-KRW"), coin_text(p.1), (n / m.1 - 1.0) * 100.0, base.to_string()));
+            // 코인게코 빗썸 중계에 KAIA 가 없다(2026-12-14 확인: XRP 만 옴) → 그땐 코인게코 원화 시세(해외 값 환산)
+            if let (Some(n), Some(m)) = (now[id]["krw"].as_f64(), self.mid.get(base).filter(|m| m.0 == day)) {
+                let p = prices.iter().find(|x| x.0 == base).map_or(n, |x| x.1);
+                vals.push((format!("{base}-KRW"), coin_text(p), (n / m.1 - 1.0) * 100.0, base.to_string()));
             }
         }
         self.vals = vals;
@@ -423,7 +425,7 @@ fn fetch(c: &HttpClient, gecko: &mut Gecko, bithumb_off: &mut Option<Instant>) -
             }
         }
     }
-    // 빗썸이 막혔으면 업비트(국내 값). 코인게코·야후에는 KAIA 원화 값이 없어 이 길이 없으면 KAIA 와 'XRP당 카이아'가 빠진다(2026-12-14)
+    // 빗썸이 막혔으면 업비트(국내 값). 코인게코 빗썸 중계·야후에는 KAIA 원화 값이 없어 이 길이 없으면(코인게코 환산값으로 채우기 전엔) KAIA 와 'XRP당 카이아'가 빠진다(2026-12-14)
     if !rest.is_empty() {
         let markets = rest.iter().map(|k| format!("KRW-{}", k.trim_end_matches("-KRW"))).collect::<Vec<_>>().join(",");
         // 윈도우 내장 통신은 학교 망에서 업비트에 못 닿는다(0x80072EFD) → curl.exe 로(스팀·숙소 쪽과 같은 길)
