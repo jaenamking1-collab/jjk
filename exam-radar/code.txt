@@ -443,10 +443,7 @@ public class MainActivity extends Activity {
         h.removeCallbacks(tick);
         h.post(tick);
         // 감시 중에 앱을 벗어났다 돌아오면 그동안은 검색이 멈춰 있었다 → 숨기지 않고 알린다(0.85)
-        if (mode == MODE_WATCH && pausedAt > 0 && cameraAt > 0) {
-            // 증거 동영상을 찍고 온 것: 큰 경고 대신 멈췄던 시간만 알린다
-            toast("촬영하는 동안 " + Math.max(1, (System.currentTimeMillis() - pausedAt) / 1000) + "초 감시가 멈췄습니다. 다시 감시합니다.");
-        } else if (mode == MODE_WATCH && pausedAt > 0) {
+        if (mode == MODE_WATCH && pausedAt > 0) {
             long gap = System.currentTimeMillis() - pausedAt;
             if (gap >= 5_000) {
                 buzz(new long[]{0, 400, 200, 400});
@@ -458,7 +455,7 @@ public class MainActivity extends Activity {
                         .setPositiveButton("확인", null).show();
             }
         }
-        pausedAt = 0; cameraAt = 0;
+        pausedAt = 0;
         // 앱으로 돌아올 때도 새 버전 확인(10분에 한 번까지)
         long t = System.currentTimeMillis();
         if (t - lastUpdCheck > 10 * 60_000L) { lastUpdCheck = t; checkUpdate(false); }
@@ -485,6 +482,7 @@ public class MainActivity extends Activity {
         // 감시 중이면 화면이 켜져 있는 동안 계속 돈다. 앱을 벗어나면 검색을 멈춘다.
         stopScanning();
         h.removeCallbacks(tick);
+        if (recording) stopRec(true); // 앱을 벗어나면 카메라를 놓아야 한다 — 찍힌 데까지 저장
         pausedAt = mode == MODE_WATCH ? System.currentTimeMillis() : 0;
         saveLog();
         if (ledgerDirty) saveLedger();
@@ -534,6 +532,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == REQ_CAM) {
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startRec();
+            else toast("동영상을 찍으려면 카메라 권한이 필요합니다.");
+            return;
+        }
         if (code == REQ_STORAGE) {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) saveShot(System.currentTimeMillis());
             else toast("사진을 저장하려면 저장공간 권한이 필요합니다.");
@@ -1524,7 +1527,7 @@ public class MainActivity extends Activity {
     }
     final java.util.LinkedHashMap<String, Rec> log = new java.util.LinkedHashMap<>();
     long watchStart = 0;
-    static final int REQ_SAVE = 9, REQ_IMPORT = 10, REQ_VIDEO = 11, REQ_STORAGE = 12;
+    static final int REQ_SAVE = 9, REQ_IMPORT = 10, REQ_STORAGE = 12, REQ_CAM = 13;
 
     // ───────────────────────── 다른 태블릿으로 자료 옮기기 ─────────────────────────
 
@@ -2159,12 +2162,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
-        if (code == REQ_VIDEO) {
-            if (res == RESULT_OK) toast("동영상을 저장했습니다(갤러리 › 시험감독레이더).");
-            else if (videoUri != null) { try { getContentResolver().delete(videoUri, null, null); } catch (Exception ignored) { } }
-            videoUri = null;
-            return;
-        }
         if (code == REQ_IMPORT && res == RESULT_OK && data != null && data.getData() != null) { confirmImport(data.getData()); return; }
         if (code != REQ_SAVE || res != RESULT_OK || data == null || data.getData() == null) return;
         try (OutputStream o = getContentResolver().openOutputStream(data.getData())) {
@@ -2175,11 +2172,12 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── 증거 남기기 ─────────────────────────
     Button btnEvid;
-    long evidShotAt = 0, cameraAt = 0;
+    long evidShotAt = 0;
     android.net.Uri videoUri;
 
     void evidence() {
         long now = System.currentTimeMillis();
+        if (recording) { stopRec(true); return; }
         if (now - evidShotAt < 60_000) { openVideo(); return; }
         if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
@@ -2215,30 +2213,179 @@ public class MainActivity extends Activity {
             buzz(new long[]{0, 80});
             btnEvid.setText("🎥\n동영상 찍기");
             styleBtn(btnEvid, ORANGE, WHITE);
-            h.postDelayed(() -> { if (System.currentTimeMillis() - evidShotAt >= 60_000) { btnEvid.setText("📷\n화면 저장"); styleBtn(btnEvid, SKY, NAVY); } }, 60_500);
-            toast("지금 화면을 사진으로 저장했습니다(갤러리 › 시험감독레이더). 1분 안에 한 번 더 누르면 동영상 촬영이 열립니다.");
+            h.postDelayed(() -> { if (!recording && System.currentTimeMillis() - evidShotAt >= 60_000) { btnEvid.setText("📷\n화면 저장"); styleBtn(btnEvid, SKY, NAVY); } }, 60_500);
+            toast("지금 화면을 사진으로 저장했습니다(갤러리 › 시험감독레이더). 1분 안에 한 번 더 누르면 앱 안에서 동영상을 찍습니다.");
         } catch (Throwable e) { toast("화면을 저장하지 못했습니다."); }
     }
 
+    // ── 앱 안 녹화(Camera2 + MediaRecorder). 찍는 동안 앱은 화면에 그대로 있어 신호 감시가 멈추지 않는다 ──
+    android.widget.FrameLayout camBox;
+    android.view.TextureView camView;
+    android.hardware.camera2.CameraDevice camDev;
+    android.hardware.camera2.CameraCaptureSession camSess;
+    android.media.MediaRecorder rec;
+    android.os.ParcelFileDescriptor recFd;
+    TextView recLabel;
+    long recStart = 0;
+    boolean recording = false;
+
     void openVideo() {
+        java.util.ArrayList<String> need = new java.util.ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+        if (!need.isEmpty()) { requestPermissions(need.toArray(new String[0]), REQ_CAM); return; }
+        startRec();
+    }
+
+    void startRec() {
+        if (recording) return;
+        evidShotAt = 0;
         try {
-            videoUri = newMedia(true, "레이더_" + stamp(System.currentTimeMillis()) + ".mp4");
-            Intent i = new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE);
-            if (videoUri != null) {
-                i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, videoUri);
-                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getSystemService(Context.CAMERA_SERVICE);
+            String id = null;
+            for (String c : cm.getCameraIdList()) {
+                Integer f = cm.getCameraCharacteristics(c).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                if (f != null && f == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK) { id = c; break; }
+                if (id == null) id = c;
             }
-            cameraAt = System.currentTimeMillis();
-            startActivityForResult(i, REQ_VIDEO);
-            evidShotAt = 0;
-            btnEvid.setText("📷\n화면 저장");
-            styleBtn(btnEvid, SKY, NAVY);
-            toast("찍는 동안은 신호 감시가 멈춥니다. 다 찍으면 이 앱으로 돌아오세요.");
-        } catch (Exception e) {
-            cameraAt = 0;
-            if (videoUri != null) { try { getContentResolver().delete(videoUri, null, null); } catch (Exception ignored) { } videoUri = null; }
-            toast("카메라를 열지 못했습니다.");
+            if (id == null) { toast("카메라가 없습니다."); return; }
+            android.hardware.camera2.CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+            android.hardware.camera2.params.StreamConfigurationMap map = ch.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            android.util.Size vs = new android.util.Size(640, 480);
+            if (map != null) {
+                long best = 0;
+                for (android.util.Size z : map.getOutputSizes(android.media.MediaRecorder.class)) {
+                    long px = (long) z.getWidth() * z.getHeight();
+                    if (z.getWidth() <= 1920 && z.getHeight() <= 1080 && px > best) { best = px; vs = z; }
+                }
+            }
+            Integer so = ch.get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION);
+            int rot = new int[]{0, 90, 180, 270}[getWindowManager().getDefaultDisplay().getRotation()];
+            int hint = ((so == null ? 90 : so) - rot + 360) % 360;
+            boolean audio = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+
+            videoUri = newMedia(true, "레이더_" + stamp(System.currentTimeMillis()) + ".mp4");
+            if (videoUri == null) throw new Exception("insert");
+            recFd = getContentResolver().openFileDescriptor(videoUri, "w");
+            rec = new android.media.MediaRecorder();
+            if (audio) rec.setAudioSource(android.media.MediaRecorder.AudioSource.CAMCORDER);
+            rec.setVideoSource(android.media.MediaRecorder.VideoSource.SURFACE);
+            rec.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+            rec.setOutputFile(recFd.getFileDescriptor());
+            rec.setVideoEncodingBitRate(vs.getWidth() * vs.getHeight() * 4);
+            rec.setVideoFrameRate(30);
+            rec.setVideoSize(vs.getWidth(), vs.getHeight());
+            rec.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264);
+            if (audio) rec.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
+            rec.setOrientationHint(hint);
+            rec.prepare();
+
+            final android.util.Size fvs = vs;
+            final String fid = id;
+            final int fhint = hint;
+            camBox.removeAllViews();
+            camView = new android.view.TextureView(this);
+            recLabel = label("● 녹화 0:00", 16, WHITE, true);
+            recLabel.setBackgroundColor(0xAAE11D48);
+            recLabel.setPadding(dp(10), dp(4), dp(10), dp(4));
+            camBox.addView(camView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            android.widget.FrameLayout.LayoutParams rl = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            rl.setMargins(dp(8), dp(8), 0, 0);
+            camBox.addView(recLabel, rl);
+            camBox.setVisibility(View.VISIBLE);
+            recording = true;
+            btnEvid.setText("■\n녹화 멈춤");
+            styleBtn(btnEvid, 0xFFE11D48, WHITE);
+            camView.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+                public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int hh) { openCam(cm, fid, st, fvs, fhint); }
+                public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int hh) { }
+                public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) { return true; }
+                public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
+            });
+        } catch (Throwable e) {
+            stopRec(false);
+            toast("녹화를 시작하지 못했습니다.");
         }
+    }
+
+    @SuppressWarnings("MissingPermission")
+    void openCam(android.hardware.camera2.CameraManager cm, String id, android.graphics.SurfaceTexture st, android.util.Size vs, int hint) {
+        try {
+            st.setDefaultBufferSize(vs.getWidth(), vs.getHeight());
+            // 미리보기 방향: 녹화 방향(hint)만큼 돌려 보여 준다(가로 태블릿·세로 폰 모두)
+            int w = camView.getWidth(), hh = camView.getHeight();
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            float cx = w / 2f, cy = hh / 2f;
+            int disp = new int[]{0, 90, 180, 270}[getWindowManager().getDefaultDisplay().getRotation()];
+            if (disp == 90 || disp == 270) {
+                android.graphics.RectF view = new android.graphics.RectF(0, 0, w, hh);
+                android.graphics.RectF buf = new android.graphics.RectF(0, 0, vs.getHeight(), vs.getWidth());
+                buf.offset(cx - buf.centerX(), cy - buf.centerY());
+                m.setRectToRect(view, buf, android.graphics.Matrix.ScaleToFit.FILL);
+                float sc = Math.max((float) hh / vs.getHeight(), (float) w / vs.getWidth());
+                m.postScale(sc, sc, cx, cy);
+                m.postRotate(90 * (disp / 90 - 2), cx, cy);
+            } else if (disp == 180) m.postRotate(180, cx, cy);
+            camView.setTransform(m);
+            final android.view.Surface pv = new android.view.Surface(st);
+            final android.view.Surface rs = rec.getSurface();
+            cm.openCamera(id, new android.hardware.camera2.CameraDevice.StateCallback() {
+                public void onOpened(android.hardware.camera2.CameraDevice d) {
+                    camDev = d;
+                    try {
+                        d.createCaptureSession(java.util.Arrays.asList(pv, rs), new android.hardware.camera2.CameraCaptureSession.StateCallback() {
+                            public void onConfigured(android.hardware.camera2.CameraCaptureSession s) {
+                                camSess = s;
+                                try {
+                                    android.hardware.camera2.CaptureRequest.Builder b = d.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_RECORD);
+                                    b.addTarget(pv); b.addTarget(rs);
+                                    s.setRepeatingRequest(b.build(), null, h);
+                                    rec.start();
+                                    recStart = System.currentTimeMillis();
+                                    h.post(recTimer);
+                                    toast("녹화를 시작했습니다. 감시는 그대로 계속됩니다. 다시 누르면 멈추고 저장합니다.");
+                                } catch (Throwable e) { stopRec(false); toast("녹화를 시작하지 못했습니다."); }
+                            }
+                            public void onConfigureFailed(android.hardware.camera2.CameraCaptureSession s) { stopRec(false); toast("카메라 설정에 실패했습니다."); }
+                        }, h);
+                    } catch (Throwable e) { stopRec(false); toast("녹화를 시작하지 못했습니다."); }
+                }
+                public void onDisconnected(android.hardware.camera2.CameraDevice d) { stopRec(true); }
+                public void onError(android.hardware.camera2.CameraDevice d, int err) { stopRec(false); toast("카메라를 열지 못했습니다(" + err + ")."); }
+            }, h);
+        } catch (Throwable e) { stopRec(false); toast("카메라를 열지 못했습니다."); }
+    }
+
+    final Runnable recTimer = new Runnable() {
+        public void run() {
+            if (!recording || recLabel == null) return;
+            long s = (System.currentTimeMillis() - recStart) / 1000;
+            recLabel.setText("● 녹화 " + s / 60 + ":" + String.format(Locale.ROOT, "%02d", s % 60));
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    /** 녹화를 멈춘다. keep=true 면 찍힌 것을 저장, false 면 반쪽 파일을 지운다 */
+    void stopRec(boolean keep) {
+        boolean started = recStart > 0;
+        h.removeCallbacks(recTimer);
+        try { if (camSess != null) camSess.close(); } catch (Throwable ignored) { }
+        camSess = null;
+        boolean ok = false;
+        try { if (rec != null && started) { rec.stop(); ok = true; } } catch (Throwable ignored) { }
+        try { if (rec != null) rec.release(); } catch (Throwable ignored) { }
+        rec = null;
+        try { if (camDev != null) camDev.close(); } catch (Throwable ignored) { }
+        camDev = null;
+        try { if (recFd != null) recFd.close(); } catch (Throwable ignored) { }
+        recFd = null;
+        if (videoUri != null && !(keep && ok)) { try { getContentResolver().delete(videoUri, null, null); } catch (Throwable ignored) { } }
+        if (keep && ok) toast("동영상을 저장했습니다(갤러리 › 시험감독레이더, " + (System.currentTimeMillis() - recStart) / 1000 + "초).");
+        videoUri = null;
+        recording = false; recStart = 0;
+        if (camBox != null) { camBox.removeAllViews(); camBox.setVisibility(View.GONE); }
+        camView = null; recLabel = null;
+        if (btnEvid != null) { btnEvid.setText("📷\n화면 저장"); styleBtn(btnEvid, SKY, NAVY); }
     }
 
     void togglePatrol() {
@@ -4536,6 +4683,12 @@ public class MainActivity extends Activity {
         evlp.leftMargin = dp(16);
         r1.addView(btnEvid, evlp);
         main.addView(r1);
+        // 앱 안 녹화 미리보기: 찍는 동안에도 감시 화면을 보도록 카메라 앱으로 넘어가지 않는다(2026-12-14 사용자)
+        camBox = new android.widget.FrameLayout(this);
+        camBox.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(-1, dp(220));
+        cblp.topMargin = dp(10);
+        main.addView(camBox, cblp);
 
         // ── 기준 화면 ──
         basePane = new LinearLayout(this);
