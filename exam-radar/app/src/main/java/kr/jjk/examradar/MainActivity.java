@@ -2322,10 +2322,15 @@ public class MainActivity extends Activity {
                 android.graphics.RectF buf = new android.graphics.RectF(0, 0, vs.getHeight(), vs.getWidth());
                 buf.offset(cx - buf.centerX(), cy - buf.centerY());
                 m.setRectToRect(view, buf, android.graphics.Matrix.ScaleToFit.FILL);
-                float sc = Math.max((float) hh / vs.getHeight(), (float) w / vs.getWidth());
+                float sc = Math.min((float) hh / vs.getHeight(), (float) w / vs.getWidth());
                 m.postScale(sc, sc, cx, cy);
                 m.postRotate(90 * (disp / 90 - 2), cx, cy);
-            } else if (disp == 180) m.postRotate(180, cx, cy);
+            } else {
+                // 세로 화면: 영상은 세로(vs.h × vs.w)인데 칸은 가로로 넓다 → 비율 그대로 칸 안에 맞춘다(2026-12-14 늘어남 수정)
+                float s = Math.min((float) w / vs.getHeight(), (float) hh / vs.getWidth());
+                m.setScale(vs.getHeight() * s / w, vs.getWidth() * s / hh, cx, cy);
+                if (disp == 180) m.postRotate(180, cx, cy);
+            }
             camView.setTransform(m);
             final android.view.Surface pv = new android.view.Surface(st);
             final android.view.Surface rs = rec.getSurface();
@@ -4686,6 +4691,7 @@ public class MainActivity extends Activity {
         // 앱 안 녹화 미리보기: 찍는 동안에도 감시 화면을 보도록 카메라 앱으로 넘어가지 않는다(2026-12-14 사용자)
         camBox = new android.widget.FrameLayout(this);
         camBox.setVisibility(View.GONE);
+        camBox.setBackgroundColor(0xFF000000);
         LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(-1, dp(220));
         cblp.topMargin = dp(10);
         main.addView(camBox, cblp);
