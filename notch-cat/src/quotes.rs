@@ -146,6 +146,29 @@ pub fn parse_bithumb(body: &str, sym: &str) -> Option<Got> {
     Some((sym.to_string(), coin_text(p), if prev != 0.0 { (p - prev) / prev * 100.0 } else { 0.0 }, sym.trim_end_matches("-KRW").to_string()))
 }
 
+/// 업비트 응답(여러 코인). 빗썸이 막힌 망(학교)에서 국내 값을 받는 둘째 길. 등락률은 전일 종가(한국시간 0시) 기준이라 빗썸과 같다.
+pub fn parse_upbit(body: &str) -> Vec<Got> {
+    let v: Value = serde_json::from_str(body).unwrap_or_default();
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            let base = t["market"].as_str()?.strip_prefix("KRW-")?;
+            let (p, prev) = (t["trade_price"].as_f64()?, t["prev_closing_price"].as_f64()?);
+            Some((format!("{base}-KRW"), coin_text(p), if prev != 0.0 { (p - prev) / prev * 100.0 } else { 0.0 }, base.to_string()))
+        })
+        .collect()
+}
+
+/// curl.exe 로 받기(창 없이). 200 이 아니면 None.
+fn curl_get(url: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let o = std::process::Command::new("curl.exe").args(["-s", "-m", "10", "-A", "Mozilla/5.0", "-w", "\n%{http_code}", url]).creation_flags(0x0800_0000).output().ok()?;
+    let t = String::from_utf8_lossy(&o.stdout).into_owned();
+    let (body, code) = t.rsplit_once('\n')?;
+    (code.trim() == "200").then(|| body.to_string())
+}
+
 /// 코인게코가 중계하는 빗썸 원화 값 → (코인, 값).
 pub fn parse_gecko_bithumb(body: &str) -> Vec<(String, f64)> {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
@@ -400,6 +423,16 @@ fn fetch(c: &HttpClient, gecko: &mut Gecko, bithumb_off: &mut Option<Instant>) -
             }
         }
     }
+    // 빗썸이 막혔으면 업비트(국내 값). 코인게코·야후에는 KAIA 원화 값이 없어 이 길이 없으면 KAIA 와 'XRP당 카이아'가 빠진다(2026-12-14)
+    if !rest.is_empty() {
+        let markets = rest.iter().map(|k| format!("KRW-{}", k.trim_end_matches("-KRW"))).collect::<Vec<_>>().join(",");
+        // 윈도우 내장 통신은 학교 망에서 업비트에 못 닿는다(0x80072EFD) → curl.exe 로(스팀·숙소 쪽과 같은 길)
+        if let Some(b) = curl_get(&format!("https://api.upbit.com/v1/ticker?markets={markets}")) {
+            let up = parse_upbit(&b);
+            rest.retain(|k| !up.iter().any(|g| &g.0 == k));
+            got.extend(up);
+        }
+    }
     if !rest.is_empty() {
         gecko.refresh(c, &rest);
         for coin in rest {
@@ -613,6 +646,9 @@ XRP-KRW/KAIA-KRW=XRP당 카이아 @49,50,v41
         assert_eq!(source("^KS11"), Some((Src::Index, "KOSPI".into())));
         assert_eq!(source("JEPQ"), Some((Src::Yahoo, "JEPQ".into())));
         assert_eq!(source("XRP-KRW"), Some((Src::Coin, "XRP-KRW".into())));
+        let u = parse_upbit(r#"[{"market":"KRW-KAIA","trade_price":37.0,"prev_closing_price":35.5}]"#);
+        assert_eq!((u[0].0.as_str(), u[0].1.as_str(), u[0].3.as_str()), ("KAIA-KRW", "37.00", "KAIA"));
+        assert!((u[0].2 - 4.225).abs() < 0.01);
         let b = parse_bithumb(r#"{"status":"0000","data":{"closing_price":"1431","prev_closing_price":"1444"}}"#, "XRP-KRW").unwrap();
         assert_eq!((b.0.as_str(), b.1.as_str()), ("XRP-KRW", "1,431"));
         assert!((b.2 + 0.9003).abs() < 0.001);
