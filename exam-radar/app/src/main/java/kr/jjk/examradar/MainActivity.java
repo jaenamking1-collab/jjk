@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         boolean wifi, phoneLike, named, direct;
         String svc = "";          // 블루투스 서비스 번호들(기록장 기기 정보·지문용)
         boolean laptop;           // 와이파이: 윈도우 노트북 핫스팟 이름
+        double gapEma;            // 블루투스: 평소 신호 간격(ms) — 띄엄띄엄 내는 기기는 더 오래 기다렸다 흐리게
         boolean routerVar;        // 와이파이: 공유기가 함께 내는 보조 신호(임의 주소지만 공유기 주소와 2~3번째 바이트가 같음)
         boolean appliance;        // 와이파이: 가전 연결용 신호([LG_KimchiRefrigerator]0696, Samsung Fridge_… 등)
         boolean school;           // 스쿨넷(학교 공유기) — 이름이 규칙에 맞거나, 같은 공유기의 다른 주소
@@ -963,6 +964,10 @@ public class MainActivity extends Activity {
         while (!d.seenSecs.isEmpty() && d.seenSecs.get(0) < sec - 60) d.seenSecs.remove(0);
         while (!d.raw.isEmpty() && at - d.raw.get(0)[0] > 5000) d.raw.remove(0);
         d.ema = Double.isNaN(d.ema) ? rssi : d.ema * (1 - a) + rssi * a;
+        if (!d.wifi && d.lastSeen > 0 && at > d.lastSeen && at - d.lastSeen < 120_000) {
+            long g = at - d.lastSeen;
+            d.gapEma = d.gapEma <= 0 ? g : d.gapEma * 0.8 + g * 0.2;
+        }
         d.lastSeen = Math.max(d.lastSeen, at);
         d.hits++;
         d.gone = false;
@@ -1214,7 +1219,10 @@ public class MainActivity extends Activity {
     static boolean isGone(Dev d, long now) {
         if (d.wifi) return d.gone || now - d.lastSeen > GONE_MS;
         // 귀에 꽂은 이어폰·주머니 속 폰은 광고를 띄엄띄엄 내서(집 실측 2026-12-06 에어팟) 8초로는 켜졌다 꺼졌다 한다
-        return now - d.lastSeen > (d.rank >= 2 ? 20_000 : 8000);
+        // 기기마다 평소 간격의 4배까지 기다린다(최대 1분). 그 자리에 있는데 흐려졌다 돌아왔다 하지 않게(2026-12-14 사용자)
+        long base = d.rank >= 2 ? 20_000 : 8000;
+        long wait = Math.min(60_000, Math.max(base, (long) (d.gapEma * 4)));
+        return now - d.lastSeen > wait;
     }
 
     boolean rawAlert(Dev d, long now) {
@@ -1431,8 +1439,27 @@ public class MainActivity extends Activity {
         long stopped = prefs.getLong("watchStoppedAt", 0);
         // 멈춘 지 30분 안이면 같은 시험으로 보고 그대로 이어 간다(묻지 않음)
         if (!log.isEmpty() && stopped > 0 && now - stopped < 30 * 60_000L && prefs.getLong("baseChangedAt", 0) < stopped) {
-            mode = MODE_WATCH; rotCand.clear();
-            toast("30분 안에 다시 켜서 지난 감시에 이어서 기록합니다.");
+            // 묻지 않고 이어 가면 지난 목록이 남아 헷갈린다(2026-12-14 사용자) → 새로 시작/이어서 고르게
+            LinearLayout rx = new LinearLayout(this);
+            rx.setOrientation(LinearLayout.VERTICAL);
+            rx.setPadding(dp(20), dp(20), dp(20), dp(16));
+            rx.setBackgroundColor(NAVY);
+            rx.addView(label("감시를 어떻게 시작할까요?", 22, WHITE, true));
+            TextView rxs = label("멈춘 지 " + Math.max(1, (now - stopped) / 60_000) + "분 됐습니다. 같은 시험이면 '이어서', 새 시험이면 '새로 시작'.", 15, DIM, false);
+            rxs.setPadding(0, dp(8), 0, dp(16));
+            rx.addView(rxs);
+            LinearLayout rrow = hrow(0);
+            Button rNew = btn("▶  새로 시작", LIME, NAVY);
+            rNew.setTextSize(20);
+            Button rCont = btn("이어서", NAVY2, WHITE);
+            rCont.setTextSize(18);
+            rrow.addView(rNew, weighted(dp(72), 0));
+            rrow.addView(rCont, weighted(dp(72), dp(12)));
+            rx.addView(rrow);
+            final AlertDialog rd = new AlertDialog.Builder(this).setView(rx).create();
+            rNew.setOnClickListener(v -> { rd.dismiss(); beginWatch(false); });
+            rCont.setOnClickListener(v -> { rd.dismiss(); mode = MODE_WATCH; rotCand.clear(); toast("지난 감시에 이어서 기록합니다."); render(System.currentTimeMillis()); });
+            rd.show();
             return;
         }
         // 시작 = 이번 시험의 출발점. 주변 정리 없이 바로 시작한다(지난 감시 목록은 비우지만 기기 기록장에는 남아 있다)
