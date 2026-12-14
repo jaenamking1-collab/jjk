@@ -251,7 +251,19 @@ pub fn fresh<'a>(items: &'a [Item], seen: &HashSet<String>) -> Vec<&'a Item> {
 }
 
 // ── 받기 ──
+/// 학교 망은 스팀 상점·GamerPower 연결을 끊는다(2026-12-14, schannel handshake) → 연결이 안 되면(000) Cloudflare 중계로.
 fn get(url: &str) -> Result<String, String> {
+    match get_once(url) {
+        Err(e) if e == "HTTP 000" => get_once(&format!("https://jjk-app.distributionjn.workers.dev/steam?u={}", enc(url))),
+        r => r,
+    }
+}
+
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn get_once(url: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let o = std::process::Command::new("curl.exe")
         .args(["-s", "-L", "-m", "25", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) notch-cat", "-H", "Cookie: birthtime=0; wants_mature_content=1; lastagecheckage=1-0-1990", "-w", "\n%{http_code}", url])
@@ -431,6 +443,18 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
 
 #[cfg(test)]
 mod tests {
+    // 실제 망에서 한 바퀴(학교 망이면 중계로 가는지): cargo test --release steam_round_live -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn steam_round_live() {
+        let (items, errs, _) = super::round(&mut super::Cache { apps: Default::default() });
+        for i in &items {
+            println!("{} | {}", i.name, i.until);
+        }
+        println!("{}개, 못 받은 곳 {:?}", items.len(), errs);
+        assert!(errs.is_empty() && !items.is_empty());
+    }
+
     use super::*;
 
     #[test]
