@@ -1492,6 +1492,9 @@ public class MainActivity extends Activity {
         for (Dev o : devs.values()) { o.roomMed.clear(); o.roomCnt.clear(); o.roomShort.clear(); o.roomPeak.clear(); }
         int n = 0;
         if (settle) for (Dev o : devs.values()) if (now - o.lastSeen < 20_000) { sessionIgnored.add(o.key); n++; }
+        // 새로 시작이면 지난 감시의 화면 목록(잡혔던 기기·떠 있던 카드·확인 누른 것)도 비운다 — 지금 있는 기기는 몇 초 안에 다시 잡힌다
+        // (2026-12-14 사용자: 감시 중단 뒤 새로 시작해도 기존 목록이 또 나옴). 기준 잡기 시작과 같은 방식.
+        acked.clear(); devs.clear(); cardHold.clear();
         watchStart = now;
         saveLog();
         mode = MODE_WATCH;
