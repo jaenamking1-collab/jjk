@@ -25,6 +25,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -441,7 +443,10 @@ public class MainActivity extends Activity {
         h.removeCallbacks(tick);
         h.post(tick);
         // 감시 중에 앱을 벗어났다 돌아오면 그동안은 검색이 멈춰 있었다 → 숨기지 않고 알린다(0.85)
-        if (mode == MODE_WATCH && pausedAt > 0) {
+        if (mode == MODE_WATCH && pausedAt > 0 && cameraAt > 0) {
+            // 증거 동영상을 찍고 온 것: 큰 경고 대신 멈췄던 시간만 알린다
+            toast("촬영하는 동안 " + Math.max(1, (System.currentTimeMillis() - pausedAt) / 1000) + "초 감시가 멈췄습니다. 다시 감시합니다.");
+        } else if (mode == MODE_WATCH && pausedAt > 0) {
             long gap = System.currentTimeMillis() - pausedAt;
             if (gap >= 5_000) {
                 buzz(new long[]{0, 400, 200, 400});
@@ -453,7 +458,7 @@ public class MainActivity extends Activity {
                         .setPositiveButton("확인", null).show();
             }
         }
-        pausedAt = 0;
+        pausedAt = 0; cameraAt = 0;
         // 앱으로 돌아올 때도 새 버전 확인(10분에 한 번까지)
         long t = System.currentTimeMillis();
         if (t - lastUpdCheck > 10 * 60_000L) { lastUpdCheck = t; checkUpdate(false); }
@@ -529,6 +534,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == REQ_STORAGE) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) saveShot(System.currentTimeMillis());
+            else toast("사진을 저장하려면 저장공간 권한이 필요합니다.");
+            return;
+        }
         if (code != REQ_PERM) return;
         if (hasPerms()) { checkSwitches(); startScanning(); }
         else {
@@ -1514,7 +1524,7 @@ public class MainActivity extends Activity {
     }
     final java.util.LinkedHashMap<String, Rec> log = new java.util.LinkedHashMap<>();
     long watchStart = 0;
-    static final int REQ_SAVE = 9, REQ_IMPORT = 10;
+    static final int REQ_SAVE = 9, REQ_IMPORT = 10, REQ_VIDEO = 11, REQ_STORAGE = 12;
 
     // ───────────────────────── 다른 태블릿으로 자료 옮기기 ─────────────────────────
 
@@ -2149,12 +2159,86 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
+        if (code == REQ_VIDEO) {
+            if (res == RESULT_OK) toast("동영상을 저장했습니다(갤러리 › 시험감독레이더).");
+            else if (videoUri != null) { try { getContentResolver().delete(videoUri, null, null); } catch (Exception ignored) { } }
+            videoUri = null;
+            return;
+        }
         if (code == REQ_IMPORT && res == RESULT_OK && data != null && data.getData() != null) { confirmImport(data.getData()); return; }
         if (code != REQ_SAVE || res != RESULT_OK || data == null || data.getData() == null) return;
         try (OutputStream o = getContentResolver().openOutputStream(data.getData())) {
             o.write(csv().getBytes("UTF-8"));
             toast("저장했습니다. 엑셀에서 바로 열립니다.");
         } catch (Exception e) { toast("저장하지 못했습니다."); }
+    }
+
+    // ───────────────────────── 증거 남기기 ─────────────────────────
+    Button btnEvid;
+    long evidShotAt = 0, cameraAt = 0;
+    android.net.Uri videoUri;
+
+    void evidence() {
+        long now = System.currentTimeMillis();
+        if (now - evidShotAt < 60_000) { openVideo(); return; }
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+            return;
+        }
+        saveShot(now);
+    }
+
+    android.net.Uri newMedia(boolean video, String name) {
+        android.content.ContentValues cv = new android.content.ContentValues();
+        cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+        cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : "image/jpeg");
+        if (Build.VERSION.SDK_INT >= 29) cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, (video ? "Movies" : "Pictures") + "/시험감독레이더");
+        return getContentResolver().insert(video ? android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+    }
+
+    String stamp(long t) { return new java.text.SimpleDateFormat("MMdd_HHmmss", Locale.KOREA).format(new java.util.Date(t)); }
+
+    /** 감시 화면 전체(스크롤 아래 기기 목록까지)를 사진으로 */
+    void saveShot(long now) {
+        try {
+            int w = main.getWidth(), hh = Math.min(main.getHeight(), 12_000);
+            if (w <= 0 || hh <= 0) { toast("화면을 아직 그리지 못했습니다. 잠시 뒤 다시 눌러 주세요."); return; }
+            Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.RGB_565);
+            Canvas c = new Canvas(b);
+            c.drawColor(NAVY);
+            main.draw(c);
+            android.net.Uri u = newMedia(false, "레이더_" + stamp(now) + ".jpg");
+            if (u == null) throw new Exception("insert");
+            try (OutputStream o = getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.JPEG, 90, o); }
+            b.recycle();
+            evidShotAt = now;
+            buzz(new long[]{0, 80});
+            btnEvid.setText("🎥\n동영상 찍기");
+            styleBtn(btnEvid, ORANGE, WHITE);
+            h.postDelayed(() -> { if (System.currentTimeMillis() - evidShotAt >= 60_000) { btnEvid.setText("📷\n화면 저장"); styleBtn(btnEvid, SKY, NAVY); } }, 60_500);
+            toast("지금 화면을 사진으로 저장했습니다(갤러리 › 시험감독레이더). 1분 안에 한 번 더 누르면 동영상 촬영이 열립니다.");
+        } catch (Throwable e) { toast("화면을 저장하지 못했습니다."); }
+    }
+
+    void openVideo() {
+        try {
+            videoUri = newMedia(true, "레이더_" + stamp(System.currentTimeMillis()) + ".mp4");
+            Intent i = new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE);
+            if (videoUri != null) {
+                i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, videoUri);
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            cameraAt = System.currentTimeMillis();
+            startActivityForResult(i, REQ_VIDEO);
+            evidShotAt = 0;
+            btnEvid.setText("📷\n화면 저장");
+            styleBtn(btnEvid, SKY, NAVY);
+            toast("찍는 동안은 신호 감시가 멈춥니다. 다 찍으면 이 앱으로 돌아오세요.");
+        } catch (Exception e) {
+            cameraAt = 0;
+            if (videoUri != null) { try { getContentResolver().delete(videoUri, null, null); } catch (Exception ignored) { } videoUri = null; }
+            toast("카메라를 열지 못했습니다.");
+        }
     }
 
     void togglePatrol() {
@@ -4444,6 +4528,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(sq, sq);
         stlp.leftMargin = dp(16);
         r1.addView(btnStopW, stlp);
+        // 증거 남기기(2026-12-14 사용자): 한 번 = 지금 화면(떠 있는 기기 전부) 사진, 1분 안에 한 번 더 = 카메라 동영상
+        btnEvid = btn("📷\n화면 저장", SKY, NAVY);
+        btnEvid.setTextSize(18);
+        btnEvid.setOnClickListener(v -> evidence());
+        LinearLayout.LayoutParams evlp = new LinearLayout.LayoutParams(sq, sq);
+        evlp.leftMargin = dp(16);
+        r1.addView(btnEvid, evlp);
         main.addView(r1);
 
         // ── 기준 화면 ──
