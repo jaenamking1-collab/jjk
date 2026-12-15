@@ -322,6 +322,57 @@ def relay_fundnav():
     log('펀드 기준가 올림 %s · commit %s · push %s' % (line.split(':')[1], c.returncode, ps.returncode or 'ok'))
 
 
+def relay_seibro(back_days=75):
+    """예탁결제원(SEIBro) ETF 분배 기록 — 최근 back_days 일 기준일의 '시장 전체' 목록을 seibro_dist.txt 로 올린다.
+    왜(2026-12-16): 월별 성과(Code.gs)가 종목별 조회를 구글 서버에서 보내다 0/43 으로 막혔다. 국내 망에선 열린다.
+    보유 종목만 고르지 않고 전체를 올린다 — 공개 저장소에 무엇을 갖고 있는지 드러내지 않으려고.
+    서버는 막혔을 때만 이 파일로 최근 회차를 채우고, 옛 회차는 성공했던 때 저장해 둔 값(분배캐시 시트)을 쓴다.
+    첫 줄은 받은 시각, 나머지는 ISIN,기준일,주당분배금."""
+    today = datetime.now(KST)
+    frm, to = (today - timedelta(days=back_days)).strftime('%Y%m%d'), today.strftime('%Y%m%d')
+    url = 'https://seibro.or.kr/websquare/engine/proworks/callServletService.jsp'
+    H = {'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/x-www-form-urlencoded',
+         'Referer': 'https://seibro.or.kr/websquare/control.jsp?w2xPath=/IPORTAL/user/etf/BIP_CNTS06030V.xml&menuNo=174'}
+    v = lambda r, k: (re.search('<' + k + ' value="([^"]*)"', r) or [None, ''])[1]
+    rows = set()
+    for pg in range(200):   # 한 쪽 30건 고정(END_PAGE 를 키워도 30). 75일이면 보통 수십 쪽.
+        body = ('<reqParam action="exerInfoDtramtPayStatPlist" task="ksd.safe.bip.cnts.etf.process.EtfExerInfoPTask">'
+                '<START_PAGE value="%d"/><END_PAGE value="%d"/><etf_sort_cd value=""/><etf_big_sort_cd value=""/>'
+                '<mngco_custno value=""/><isin value=""/><RGT_RSN_DTAIL_SORT_CD value=""/>'
+                '<fromRGT_STD_DT value="%s"/><toRGT_STD_DT value="%s"/></reqParam>') % (pg * 30 + 1, pg * 30 + 30, frm, to)
+        xml = urllib.request.urlopen(urllib.request.Request(url, body.encode(), H), timeout=30).read().decode('utf-8', 'ignore')
+        if '<WARNING>' in xml:
+            raise RuntimeError('SEIBRO 경고 ' + re.sub(r'\s+', ' ', xml)[:120])
+        got = re.findall(r'<result>[\s\S]*?</result>', xml)
+        for r in got:
+            isin, std, amt = v(r, 'ISIN'), v(r, 'RGT_STD_DT'), v(r, 'ESTM_STDPRC')
+            if re.fullmatch(r'KR\w{10}', isin) and re.fullmatch(r'\d{8}', std) and float(amt or 0) > 0:
+                rows.add('%s,%s,%s' % (isin, std, amt))
+        if len(got) < 30:
+            break
+    else:
+        raise RuntimeError("쪽이 200 을 넘음 — 끝을 못 찾음")
+    if len(rows) < 50:   # 두 달 반이면 수백 건이다. 너무 적으면 사이트 이상으로 보고 덮지 않는다.
+        log('예탁결제원 분배 %d건뿐 — 올리지 않음' % len(rows))
+        return
+    p = os.path.join(REPO, 'seibro_dist.txt')
+    body = '\n'.join(sorted(rows)) + '\n'
+    try:
+        old = open(p, encoding='utf-8').read().split('\n', 1)
+        age = (today - datetime.strptime(old[0], '%Y-%m-%d %H:%M').replace(tzinfo=KST)).total_seconds()
+        if old[1] == body and age < 20 * 3600:   # 같으면 시각만 바꾸는 커밋은 하루 한 번
+            return
+    except Exception:
+        pass
+    open(p, 'w', encoding='utf-8', newline='\n').write(today.strftime('%Y-%m-%d %H:%M') + '\n' + body)
+    g = lambda *a: subprocess.run(['git', '-C', REPO] + list(a), capture_output=True, text=True)
+    g('pull', '-q', '--rebase', '--autostash')
+    g('add', 'seibro_dist.txt')
+    c = g('commit', '-qm', '예탁결제원 분배 중계(%s) — %d건' % (WHO, len(rows)))
+    ps = g('push', '-q')
+    log('예탁결제원 분배 올림 %d건 · commit %s · push %s' % (len(rows), c.returncode, ps.returncode or 'ok'))
+
+
 def tab_alive_min():
     """탭이 마지막으로 '살아있음'을 올린 뒤 몇 분 지났나(모르면 큰 수)."""
     try:
@@ -359,6 +410,13 @@ def main():
             relay_fundnav()
     except Exception as e:
         log('펀드 기준가 실패: %s' % e)
+    try:
+        st = os.path.expanduser('~/.seibro_last')   # 분배 기록은 하루 몇 번이면 된다 — 3시간에 한 번
+        if time.time() - (os.path.getmtime(st) if os.path.exists(st) else 0) > 3 * 3600 - 300:
+            open(st, 'w').close()
+            relay_seibro()
+    except Exception as e:
+        log('예탁결제원 분배 실패: %s' % e)
     # 예전엔 need_fetch 로 '다른 운용사가 먼저 공지했을 때만' 미래에셋을 열었다(PC 가 자주 꺼지던 때의 절약).
     # 그래서 TIGER 가 제일 먼저 공지하면 한 시간 넘게 늦었다. 탭이 늘 켜져 있으니 매번 연다(2026-11-24).
     # 목록 1번 + 본문 몇 번이고, 바뀐 게 없으면 커밋하지 않는다.

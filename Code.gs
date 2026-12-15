@@ -6177,6 +6177,47 @@ function _seibroDistByTicker(tickers) {
   }
   return out;
 }
+// 예탁결제원이 구글 서버를 막을 때 대신 채운다(2026-12-16, 직접 조회 0/43).
+//  · 직접 조회에 성공한 종목은 '분배캐시' 시트에 저장해 둔다(ISIN 키 — 티커는 앞자리 0 이 숫자로 깨진다).
+//  · 실패한 종목 = 캐시(옛 회차) + 집 탭 중계 seibro_dist.txt(최근 75일, 시장 전체, tools/tiger_relay.py relay_seibro).
+//  · 캐시가 없거나 중계가 30시간 넘게 묵었으면 채우지 않는다 — 옛 달이 0 이 되거나 새 회차가 빠지기 때문(그땐 야후로 두고 알림).
+//  got 을 그 자리에서 채우고 { n: 채운 종목 수, note } 를 돌려준다.
+// ponytail: 탭이 75일 넘게 멈춘 채 차단이 이어지면 그 사이 회차는 빈다 — 그럴 땐 back_days 를 늘린다.
+function _seibroDistFallback(tickers, got) {
+  const sh = _getOrCreateSheet('분배캐시', ['isin', 'rows', 'saved']);
+  const cache = {};
+  sh.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) cache[String(r[0])] = [r[1], r[2]]; });
+  const now = new Date();
+  let saved = 0;
+  tickers.forEach(t => { if (got[t]) { cache[_krIsin(t)] = [JSON.stringify(got[t].map(r => [r.std, r.amt])), now]; saved++; } });
+  if (saved) {
+    const all = Object.keys(cache).map(k => [k, cache[k][0], cache[k][1]]);
+    sh.getRange(2, 1, all.length, 3).setValues(all);
+  }
+  const miss = tickers.filter(t => !got[t]);
+  if (!miss.length) return { n: 0, note: '' };
+  const res = UrlFetchApp.fetch('https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/seibro_dist.txt', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return { n: 0, note: '(탭 중계 파일 없음 HTTP ' + res.getResponseCode() + ')' };
+  const lines = res.getContentText('UTF-8').split('\n');
+  const age = (now - new Date(lines[0].trim().replace(' ', 'T') + ':00+09:00')) / 3600000;
+  if (!(age < 30)) return { n: 0, note: '(탭 중계 ' + (isNaN(age) ? '시각 모름' : Math.round(age) + '시간 묵음') + ')' };
+  const relay = {};
+  lines.slice(1).forEach(l => { const p = l.split(','); if (p.length === 3) (relay[p[0]] = relay[p[0]] || []).push([p[1], Number(p[2])]); });
+  // 캐시가 없는 종목: 중계가 온전히 덮는 달(창 시작 다음 달)부터만 바꾸고 그 앞 달은 야후 값을 둔다(rows.fromYm).
+  const st = new Date(now.getTime() - (age * 3600000) - 72 * 86400000);
+  const fromYm = Utilities.formatDate(new Date(st.getFullYear(), st.getMonth() + 1, 1), 'Asia/Seoul', 'yyyy-MM');
+  let n = 0, part = 0;
+  miss.forEach(t => {
+    const isin = _krIsin(t), c = cache[isin];
+    if (!c && !relay[isin]) return;
+    const byStd = {};
+    (c ? JSON.parse(c[0]) : []).concat(relay[isin] || []).forEach(([std, amt]) => { if (amt > 0) byStd[std] = amt; });
+    let rows = Object.keys(byStd).sort().map(std => ({ std: std, amt: byStd[std] }));
+    if (!c) { rows = rows.filter(r => _exYmOfStd(r.std) >= fromYm); rows.fromYm = fromYm; part++; }
+    if (rows.length) { got[t] = rows; n++; }
+  });
+  return { n: n, note: '(탭 중계 ' + Math.round(age) + '시간 전' + (part ? ', 캐시 없어 ' + fromYm + '부터만 ' + part : '') + ')' };
+}
 // 기준일 → 분배락 달(yyyy-MM). 분배락일 = 기준일 전 마지막 거래일(주말·KR_HOLIDAYS·1/1·12/31 건너뜀).
 function _exDayOfStd(std) {
   const d = new Date(Number(std.slice(0, 4)), Number(std.slice(4, 6)) - 1, Number(std.slice(6, 8)));
@@ -6422,20 +6463,25 @@ function buildPerfScores() {
     const krSyms = syms.concat(benchSyms).filter((s, i, a) => /\.KS$/.test(s) && a.indexOf(s) === i
       && data[s] && !data[s].noDist && !data[s].distSrc);
     const sbDist = _seibroDistByTicker(krSyms.map(s => s.replace(/\.KS$/, '')));
+    const sbDirect = Object.keys(sbDist).length;
+    let sbRelay = { n: 0, note: '' };
+    try { sbRelay = _seibroDistFallback(krSyms.map(s => s.replace(/\.KS$/, '')), sbDist); } catch (e) { console.log('  분배캐시·중계 실패 — ' + e); }
     krSyms.forEach(s => {
       const rows = sbDist[s.replace(/\.KS$/, '')];
       if (!rows) return;
       const m = data[s].months;
-      Object.keys(m).forEach(k => { m[k].dist = 0; });
+      Object.keys(m).forEach(k => { if (!rows.fromYm || k >= rows.fromYm) m[k].dist = 0; });
       rows.forEach(r => { const ym = _exYmOfStd(r.std); if (!m[ym]) m[ym] = { close: null, dist: 0 }; m[ym].dist += r.amt; });
       data[s].distSrc = '예탁결제원';
     });
-    console.log('  분배금 예탁결제원 ' + Object.keys(sbDist).length + '/' + krSyms.length + '종목(나머지는 야후)');
+    const sbAll = Object.keys(sbDist).length;
+    console.log('  분배금 예탁결제원 직접 ' + sbDirect + ' + 캐시·탭중계 ' + sbRelay.n + ' / ' + krSyms.length + '종목(나머지는 야후) ' + sbRelay.note);
     // 예탁결제원이 통째로 막히면 야후로 조용히 돌아가 빠진 회차가 다시 생긴다 → 하루 한 번 알린다(국내 ETF 는 보통 35종목 넘게 잡힌다)
-    if (krSyms.length >= 20 && Object.keys(sbDist).length < krSyms.length / 2) {
+    // 2026-12-16: 직접 조회가 막혀도 탭 중계(seibro_dist.txt)로 채웠으면 알리지 않는다 — 둘 다 안 될 때만.
+    if (krSyms.length >= 20 && sbAll < krSyms.length / 2) {
       const lg = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
-      if (_addAlert(lg, '월별성과', '분배원본', '예탁결제원 분배 ' + Object.keys(sbDist).length + '/' + krSyms.length + '종목 — 야후로 대신 계산(회차 빠질 수 있음)', '경고', true))
-        sendKakaoMemo('⚠️ 월별 성과: 예탁결제원 분배 조회 실패(' + Object.keys(sbDist).length + '/' + krSyms.length + ') — 야후 값으로 계산함');
+      if (_addAlert(lg, '월별성과', '분배원본', '예탁결제원 분배 ' + sbAll + '/' + krSyms.length + '종목(직접 ' + sbDirect + ', 중계 ' + sbRelay.n + ') — 야후로 대신 계산(회차 빠질 수 있음) ' + sbRelay.note, '경고', true))
+        sendKakaoMemo('⚠️ 월별 성과: 예탁결제원 분배 조회 실패(직접 ' + sbDirect + '·탭 중계 ' + sbRelay.n + '/' + krSyms.length + ') — 야후 값으로 계산함 ' + sbRelay.note);
     }
 
     // NAV: 이력이 없어 이번 달 값을 매일 덮어 써 둔다(월말에 마지막 값이 남는다)
