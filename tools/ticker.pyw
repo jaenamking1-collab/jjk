@@ -959,7 +959,6 @@ root = tk.Tk()
 root.overrideredirect(True)
 root.attributes("-topmost", cfg["topmost"])
 root.geometry("+40+40")
-SCALE = root.call("tk", "scaling")    # 시작 때 글자 배율 — 화면 배율이 바뀌어도 이 값으로 되돌린다
 
 # 바탕과 글자를 창 두 개로 나눈다. Tk의 투명도(-alpha)는 창 전체에 걸려서 한 창에 두면
 # 바탕을 흐리게 할 때 글자까지 같이 사라진다. 그래서 바탕은 back 창이 alpha로 그리고,
@@ -1273,24 +1272,6 @@ def schedule(sec):
     if timer:
         root.after_cancel(timer)
     timer = root.after(int(sec * 1000), refresh)
-
-
-def keep_shape():
-    """화면 배율이 바뀌면(모니터 절전·원격·해상도 변경) 윈도우가 창 크기를 고정하고 글자 배율도
-    바꿔, 오른쪽이 잘리고 아래가 비며 글자가 작아졌다(2026-12-15 사용자 캡처). 5초마다 되돌린다."""
-    try:
-        if abs(float(root.call("tk", "scaling")) - float(SCALE)) > 0.01:
-            root.call("tk", "scaling", SCALE)
-            build()
-        if root.winfo_ismapped():
-            root.update_idletasks()
-            if (abs(root.winfo_width() - root.winfo_reqwidth()) > 2
-                    or abs(root.winfo_height() - root.winfo_reqheight()) > 2):
-                root.geometry("")        # 고정된 크기를 풀어 내용에 맞게
-                sync_back()
-    except Exception:
-        pass
-    root.after(5000, keep_shape)
 
 
 def refresh():
@@ -1874,5 +1855,4 @@ if cfg["hidden"]:
 tab_btn.config(text="◀" if cfg["hidden"] else "▶")
 place_panel()
 root.after(2000, place_panel)             # 시세가 채워지면 크기가 바뀌므로 한 번 더
-root.after(5000, keep_shape)
 root.mainloop()
