@@ -11,6 +11,16 @@
 <link rel="icon" href="ticker-192.png">
 <link rel="apple-touch-icon" href="ticker-192.png">
 <title>시세</title>
+<script>
+// 폰이 '데스크톱 사이트'로 열면 폭을 980px로 잡아 글자가 작아지고 오른쪽이 잘렸다(2026-12-15 사용자 캡처).
+// 화면 폭(screen.width)보다 창 폭이 크게 잡히면 그 비율만큼 확대해 폰 폭으로 되돌린다.
+function fitPhone(){
+  const s = screen.width, w = innerWidth;
+  document.documentElement.style.zoom =
+    (s && s < 600 && w > s * 1.2 && matchMedia('(pointer:coarse)').matches) ? String(w / s) : '';
+}
+fitPhone(); addEventListener('resize', fitPhone);
+</script>
 <!--
   휴대폰용 시세 화면. PC 위젯(tools/ticker.pyw)의 모양과 규칙을 그대로 옮겼다.
   시세는 Apps Script 중계(ticker_relay.gs)가 받아 준다 — 휴대폰 브라우저는 빗썸·야후·네이버에
