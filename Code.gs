@@ -1550,9 +1550,9 @@ function attachDistHistory(source, payload, rows) {
     // 2회차만 붙이면 그 두 달 전 월중이 빠져 공개 페이지 지난달 표가 '공시 전'으로 비고 smoke 경고가 매달 1일에 났다
     // (2026-11-01·12-01 '지난달 KODEX 10월 월중 빠짐'). 1~5일은 4회차(두 달치)를 붙인다.
     const keepN = parseInt(Utilities.formatDate(new Date(), 'Asia/Seoul', 'd'), 10) <= 5 ? 4 : 2;
+    const histItems = [];
     hist.slice(0, keepN).forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
-      p.items = _tidyRound(p.items);   // 지난 회차 캐시에 굳은 중복·빈 분배락일 정리
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
         const key = keyOf(it, sched);
@@ -1561,9 +1561,11 @@ function attachDistHistory(source, payload, rows) {
         const copy = JSON.parse(JSON.stringify(it));
         copy.sched = sched;
         copy.hist = true;
-        out.items.push(copy);
+        histItems.push(copy);
       });
     });
+    // 지난 회차 캐시에 굳은 중복·빈 분배락일 정리 — 같은 회차가 캐시 여러 줄에 나뉘어 있어 **합친 뒤에** 한다(2026-12-16)
+    _tidyRound(histItems).forEach(it => out.items.push(it));
     out.items = _dropJunkItems(out.items);   // 옛 회차 캐시에 굳은 쓰레기 행 제거
     _attachPrevAmount(out, hist.slice(0, 8));
     return out;
@@ -1584,7 +1586,6 @@ function getDistributionMonth(m) {
     const items = [], seen = new Set();
     rs.forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
-      p.items = _tidyRound(p.items);   // 같은 회차 중복·빈 분배락일 정리(attachDistHistory 와 같게)
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
         const md = _mdOfSched(sched['기준일'] || sched['지급일']);
@@ -1598,7 +1599,7 @@ function getDistributionMonth(m) {
         items.push(copy);
       });
     });
-    const out = { items: _dropJunkItems(items) };
+    const out = { items: _dropJunkItems(_tidyRound(items)) };   // 캐시 여러 줄을 합친 뒤 중복·빈 분배락일 정리(attachDistHistory 와 같게)
     _attachPrevAmount(out, rs);
     out.items.forEach(it => { it.hist = true; });          // 화면은 지난 회차로 다룬다(현재 공지와 섞이지 않게)
     sources[s] = out;
