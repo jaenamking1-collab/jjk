@@ -174,7 +174,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=7"></script>
+<script src="calc.js?v=8"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -603,6 +603,21 @@ function viewDash() {
   const ranked = D.holdings.map(h => ({ h, c: calcHolding(h) }))
     .filter(x => x.c.invest > 0)
     .sort((a,b) => (b.c.pl/b.c.invest) - (a.c.pl/a.c.invest));
+  // 요약 다섯 칸 — PC 대시보드(portfolio.html loadDashboard ②③)와 같은 값·같은 순서(2026-12-16 사용자: 순서는 PC처럼)
+  let costAll = 0, valued = 0;
+  D.holdings.forEach(h => { const c = calcHolding(h); costAll += c.invest; valued += c.value; });
+  const dPl = valued - costAll, live = Object.keys(D.priceMap || {}).length > 0;
+  const annualActual = M.actual.reduce((a, b) => a + b, 0);
+  const stats = `<div class="card"><div class="stats">
+      <div><div class="k">총매입</div><div class="v">${won(costAll)}</div></div>
+      <div><div class="k">평가금액</div><div class="v">${valued ? won(valued) : '-'}</div>
+        <div style="font-size:11px;font-family:var(--mono);color:${dPl >= 0 ? 'var(--red)' : 'var(--accent)'}">${live
+          ? `${sign(dPl)} (${dPl >= 0 ? '+' : ''}${(costAll > 0 ? dPl / costAll * 100 : 0).toFixed(1)}%)` : '현재가 없음'}</div></div>
+      <div><div class="k">연간 분배금</div><div class="v" style="color:var(--green)">${won(annualActual)}</div><div style="font-size:11px">확정 입력분</div></div>
+      <div><div class="k">예상 연간분배금</div><div class="v" style="color:#3b82f6">${won(M.annual)}</div><div style="font-size:11px">12개월 투영</div></div>
+      <div><div class="k">연 분배율</div><div class="v" style="color:var(--accent)">${(costAll > 0 ? M.annual / costAll * 100 : 0).toFixed(2)}%</div><div style="font-size:11px">총매입 대비</div></div>
+    </div></div>`;
+
   const rankRow = x => `<div class="dv" style="grid-template-columns:1fr auto">
       <div style="min-width:0"><b style="font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.h.name || x.h.ticker)}</b>
         <span style="font-size:10px;color:var(--text);display:block">${esc(((D.accounts.find(a => a.id === x.h.account_id) || {}).name) || '')}</span>
@@ -636,6 +651,8 @@ function viewDash() {
       </div>
     </div>
 
+    ${stats}
+
     <div class="card">
       <div class="card-hd" style="background:#475569">${D.year}년 월별 분배금
         <span style="float:right;font-family:var(--mono)">${won(MC.annual)}</span></div>
@@ -654,7 +671,292 @@ function viewDash() {
     <div class="card"><div class="card-hd" style="background:#059669">수익률 상위 5</div>
       ${ranked.slice(0,5).map(rankRow).join('') || '<div class="empty">데이터 없음</div>'}</div>
     <div class="card"><div class="card-hd" style="background:#b42318">수익률 하위 5</div>
-      ${ranked.slice(-5).reverse().map(rankRow).join('') || '<div class="empty">데이터 없음</div>'}</div>`;
+      ${ranked.slice(-5).reverse().map(rankRow).join('') || '<div class="empty">데이터 없음</div>'}</div>
+
+    <div class="card"><div class="card-hd" style="background:#7c3aed">📈 계좌별 누적 수익률</div>
+      <div style="padding:11px 13px">
+        <div style="display:flex;gap:6px;margin-bottom:4px">${[['day','일'],['month','월'],['year','연']].map(([m,l]) => {
+          const on = _plMode === m;
+          return `<button onclick="setPlMode('${m}')" style="flex:1;padding:7px 0;border-radius:8px;font-size:13px;border:1px solid ${on?'var(--accent)':'#d6dbe6'};background:${on?'var(--accent)':'#fff'};color:${on?'#fff':'var(--text)'};font-weight:${on?700:500}">${l}</button>`; }).join('')}
+          <button onclick="loadPortfolioLog(true)" style="padding:7px 12px;border-radius:8px;border:1px solid #d6dbe6;background:#fff">🔄</button></div>
+        <div style="font-size:11px;margin-bottom:8px">좌우로 끌어 지난 날 보기 · 두 번 눌러 처음으로</div>
+        <div id="plBox" style="touch-action:pan-y">${plChartHtml()}</div>
+      </div>
+    </div>`;
+}
+
+// ── 계좌별 누적 수익률 (2026-12-16 사용자: "PC 대시보드 그래프가 앱에 안 보여, 순서는 PC처럼") ──
+// PC portfolio.html 의 loadPortfolioLog·loadPlCash·renderPlChart 와 **같은 계산**이다. 한쪽을 고치면 다른 쪽도 같이 고친다.
+// 값 = 그날 보유 평가액(수익로그, 하루 중 가장 늦은 슬롯) + 기준일(Calc.SCORECARD_ASOF) 뒤 현금(분배금 기준월 +, 매수 −, 매도 +, 외부입금).
+let _plLog = null, _plCash = null, _plMode = 'day', _plSpan = null, _plOffset = 0, _plLoading = false;
+function setPlMode(m) { _plMode = m; _plSpan = null; _plOffset = 0; if (view === 'dash') render(); }
+function paintPl() { const el = document.getElementById('plBox'); if (el) el.innerHTML = plChartHtml(); }
+async function loadPortfolioLog(force) {
+  if (_plLoading || (_plLog && !force)) return;
+  _plLoading = true;
+  if (force) { _plLog = null; paintPl(); }
+  try {
+    const data = await api({ action: 'getPortfolioLog' });
+    _plLog = (data && data.items) ? data : { items: [] };
+    paintPl();
+    loadPlCash().then(c => { if (c) { _plCash = c; paintPl(); } }).catch(() => {});   // 현금(분배금·매매)은 받는 대로 덧그린다
+  } catch (e) { _plLog = { items: [], err: true }; paintPl(); }
+  _plLoading = false;
+}
+
+// 외부 입금·출금 → [{acc, date, amt}] — portfolio.html extDepEvents 와 같다(기준일 뒤 것만, 계좌는 이름으로).
+function extDepEvents(deps) {
+  const key = s => String(s || '').replace(/\s/g, ''), accs = D.accounts.map(a => ({ k: key(a.name), id: a.id.toString() }));
+  const idOf = nm => { const k = key(nm), hit = accs.find(a => a.k === k); if (hit) return hit.id;
+    const pre = accs.filter(a => a.k.startsWith(k)); return pre.length === 1 ? pre[0].id : null; };
+  return (Array.isArray(deps) ? deps : []).map(d => ({ acc: idOf(d.account), date: String(d.date).slice(0, 10), amt: +d.amount || 0 }))
+    .filter(d => d.acc && d.amt && d.date > Calc.SCORECARD_ASOF);
+}
+
+async function loadPlCash() {
+  const START = Calc.SCORECARD_ASOF;
+  const [hlog, sum, extDeps, distM] = await Promise.all([
+    api({ action: 'getHoldingLog' }).catch(() => ({})),
+    api({ action: 'getAccountSummary' }).catch(() => []),
+    api({ action: 'getExtDeposits' }).catch(() => []),
+    api({ action: 'getDistributionMonth', m: +START.slice(5, 7) }).catch(() => ({}))   // 기준일 달의 월말 회차 판정용
+  ]);
+  const divs = D.divsAll;
+  const er = D.rate || 1400, krw = (v, cur, r) => cur === 'USD' ? v * (r || er) : v;
+  const accName = {}; D.accounts.forEach(a => accName[a.id.toString()] = a.name);
+  const px = {}; Object.entries(D.priceMap || {}).forEach(([t, v]) => { v = parseFloat(v); if (v) px[t] = v; });
+  const ev = {}; const add = (accId, date, amt, kind) => { const n = accName[String(accId)]; if (n && amt) (ev[n] = ev[n] || []).push({ date, amt, kind }); };
+  // 매매 — 같은 날 같은 종목 여러 줄은 입력 수정이라 마지막 값만
+  const iso = d => { d = String(d || ''); if (/^\d{4}-\d\d-\d\d/.test(d)) return d.slice(0, 10);
+    const t = new Date(d); return isNaN(t) ? d : t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+  const rows = ((hlog && hlog.items) || []).map(r => Object.assign({}, r, { day: iso(r.date) })).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+  const lastOf = {}; rows.forEach((r, i) => lastOf[r.holding_id + '|' + r.day] = i);
+  const at = {}, tkOf = {};
+  rows.filter((r, i) => lastOf[r.holding_id + '|' + r.day] === i).forEach(r => {
+    const p = at[r.holding_id]; at[r.holding_id] = r; tkOf[r.holding_id] = String(r.ticker || '').trim().toUpperCase();
+    if (r.day <= START || r.kind === 'base') return;
+    const pq = p ? +p.quantity : 0, pa = p ? +p.avg_price : 0, q = +r.quantity, a = +r.avg_price;
+    if (q > pq) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), 'buy');
+    else if (q < pq) add(r.account_id, r.day, krw((pq - q) * (px[tkOf[r.holding_id]] || pa), r.currency), 'sell');
+    else if (/^(F|B|D|CASH)-/i.test(tkOf[r.holding_id]) && q * a !== pq * pa) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), q * a > pq * pa ? 'buy' : 'sell');
+  });
+  // 다시 등록한 기록은 매매가 아니다 — 그날 수익로그 값이 매매만큼 같은 방향으로(40% 이상) 움직였을 때만 매매로 친다
+  const dayVal = {};
+  ((_plLog && _plLog.items) || []).forEach(it => { const n = it.account_name, d = iso(it.date), sl = Number(it.slot) || 16;
+    const o = (dayVal[n] = dayVal[n] || {}); if (!o[d] || sl >= o[d].sl) o[d] = { v: +it.value || 0, sl }; });
+  const skipped = {};
+  Object.keys(ev).forEach(n => {
+    const byDay = {}; ev[n].forEach(e => { byDay[e.date] = (byDay[e.date] || 0) + e.amt; });
+    const dv = dayVal[n] || {}, ds = Object.keys(dv).sort();
+    const bad = new Set(Object.keys(byDay).filter(d => {
+      const prev = ds.filter(x => x < d).pop(), cur = ds.filter(x => x <= d).pop();
+      if (!prev || !cur || cur === prev) return true;
+      const moved = dv[cur].v - dv[prev].v, trade = -byDay[d];
+      return !(Math.sign(moved) === Math.sign(trade) && Math.abs(moved) >= 0.4 * Math.abs(trade));
+    }));
+    skipped[n] = ev[n].filter(e => bad.has(e.date)).length;
+    ev[n] = ev[n].filter(e => !bad.has(e.date));
+  });
+  // 분배금 — 기준월 말일(이번 달이면 오늘)에. 기준일 달은 월말 회차만, 이번 달 뒤의 달은 뺀다.
+  const lateTk = new Set();
+  Object.values((distM && distM.sources) || {}).forEach(v => (v.items || []).forEach(it => {
+    const t = String((it.sched || {})['기준일'] || '');
+    const x = t.match(/\d{4}[.\-\/]\d{1,2}[.\-\/](\d{1,2})/) || t.match(/\d{1,2}월\s*(\d{1,2})일/) || t.match(/^\d{1,2}\/(\d{1,2})/);
+    if (x && +x[1] > 20) lateTk.add(String(it.ticker || '').trim().toUpperCase());
+  }));
+  const now = new Date(), tdy = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  const hById = {}; D.holdings.forEach(h => hById[h.id.toString()] = h);
+  (divs || []).forEach(d => {
+    const amt = parseFloat(d.amount) || 0; if (!amt) return;
+    const h = hById[String(d.holding_id)], accId = h ? h.account_id : (at[d.holding_id] || {}).account_id;
+    const tk = h ? String(h.ticker || '').trim().toUpperCase() : tkOf[d.holding_id];
+    const y = +d.year, m = +d.month, ym = y + '-' + String(m).padStart(2, '0');
+    if (ym < START.slice(0, 7) || ym > tdy.slice(0, 7)) return;
+    if (ym === START.slice(0, 7) && !lateTk.has(tk) && !Calc.SCORECARD_LATE_PAID.has(d.holding_id + '|' + ym)) return;
+    const end = ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0');
+    add(accId, end < tdy ? end : tdy, krw(amt, d.currency, parseFloat(d.rate)), 'div');
+  });
+  extDepEvents(extDeps).forEach(d => add(d.acc, d.date, d.amt, 'dep'));
+  // 기준일 예수금으로 '산 만큼 돈이 있었나' 검사
+  const startCash = {}; (sum || []).forEach(s => { const n = accName[String(s.account_id)]; if (n) startCash[n] = (+s.cash || 0) + (+s.cash_usd || 0) * er; });
+  const info = {};
+  Object.keys(ev).forEach(n => {
+    const inFirst = e => (e.kind === 'div' || e.kind === 'dep') ? 0 : 1;
+    ev[n].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : inFirst(a) - inFirst(b));
+    let c = 0, lo = 0; ev[n].forEach(e => { c += e.amt; lo = Math.min(lo, (startCash[n] || 0) + c); });
+    info[n] = { cum: c, short: lo < 0 ? -lo : 0, div: ev[n].filter(e => e.kind === 'div').reduce((t, e) => t + e.amt, 0), skip: skipped[n] || 0 };
+  });
+  return { ev, info, start: START };
+}
+
+// 좌우로 끌면 지난 날로(PC 의 드래그와 같다). 화면을 다시 그려도 남도록 문서에 한 번만 붙인다.
+(function bindPlDrag() {
+  let drag = null;
+  const box = e => e.target && e.target.closest ? e.target.closest('#plBox') : null;
+  document.addEventListener('pointerdown', e => { const el = box(e); if (el && _plLog) drag = { el, x: e.clientX, acc: 0 }; });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const ppp = drag.el.clientWidth / Math.max(_plSpan || 10, 1);   // 점 하나당 픽셀
+    drag.acc += e.clientX - drag.x; drag.x = e.clientX;
+    if (Math.abs(drag.acc) >= ppp) { const s = Math.trunc(drag.acc / ppp); _plOffset += s; drag.acc -= s * ppp; paintPl(); }
+  });
+  const end = () => { drag = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('dblclick', e => { if (box(e)) { _plSpan = null; _plOffset = 0; paintPl(); } });
+})();
+
+function plChartHtml() {
+  const msg = t => `<div class="empty" style="padding:20px">${t}</div>`;
+  if (!_plLog) { loadPortfolioLog(); return msg('불러오는 중…'); }
+  if (!_plLog.items.length) return msg(_plLog.err ? '불러오기 실패 — 🔄 를 눌러 주세요' : '데이터 없음');
+  const toISO = d => {
+    if (!d) return '';
+    const s = d.toString().trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const dt = new Date(s);   // toISOString 은 UTC 라 KST 자정 데이터가 전날로 밀린다 → 로컬 연월일로
+    if (!isNaN(dt)) return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    return s;
+  };
+  const getKey = d => { const i = toISO(d); return _plMode === 'day' ? i.slice(0, 10) : _plMode === 'month' ? i.slice(0, 7) : i.slice(0, 4); };
+  const fmt억 = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억' : v >= 1e4 ? Math.round(v / 1e4) + '만' : Math.round(v).toLocaleString();
+  const fmtX = k => { const p = String(k || '').split('-');
+    return _plMode === 'day' ? (p[2] ? String(parseInt(p[2])) : '') : _plMode === 'month' ? (p[1] ? parseInt(p[1]) + '월' : '') : k; };
+
+  // 하루 여러 슬롯 중 가장 늦은 것이 그날 값(종가 16 이 확정)
+  const byAcc = {};
+  _plLog.items.forEach(it => {
+    const acc = it.account_name || it.account_id, k = getKey(it.date), v = parseFloat(it.value) || 0, slot = Number(it.slot) || 16, iso = toISO(it.date);
+    const o = byAcc[acc] = byAcc[acc] || {}, prev = o[k];
+    if (!prev || iso > prev._d || (iso === prev._d && slot > prev._slot)) o[k] = { v, _d: iso, _slot: slot };
+  });
+  if (_plCash) Object.keys(byAcc).forEach(acc => {
+    const es = _plCash.ev[acc]; if (!es) return;
+    Object.values(byAcc[acc]).forEach(c => { c.v += es.reduce((t, e) => t + (e.date <= c._d ? e.amt : 0), 0); });
+  });
+  let allKeys = [...new Set(_plLog.items.map(it => getKey(it.date)))].sort();
+  if (_plMode === 'day') allKeys = allKeys.filter(k => { const g = new Date(k + 'T00:00:00').getDay(); return g !== 0 && g !== 6; });
+  const maxN = _plMode === 'day' ? 22 : _plMode === 'month' ? 24 : 10;
+  const span = Math.max(4, Math.min(_plSpan || maxN, allKeys.length)); _plSpan = span;
+  const off = Math.max(0, Math.min(_plOffset, allKeys.length - span)); _plOffset = off;
+  const end = allKeys.length - off, keys = allKeys.slice(Math.max(0, end - span), end);
+  if (!keys.length) return msg('데이터 없음');
+
+  const COLORS = { '재남 키움 일반계좌':'#3b82f6', '재남 미래에셋 일반계좌':'#0ea5e9', '재남 키움 ISA':'#1d4ed8', '재남 키움 연금저축':'#6366f1',
+    '은경 미래에셋 일반계좌':'#db2777', '은경 키움 일반계좌':'#e11d48', '은경 미래에셋 ISA':'#9d174d', '은경 미래에셋 연금저축':'#be185d' };
+
+  // 선 그래프 한 장. 폰 폭(약 340px)에서 글자가 읽히게 viewBox 를 360 으로 잡는다(PC 는 700·300).
+  const svgOf = (pts, estIdx, o) => {
+    const valid = pts.filter(v => v != null);
+    if (!valid.length) return '';
+    const W = 360, H = o.H, P = { t: 12, r: 12, b: 20, l: 44 }, cW = W - P.l - P.r, cH = H - P.t - P.b, fs = 9;
+    const minV = Math.min(...valid) * 0.998, maxV = Math.max(...valid) * 1.002, range = (maxV - minV) || 1;
+    const toX = i => P.l + (i / (keys.length - 1 || 1)) * cW, toY = v => P.t + cH - ((v - minV) / range) * cH;
+    const yLines = Array.from({ length: 5 }, (_, i) => minV + (maxV - minV) * i / 4).map(v =>
+      `<line x1="${P.l}" y1="${toY(v).toFixed(1)}" x2="${W - P.r}" y2="${toY(v).toFixed(1)}" stroke="var(--border)" stroke-width=".5" stroke-dasharray="3,3"/>`
+      + `<text x="${P.l - 4}" y="${(toY(v) + 3).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--text3)">${fmt억(v)}</text>`).join('');
+    const xStep = Math.max(1, Math.ceil(keys.length / 7));
+    const xSvg = keys.map((k, i) => (i % xStep === 0 || i === keys.length - 1)
+      ? `<text x="${toX(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${fs + 1}" fill="var(--text3)">${fmtX(k)}</text>` : '').join('');
+    const mSep = _plMode !== 'day' ? '' : keys.map((k, i) => (i > 0 && k.slice(0, 7) !== keys[i - 1].slice(0, 7))
+      ? `<line x1="${toX(i).toFixed(1)}" y1="${P.t}" x2="${toX(i).toFixed(1)}" y2="${H - P.b}" stroke="var(--border)" stroke-dasharray="2,3"/>` : '').join('');
+    const mWm = _plMode !== 'day' ? '' : (() => { const seg = {}; keys.forEach((k, i) => (seg[k.slice(0, 7)] = seg[k.slice(0, 7)] || []).push(i));
+      return Object.entries(seg).map(([mo, ix]) => `<text x="${toX((ix[0] + ix[ix.length - 1]) / 2).toFixed(1)}" y="${(P.t + cH / 2).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="22" font-weight="800" fill="var(--text3)" fill-opacity="0.15">${parseInt(mo.slice(5))}월</text>`).join(''); })();
+    const yWm = _plMode === 'year' ? '' : `<text x="${(P.l + W - P.r) / 2}" y="${H - 3}" text-anchor="middle" font-size="16" font-weight="800" fill="var(--text3)" fill-opacity="0.12">${(keys[keys.length - 1] || '').slice(0, 4)}년</text>`;
+    let seg = [], path = '';
+    const flush = () => { if (seg.length > 1) path += `<polyline points="${seg.join(' ')}" fill="none" stroke="${o.color}" stroke-width="${o.sw}" stroke-linejoin="round"/>`; seg = []; };
+    pts.forEach((v, i) => { if (v == null) flush(); else seg.push(`${toX(i).toFixed(1)},${toY(v).toFixed(1)}`); });
+    flush();
+    const li = pts.reduceRight((f, v, i) => f != null ? f : (v != null ? i : null), null);
+    if (li != null) path += `<circle cx="${toX(li).toFixed(1)}" cy="${toY(pts[li]).toFixed(1)}" r="3.5" fill="${o.prov ? '#fff' : o.color}" stroke="${o.color}" stroke-width="${o.prov ? 1.5 : 0}"/>`;
+    // 직전 값으로 이은 날은 속 빈 원(실제 기록 아님)
+    path += [...estIdx].map(i => pts[i] != null ? `<circle cx="${toX(i).toFixed(1)}" cy="${toY(pts[i]).toFixed(1)}" r="2.8" fill="#fff" stroke="${o.color}" stroke-width="1.2"/>` : '').join('');
+    // 금액 라벨(총합계만) — PC 와 같은 순서로 자리를 준다: 마지막 → 최고·최저 → 꺾임 → 나머지, 겹치면 버림
+    let lbl = '';
+    if (o.labels) {
+      const vi = pts.map((v, i) => ({ v, i })).filter(x => x.v != null), vs = vi.map(x => x.v);
+      const fmtPt = v => v >= 1e8 ? (v / 1e8).toFixed(3) + '억' : fmt억(v);
+      const GAP = Math.max(...vi.map(x => fmtPt(x.v).length)) * 4.3 + 6;
+      const bend = j => j === 0 ? (vi[1] ? vi[1].v < vi[0].v : true) : j === vi.length - 1 ? vi[j].v >= vi[j - 1].v : vi[j].v - vi[j - 1].v > 0;
+      const isBend = j => j === 0 || j === vi.length - 1 || ((vi[j].v - vi[j - 1].v > 0) !== (vi[j + 1].v - vi[j].v > 0));
+      const order = [vi.length - 1, vs.indexOf(Math.max(...vs)), vs.indexOf(Math.min(...vs))]
+        .concat(vi.map((x, j) => j).filter(isBend)).concat(vi.map((x, j) => j));
+      const placed = [];
+      order.forEach(j => { if (placed.some(q => q.j === j)) return; const x = toX(vi[j].i);
+        if (placed.some(q => Math.abs(toX(vi[q.j].i) - x) < GAP)) return; placed.push({ j, peak: bend(j) }); });
+      placed.sort((a, b) => a.j - b.j).forEach(({ j, peak }) => { const x = vi[j], last = j === vi.length - 1;
+        lbl += `<text x="${toX(x.i).toFixed(1)}" y="${(toY(x.v) + (peak ? -7 : 13)).toFixed(1)}" text-anchor="middle" font-size="${last ? 9 : 8}" font-weight="${last ? 700 : 600}" fill="${last ? o.color : 'var(--text2)'}">${fmtPt(x.v)}</text>`; });
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">${yWm}${mWm}${yLines}${mSep}${xSvg}${path}${lbl}</svg>`;
+  };
+
+  // 지금 평가액·원금 — 계좌 머리글을 홈 화면 손익과 같게(PC 의 _dashAcc 와 같은 식)
+  const live = Object.keys(D.priceMap || {}).length > 0, perAcc = {};
+  let tV = 0, tC = 0;
+  D.holdings.forEach(h => { const c = calcHolding(h); tV += c.value; tC += c.invest;
+    const a = D.accounts.find(x => x.id === h.account_id); if (a) { const o = perAcc[a.name] = perAcc[a.name] || { v: 0, c: 0 }; o.v += c.value; o.c += c.invest; } });
+  const pc = v => v >= 0 ? 'var(--red)' : 'var(--accent)', sg = v => (v >= 0 ? '+' : '') + Math.round(v).toLocaleString();
+
+  const accCard = (acc, color, bg) => {
+    const dataMap = byAcc[acc] || {}, dKeys = Object.keys(dataMap).sort(), dFirst = dKeys[0], dLast = dKeys[dKeys.length - 1];
+    const estIdx = new Set(); let carry = null;
+    const pts = keys.map((k, i) => { if (dataMap[k]) return (carry = dataMap[k].v);
+      if (!dFirst || k < dFirst || k > dLast || carry == null) return null; estIdx.add(i); return carry; });
+    const valid = pts.filter(v => v != null); if (!valid.length) return '';
+    const li = pts.reduceRight((f, v, i) => f != null ? f : (v != null ? i : null), null), lv = pts[li];
+    const prov = _plMode === 'day' && ((dataMap[keys[li]] || {})._slot || 16) < 16;
+    const ci = _plCash && _plCash.info[acc], da = live ? perAcc[acc] : null;
+    const hv = da ? da.v + ((ci || {}).cum || 0) : lv, hp = da ? da.v - da.c : null, diff = lv - valid[0];
+    const from = fmtX(keys[0]) + (_plMode === 'day' ? '일' : ''), s2 = _plCash ? _plCash.start.slice(5).replace('-', '/') : '';
+    return `<div style="background:${bg};border:1px solid ${color}33;border-radius:10px;padding:10px 11px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <b style="font-size:13px;color:${color}">${esc(acc.replace('재남 ', '').replace('은경 ', ''))}</b>
+        <b style="font-family:var(--mono);font-size:15px">${fmt억(hv)}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;font-family:var(--mono);margin:2px 0 3px">
+        ${hp != null ? `<span style="color:${pc(hp)}">손익 ${sg(hp)}</span>` : '<span></span>'}
+        <span style="color:${pc(diff)}">${from} 대비 ${diff >= 0 ? '+' : ''}${fmt억(diff)}</span></div>
+      ${ci ? `<div style="font-size:11px;margin-bottom:3px">${s2} 뒤 분배금 +${Math.round(ci.div).toLocaleString()} · 현금 ${sg(ci.cum)}${ci.skip ? ` · 다시 등록으로 보인 변동 ${ci.skip}건 제외` : ''}</div>` : ''}
+      ${ci && ci.short ? `<div style="font-size:11px;margin-bottom:3px;color:#b45309">⚠ 예수금보다 ${Math.round(ci.short).toLocaleString()} 더 매수 — 분배금 입력 누락?</div>` : ''}
+      ${svgOf(pts, estIdx, { H: 150, color, sw: 1.8, prov })}</div>`;
+  };
+
+  // 총합계 — 한 계좌라도 빠진 날은 그 계좌의 직전 값으로 잇고(추정, 속 빈 원) 구간 밖 계좌는 세지 않는다(PC 와 같다)
+  const recentKeys = allKeys.slice(-3), lastAll = allKeys[allKeys.length - 1], accSpan = {};
+  Object.keys(byAcc).forEach(a => { const ks = Object.keys(byAcc[a]).sort();
+    accSpan[a] = { first: ks[0], last: recentKeys.some(k => byAcc[a][k]) ? lastAll : ks[ks.length - 1] }; });
+  const estKeys = [];
+  const totalPts = keys.map(k => {
+    let s = 0, est = false;
+    for (const a of Object.keys(byAcc)) {
+      if (k < accSpan[a].first || k > accSpan[a].last) continue;
+      let cell = byAcc[a][k];
+      if (!cell) { const prevK = Object.keys(byAcc[a]).filter(x => x < k).sort().pop(); if (!prevK) return null; cell = byAcc[a][prevK]; est = true; }
+      s += cell.v;
+    }
+    if (est) estKeys.push(k);
+    return s || null;
+  });
+  const tValid = totalPts.filter(v => v != null);
+  const hTotal = live ? tV + (_plCash ? Object.values(_plCash.info).reduce((t, x) => t + x.cum, 0) : 0) : (tValid[tValid.length - 1] || 0);
+  const hPl = live ? tV - tC : (tValid[tValid.length - 1] || 0) - (tValid[0] || 0), hPct = live && tC > 0 ? (tV - tC) / tC * 100 : null;
+  const lastKey = keys[keys.length - 1]; let lastSlot = 0;
+  Object.values(byAcc).forEach(m => { if (m[lastKey]) lastSlot = Math.max(lastSlot, m[lastKey]._slot || 16); });
+  const notes = (_plMode === 'day' && lastSlot && lastSlot < 16 ? `<div style="font-size:11px;color:#d97706">${fmtX(lastKey)}일 ${lastSlot}:00 기준 · 종가(15:30) 확정 전</div>` : '')
+    + (estKeys.length ? `<div style="font-size:11px;color:#d97706">⚠️ ${estKeys.length === 1 ? fmtX(estKeys[0]) + (_plMode === 'day' ? '일' : '') : estKeys.length + '개 날짜'}은 일부 계좌 시세가 없어 직전 값으로 이었다(추정)</div>` : '');
+
+  const person = (who, accs, color, bg, hd) => {
+    const cards = accs.filter(a => byAcc[a]).map(a => accCard(a, COLORS[a], bg)).join('');
+    return cards ? `<div style="text-align:center;font-size:13px;font-weight:700;color:${color};background:${hd};border-radius:8px;padding:5px;margin:12px 0 8px">👤 ${who}</div>${cards}` : '';
+  };
+  return `<div style="border:1.5px solid #7c3aed55;border-radius:12px;padding:10px 11px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px">
+        <b style="font-size:13px;color:#7c3aed">📊 총합계</b>
+        <span style="font-family:var(--mono);font-size:17px;font-weight:700;color:#7c3aed">${fmt억(hTotal)}
+          <span style="font-size:11px;color:${pc(hPl)}">${sg(hPl)}${hPct != null ? ` (${hPct >= 0 ? '+' : ''}${hPct.toFixed(1)}%)` : ''}</span></span></div>
+      ${notes}
+      ${svgOf(totalPts, new Set(keys.map((k, i) => estKeys.includes(k) ? i : -1).filter(i => i >= 0)), { H: 200, color: '#7c3aed', sw: 2.5, labels: true })}
+    </div>
+    ${person('재남', ['재남 키움 일반계좌', '재남 키움 ISA', '재남 키움 연금저축'], '#1d4ed8', '#eff6ff', '#dbeafe')}
+    ${person('은경', ['은경 미래에셋 일반계좌', '은경 키움 일반계좌', '은경 미래에셋 ISA', '은경 미래에셋 연금저축'], '#9d174d', '#fdf2f8', '#fce7f3')}`;
 }
 
 // ── 은경 저축 ─────────────────────────────────────────

@@ -30,6 +30,7 @@ paths:
 
 - `portfolio.html` — the entire frontend (desktop). Redirects to `m.html` when the viewport is ≤768px unless `?pc=1` is present; the redirect sits in `<head>` so it runs before the password gate.
 - ⛔ **PC 화면(`portfolio.html`)에 기능·값을 넣으면 같은 턴에 모바일(`m.html`)에도 넣는다. 묻지 마라**(2026-10-06 사용자: *"모바일은 당연히 해야지 묻지도 마라"*). 마우스 롤오버(title)는 폰에서 안 보이니 모바일은 탭해서 펼치는 상세(`detail`)에 넣는다.
+  - **카드 순서도 PC 와 같게**(2026-12-16 사용자: *"순서는 pc처럼, 일관성이 있어야지"*). 폰 대시보드에 PC 의 요약 다섯 칸·계좌별 누적 수익률이 통째로 빠져 있었다. 폰 계좌 그래프(`m.html` `plChartHtml`·`loadPlCash`)는 PC `renderPlChart`·`loadPlCash` 와 같은 계산이라 **한쪽을 고치면 다른 쪽도** 고친다. 기준일 `SCORECARD_ASOF`·`SCORECARD_LATE_PAID` 는 `calc.js` 한 곳.
 - `m.html` — **phone-only frontend** (bottom tab bar; 홈 / 종목 / 분배금 / 더보기). Same backend, same actions, same origin — so it reuses the `jjk_pw_v1` password fingerprint and needs no separate login. Design: `docs/superpowers/specs/2026-08-13-mobile-view-design.md`.
   - ⚠️ 계산식은 `calc.js` 한 곳에 있다(PC·폰 공용, 2026-10-12). 서버는 평가금액/손익을 주지 않고 브라우저가 계산한다. 고치면 `node tools/calc_test.js` 를 돌리고,
     숫자를 일부러 바꿨으면 `--update` 로 정답을 갱신한다. 푸시마다 `calc-test.yml` 도 돈다. 공개 페이지(`dist_notice.html`)는 `calc.js` 를 쓰지 않는다.

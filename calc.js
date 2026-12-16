@@ -225,6 +225,14 @@ const Calc = (() => {
         : pc(a.v, a.invest) - pc(b.v, b.invest)));
   }
 
-  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort };
+  // 성적표·계좌 그래프의 기준일 — PC(portfolio.html)와 폰(m.html) 계좌 그래프가 같은 날을 쓰게 여기 하나만 둔다(2026-12-16).
+  // ⚠️ 거래내역을 새로 받아 두 시트를 다시 만들면 이 날짜를 그 거래내역의 마지막 날로 바꾼다.
+  const SCORECARD_ASOF = '2026-09-28';
+  // 기준일 달(9월)분인데 기준일 **뒤**(9/29~30)에 들어온 것 — 운용사 일정이 없는 개별 주식·리츠라 월말 회차로 못 가린다.
+  // 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙 9/30, 재남 키움 일반 SCHD 9/29 입금).
+  const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09', '1780296953100|2026-09']);
+
+  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort,
+           SCORECARD_ASOF, SCORECARD_LATE_PAID };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용
