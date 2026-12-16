@@ -1487,6 +1487,32 @@ function _dropJunkItems(items) {
   });
 }
 
+// 한 회차 목록 정리(2026-12-16 사용자 요청: KODEX 11월 월중이 지난달 표에 섞여 있었다).
+// 그림을 읽기(OCR) 전에 저장된 옛 줄과 다시 읽은 줄이 같은 회차 캐시에 함께 굳어
+//   ① 같은 종목이 두 벌(옛 '기준 11/10 지급 11/11' + 맞는 '기준 11/13 지급 11/17')
+//   ② 종목코드 없는 이름뿐인 중복 줄
+//   ③ 같은 기준일인데 분배락일만 빈 줄 이 남았다.
+// ① 같은 종목·회차·공시일이면 OCR 실측 > 칸이 더 찬 줄 하나만, ② 코드 있는 같은 이름이 있으면 이름뿐인 줄 버림,
+// ③ 같은 회차·기준일 줄의 분배락일로 채운다.
+function _tidyRound(items) {
+  const nm = x => String(x || '').replace(/\s+/g, '');
+  const F = ['공시일', '기준일', '분배락일', '지급일'];
+  const score = it => (it.sched && it.sched._ocr ? 10 : 0) + F.filter(k => it.sched && it.sched[k]).length;
+  const coded = new Set((items || []).filter(it => it.ticker).map(it => nm(it.name)));
+  const best = {}, order = [];
+  (items || []).forEach(it => {
+    if (!it.ticker && coded.has(nm(it.name))) return;                         // ②
+    const k = (it.ticker || nm(it.name)) + '|' + (it.cycle || '') + '|' + ((it.sched || {})['공시일'] || '');
+    if (!(k in best)) { best[k] = it; order.push(k); }
+    else if (score(it) > score(best[k])) best[k] = it;                        // ①
+  });
+  const out = order.map(k => best[k]);
+  const rak = {};
+  out.forEach(it => { const s = it.sched || {}; if (s['기준일'] && s['분배락일']) rak[(it.cycle || '') + '|' + s['기준일']] = s['분배락일']; });
+  out.forEach(it => { const s = it.sched; if (s && s['기준일'] && !s['분배락일']) { const r = rak[(it.cycle || '') + '|' + s['기준일']]; if (r) s['분배락일'] = r; } });   // ③
+  return out;
+}
+
 function attachDistHistory(source, payload, rows) {
   try {
     if (!payload || !payload.items) return payload;
@@ -1526,6 +1552,7 @@ function attachDistHistory(source, payload, rows) {
     const keepN = parseInt(Utilities.formatDate(new Date(), 'Asia/Seoul', 'd'), 10) <= 5 ? 4 : 2;
     hist.slice(0, keepN).forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
+      p.items = _tidyRound(p.items);   // 지난 회차 캐시에 굳은 중복·빈 분배락일 정리
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
         const key = keyOf(it, sched);
@@ -1557,6 +1584,7 @@ function getDistributionMonth(m) {
     const items = [], seen = new Set();
     rs.forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
+      p.items = _tidyRound(p.items);   // 같은 회차 중복·빈 분배락일 정리(attachDistHistory 와 같게)
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
         const md = _mdOfSched(sched['기준일'] || sched['지급일']);
