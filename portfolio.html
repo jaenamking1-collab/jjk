@@ -3567,6 +3567,8 @@ function renderPlChart() {
     '은경 키움 일반계좌':    '#e11d48',
     '은경 미래에셋 ISA':     '#9d174d',
     '은경 미래에셋 연금저축':'#be185d',
+    '재남 미래에셋 IRP':     '#0891b2',   // IRP 도 계좌별 그래프에(2026-12-16 사용자)
+    '은경 미래에셋 IRP':     '#c026d3',
   };
 
   const makeOneChart = (acc, color, bgColor='var(--bg2)', bdColor='') => {
@@ -3770,8 +3772,8 @@ function renderPlChart() {
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">${yWm}${mWm}${yLines}${mSep}${xSvg}${path}${estDots}${lbl}</svg>`;
   };
 
-  const jnAccs=['재남 키움 일반계좌','재남 키움 ISA','재남 키움 연금저축'];
-  const ekAccs=['은경 미래에셋 일반계좌','은경 키움 일반계좌','은경 미래에셋 ISA','은경 미래에셋 연금저축'];
+  const jnAccs=['재남 키움 일반계좌','재남 키움 ISA','재남 키움 연금저축','재남 미래에셋 IRP'];
+  const ekAccs=['은경 미래에셋 일반계좌','은경 키움 일반계좌','은경 미래에셋 ISA','은경 미래에셋 연금저축','은경 미래에셋 IRP'];
   const jnCards=jnAccs.filter(a=>byAcc[a]).map(a=>makeOneChart(a,COLORS[a],'#eff6ff'));
   const ekCards=ekAccs.filter(a=>byAcc[a]).map(a=>makeOneChart(a,COLORS[a],'#fdf2f8'));
 
