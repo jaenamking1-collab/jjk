@@ -563,7 +563,6 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
             let to = now + 70;
             let (mut cals, mut events) = (Vec::new(), Vec::new());
             let mut failed = false; // 하나라도 못 받으면 1분 뒤 다시
-            let mut blank = false; // 실패한 계정의 지난번 것도 없으면 전체를 지난번 것으로 둔다
             for (ai, (email, refresh)) in accts.iter().enumerate() {
                 // 계정마다 따로 판단한다(2026-12-16): 전엔 한 계정만 실패해도 전체를 지난번 것으로 두어서,
                 // 새로 연결한 계정 일정이 안 보였다. 실패한 계정은 그 계정의 지난번 것만 다시 쓴다.
@@ -670,8 +669,9 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                             cals.extend(kc.iter().cloned().map(|mut k| { k.account = ai; k }));
                             events.extend(ke.iter().cloned().map(|mut e| { e.src.acct = ai; e }));
                         }
-                        None => blank = true,
+                        None => {} // 지난번 것도 없으면 이 계정만 비운다 — 다른 계정은 그대로 보인다
                     }
+                    if !note.contains(email.as_str()) { note = format!("{} · {}", email.strip_prefix(crate::naver::TAG).map(|n| format!("네이버 {n}")).unwrap_or_else(|| email.clone()), note); }
                 } else {
                     keep.insert(email.clone(), (cals[c0..].to_vec(), events[e0..].to_vec()));
                 }
@@ -682,7 +682,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
             if events.len() != before && seen_counts.1 != events.len() {
                 crate::log(&format!("gcal: 겹친 일정 {}개 숨김", before - events.len()));
             }
-            if !blank && (cals.len(), events.len()) != seen_counts {
+            if (cals.len(), events.len()) != seen_counts {
                 seen_counts = (cals.len(), events.len());
                 // 날짜만 남긴다(제목은 안 남김): 사용자가 본 달력과 노치가 받은 것을 맞춰 볼 수 있게
                 let mut ds: Vec<String> = events.iter().map(|e| { let (_, m, d) = ymd(e.day); format!("{m}/{d}") }).collect();
@@ -693,7 +693,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                 let mut o = out.lock().unwrap();
                 o.ready = true;
                 o.accounts = accts.iter().map(|a| a.0.strip_prefix(crate::naver::TAG).map(|n| format!("네이버 {n}")).unwrap_or_else(|| a.0.clone())).collect();
-                if !accts.is_empty() && !blank {
+                if !accts.is_empty() {
                     o.cals = cals;
                     o.events = events;
                     o.stamp = crate::hhmm();
