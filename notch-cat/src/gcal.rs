@@ -453,6 +453,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
         let mut cmd: Option<Cmd> = Some(Cmd::Refresh);
         let mut seen_counts = (usize::MAX, 0);
         let mut later: Vec<Cmd> = Vec::new(); // 로그인을 기다리는 동안 들어온 다른 명령
+        let mut keep: std::collections::HashMap<String, (Vec<CalInfo>, Vec<Event>)> = Default::default(); // 계정별 마지막으로 받은 것
         loop {
             let Some((id, secret)) = client() else {
                 let mut o = out.lock().unwrap();
@@ -561,97 +562,118 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
             let from = days(y, m, 1) - 35;
             let to = now + 70;
             let (mut cals, mut events) = (Vec::new(), Vec::new());
-            let mut failed = false; // 하나라도 못 받으면 지난번 것을 그대로 두고 1분 뒤 다시
+            let mut failed = false; // 하나라도 못 받으면 1분 뒤 다시
+            let mut blank = false; // 실패한 계정의 지난번 것도 없으면 전체를 지난번 것으로 둔다
             for (ai, (email, refresh)) in accts.iter().enumerate() {
-                if let Some(nid) = email.strip_prefix(crate::naver::TAG) {
-                    match crate::naver::calendars(&c, nid, refresh) {
-                        Ok(list) => {
-                            for k in list {
-                                let info = CalInfo { account: ai, id: k.url, name: k.name, color: hex_color(&k.color), writable: k.writable };
-                                match crate::naver::events(&c, nid, refresh, &info.id, from, to, info.color, ai) {
-                                    Ok(v) => events.extend(v),
-                                    Err(e) => {
-                                        crate::log(&format!("gcal: 네이버 일정 받기 실패 {e}"));
-                                        failed = true;
-                                        note = "네이버 일정을 못 받았습니다. 곧 다시 받습니다".into();
+                // 계정마다 따로 판단한다(2026-12-16): 전엔 한 계정만 실패해도 전체를 지난번 것으로 두어서,
+                // 새로 연결한 계정 일정이 안 보였다. 실패한 계정은 그 계정의 지난번 것만 다시 쓴다.
+                let (c0, e0) = (cals.len(), events.len());
+                let mut af = false;
+                'acct: {
+                    if let Some(nid) = email.strip_prefix(crate::naver::TAG) {
+                        match crate::naver::calendars(&c, nid, refresh) {
+                            Ok(list) => {
+                                for k in list {
+                                    let info = CalInfo { account: ai, id: k.url, name: k.name, color: hex_color(&k.color), writable: k.writable };
+                                    match crate::naver::events(&c, nid, refresh, &info.id, from, to, info.color, ai) {
+                                        Ok(v) => events.extend(v),
+                                        Err(e) => {
+                                            crate::log(&format!("gcal: 네이버 일정 받기 실패 {e}"));
+                                            af = true;
+                                            note = "네이버 일정을 못 받았습니다. 곧 다시 받습니다".into();
+                                        }
                                     }
+                                    cals.push(info);
                                 }
-                                cals.push(info);
+                            }
+                            Err(e) => {
+                                crate::log(&format!("gcal: 네이버 캘린더 목록 실패 {e}"));
+                                af = true;
+                                note = e;
                             }
                         }
-                        Err(e) => {
-                            crate::log(&format!("gcal: 네이버 캘린더 목록 실패 {e}"));
-                            failed = true;
-                            note = e;
-                        }
+                        break 'acct;
                     }
-                    continue;
-                }
-                // 열쇠(액세스 토큰)는 1시간이면 끝난다. 받은 시각은 새로 받을 때만 적는다
-                // (전엔 쓸 때마다 적어서 끝난 열쇠를 계속 썼다 → 1시간 뒤 일정 0개, 2026-11-13).
-                let mut got: Option<(String, Value)> = None;
-                let mut gone = false;
-                for attempt in 0..2 {
-                    let fresh = if attempt == 0 { tokens.get(email).filter(|t| t.1.elapsed() < Duration::from_secs(3000)).map(|t| t.0.clone()) } else { None };
-                    let tok = match fresh.or_else(|| access(&c, &id, &secret, refresh).inspect(|t| { tokens.insert(email.clone(), (t.clone(), Instant::now())); })) {
-                        Some(t) => t,
-                        None => {
-                            gone = true;
-                            break;
-                        }
-                    };
-                    match send(&c, "GET", "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader", Some(&tok), None) {
-                        Ok((200, b)) => {
-                            got = serde_json::from_str(&b).ok().map(|v| (tok, v));
-                            break;
-                        }
-                        r => {
-                            crate::log(&format!("gcal: 캘린더 목록 실패 {}", r.map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
-                            tokens.remove(email); // 열쇠를 버리고 새로 받아 한 번 더
-                        }
-                    }
-                }
-                let Some((tok, list)) = got else {
-                    failed = true;
-                    note = if gone { format!("{email} 연결이 풀렸습니다. 다시 연결해 주세요") } else { "일정을 못 받았습니다. 곧 다시 받습니다".into() };
-                    continue;
-                };
-                for k in list["items"].as_array().into_iter().flatten() {
-                    if k["selected"].as_bool() != Some(true) && k["primary"].as_bool() != Some(true) {
-                        continue; // 구글 캘린더에서 꺼 둔 캘린더는 안 본다
-                    }
-                    let info = CalInfo {
-                        account: ai,
-                        id: k["id"].as_str().unwrap_or("").to_string(),
-                        name: k["summaryOverride"].as_str().or(k["summary"].as_str()).unwrap_or("").to_string(),
-                        color: hex_color(k["backgroundColor"].as_str().unwrap_or("")),
-                        writable: matches!(k["accessRole"].as_str(), Some("owner" | "writer")),
-                    };
-                    let u = format!(
-                        "https://www.googleapis.com/calendar/v3/calendars/{}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeZone=Asia%2FSeoul&timeMin={}&timeMax={}",
-                        enc(&info.id), enc(&rfc3339(from, 0)), enc(&rfc3339(to, 0))
-                    );
-                    // 한 번에 250개까지라 넘으면 다음 쪽(nextPageToken)을 이어 받는다
-                    let mut page = String::new();
-                    for _ in 0..20 {
-                        let pu = if page.is_empty() { u.clone() } else { format!("{u}&pageToken={}", enc(&page)) };
-                        match send(&c, "GET", &pu, Some(&tok), None) {
+                    // 열쇠(액세스 토큰)는 1시간이면 끝난다. 받은 시각은 새로 받을 때만 적는다
+                    // (전엔 쓸 때마다 적어서 끝난 열쇠를 계속 썼다 → 1시간 뒤 일정 0개, 2026-11-13).
+                    let mut got: Option<(String, Value)> = None;
+                    let mut gone = false;
+                    for attempt in 0..2 {
+                        let fresh = if attempt == 0 { tokens.get(email).filter(|t| t.1.elapsed() < Duration::from_secs(3000)).map(|t| t.0.clone()) } else { None };
+                        let tok = match fresh.or_else(|| access(&c, &id, &secret, refresh).inspect(|t| { tokens.insert(email.clone(), (t.clone(), Instant::now())); })) {
+                            Some(t) => t,
+                            None => {
+                                gone = true;
+                                break;
+                            }
+                        };
+                        match send(&c, "GET", "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader", Some(&tok), None) {
                             Ok((200, b)) => {
-                                events.extend(parse_events(&b, info.color, &Src { acct: ai, cal: info.id.clone(), ..Default::default() }));
-                                page = serde_json::from_str::<Value>(&b).ok().and_then(|v| v["nextPageToken"].as_str().map(String::from)).unwrap_or_default();
-                                if page.is_empty() {
+                                got = serde_json::from_str(&b).ok().map(|v| (tok, v));
+                                break;
+                            }
+                            r => {
+                                crate::log(&format!("gcal: 캘린더 목록 실패 {}", r.map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
+                                tokens.remove(email); // 열쇠를 버리고 새로 받아 한 번 더
+                            }
+                        }
+                    }
+                    let Some((tok, list)) = got else {
+                        af = true;
+                        note = if gone { format!("{email} 연결이 풀렸습니다. 다시 연결해 주세요") } else { "일정을 못 받았습니다. 곧 다시 받습니다".into() };
+                        break 'acct;
+                    };
+                    for k in list["items"].as_array().into_iter().flatten() {
+                        if k["selected"].as_bool() != Some(true) && k["primary"].as_bool() != Some(true) {
+                            continue; // 구글 캘린더에서 꺼 둔 캘린더는 안 본다
+                        }
+                        let info = CalInfo {
+                            account: ai,
+                            id: k["id"].as_str().unwrap_or("").to_string(),
+                            name: k["summaryOverride"].as_str().or(k["summary"].as_str()).unwrap_or("").to_string(),
+                            color: hex_color(k["backgroundColor"].as_str().unwrap_or("")),
+                            writable: matches!(k["accessRole"].as_str(), Some("owner" | "writer")),
+                        };
+                        let u = format!(
+                            "https://www.googleapis.com/calendar/v3/calendars/{}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeZone=Asia%2FSeoul&timeMin={}&timeMax={}",
+                            enc(&info.id), enc(&rfc3339(from, 0)), enc(&rfc3339(to, 0))
+                        );
+                        // 한 번에 250개까지라 넘으면 다음 쪽(nextPageToken)을 이어 받는다
+                        let mut page = String::new();
+                        for _ in 0..20 {
+                            let pu = if page.is_empty() { u.clone() } else { format!("{u}&pageToken={}", enc(&page)) };
+                            match send(&c, "GET", &pu, Some(&tok), None) {
+                                Ok((200, b)) => {
+                                    events.extend(parse_events(&b, info.color, &Src { acct: ai, cal: info.id.clone(), ..Default::default() }));
+                                    page = serde_json::from_str::<Value>(&b).ok().and_then(|v| v["nextPageToken"].as_str().map(String::from)).unwrap_or_default();
+                                    if page.is_empty() {
+                                        break;
+                                    }
+                                }
+                                r => {
+                                    crate::log(&format!("gcal: 일정 받기 실패 {}", r.map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
+                                    af = true;
+                                    note = "일정을 못 받았습니다. 곧 다시 받습니다".into();
                                     break;
                                 }
                             }
-                            r => {
-                                crate::log(&format!("gcal: 일정 받기 실패 {}", r.map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
-                                failed = true;
-                                note = "일정을 못 받았습니다. 곧 다시 받습니다".into();
-                                break;
-                            }
                         }
+                        cals.push(info);
                     }
-                    cals.push(info);
+                }
+                if af {
+                    failed = true;
+                    cals.truncate(c0);
+                    events.truncate(e0);
+                    match keep.get(email) {
+                        Some((kc, ke)) => {
+                            cals.extend(kc.iter().cloned().map(|mut k| { k.account = ai; k }));
+                            events.extend(ke.iter().cloned().map(|mut e| { e.src.acct = ai; e }));
+                        }
+                        None => blank = true,
+                    }
+                } else {
+                    keep.insert(email.clone(), (cals[c0..].to_vec(), events[e0..].to_vec()));
                 }
             }
             // 구글·네이버(네이버 안의 '구글'·'카카오' 캘린더 포함)에 같은 일정이 여러 번 들어 있으면 하나만 보인다
@@ -660,7 +682,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
             if events.len() != before && seen_counts.1 != events.len() {
                 crate::log(&format!("gcal: 겹친 일정 {}개 숨김", before - events.len()));
             }
-            if !failed && (cals.len(), events.len()) != seen_counts {
+            if !blank && (cals.len(), events.len()) != seen_counts {
                 seen_counts = (cals.len(), events.len());
                 // 날짜만 남긴다(제목은 안 남김): 사용자가 본 달력과 노치가 받은 것을 맞춰 볼 수 있게
                 let mut ds: Vec<String> = events.iter().map(|e| { let (_, m, d) = ymd(e.day); format!("{m}/{d}") }).collect();
@@ -671,7 +693,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                 let mut o = out.lock().unwrap();
                 o.ready = true;
                 o.accounts = accts.iter().map(|a| a.0.strip_prefix(crate::naver::TAG).map(|n| format!("네이버 {n}")).unwrap_or_else(|| a.0.clone())).collect();
-                if !accts.is_empty() && !failed {
+                if !accts.is_empty() && !blank {
                     o.cals = cals;
                     o.events = events;
                     o.stamp = crate::hhmm();
