@@ -56,7 +56,16 @@ jobs:
           done
           echo "버전 $N / 200"
           echo "N=$N" >> "$GITHUB_ENV"
-          printf '{"count":%s,"max":200,"checkedAt":"%s"}\n' "$N" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > script_versions.json
+          # 경고는 **하루 한 번**(2026-12-16 사용자: "같은 메시지 계속 날리지 말고" — 배포·점검마다 이 작업이 돌아
+          # 15분 새 4번 보냈다). 마지막으로 경고한 날(KST)을 파일에 남겨, 같은 날이면 다시 안 보낸다.
+          # 단 198개↑(배포 두 번이면 막힘)는 개수가 늘 때마다 보낸다.
+          TODAY=$(TZ=Asia/Seoul date +%F)
+          LAST=$(jq -r '.alertedOn // ""' script_versions.json 2>/dev/null || echo '')
+          PREV=$(jq -r '.count // 0' script_versions.json 2>/dev/null || echo 0)
+          ALERT=0
+          if [ "$N" -ge 190 ] && { [ "$LAST" != "$TODAY" ] || { [ "$N" -ge 198 ] && [ "$N" -gt "$PREV" ]; }; }; then ALERT=1; LAST=$TODAY; fi
+          echo "ALERT=$ALERT" >> "$GITHUB_ENV"
+          printf '{"count":%s,"max":200,"checkedAt":"%s","alertedOn":"%s"}\n' "$N" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LAST" > script_versions.json
 
       - name: 커밋
         run: |
@@ -67,7 +76,7 @@ jobs:
           for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
 
       - name: 190개 넘으면 경고
-        if: ${{ env.N >= 190 }}
+        if: ${{ env.ALERT == '1' }}
         env:
           TOKEN: ${{ secrets.APP_TOKEN }}
         run: |
