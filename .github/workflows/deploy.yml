@@ -29,6 +29,10 @@ on:
         description: 'true 면 편집기에만 올리고 재배포는 건너뛴다'
         required: false
         default: 'false'
+      undeploy_old:
+        description: 'list = 배포 목록만 / true = 저장소가 쓰는 배포·@HEAD 빼고 지움(버전 200 상한 정리용). push·deploy 는 안 한다'
+        required: false
+        default: 'false'
 
 jobs:
   deploy:
@@ -69,14 +73,34 @@ jobs:
       # okx_nft_alert.gs·public_dist_proxy.gs·stock_sheet.gs 는 **별개 프로젝트**라 올라가면 안 되고,
       # portfolio.html·m.html·dist_notice.html 은 프론트 파일이다.
       # ⚠️ 여기서 Code.gs 말고 다른 게 'Not ignored' 로 잡히면 **push 하지 않고 멈춘다.**
+      # 버전 200 상한 정리(2026-12-16): 버전 삭제 API 는 없다. 안 쓰는 배포를 지워 두면 라이브 하나만 버전을 붙잡고,
+      # 사용자가 편집기 '프로젝트 기록 → 버전 일괄 삭제' 한 번으로 나머지를 다 지울 수 있다.
+      # 남기는 것: 저장소 어디서든 쓰는 배포 ID(grep) + @HEAD(지울 수 없다).
+      - name: 안 쓰는 배포 정리
+        if: ${{ github.event.inputs.undeploy_old == 'list' || github.event.inputs.undeploy_old == 'true' }}
+        env:
+          MODE: ${{ github.event.inputs.undeploy_old }}
+        run: |
+          set -uo pipefail
+          KEEP=$(grep -rhoI 'AKfycb[A-Za-z0-9_-]\{40,\}' --exclude-dir=.git . | sort -u)
+          echo "저장소가 쓰는 배포: $(echo "$KEEP" | wc -l)개"
+          clasp deployments | tee /tmp/dep.txt
+          grep -o 'AKfycb[A-Za-z0-9_-]*.*' /tmp/dep.txt | while read -r id rest; do
+            if echo "$KEEP" | grep -qx "$id"; then echo "유지(사용 중) $id $rest"; continue; fi
+            if echo "$rest" | grep -q '@HEAD'; then echo "유지(@HEAD) $id"; continue; fi
+            if [ "$MODE" = "true" ]; then clasp undeploy "$id" && echo "삭제 $id $rest"; else echo "지울 대상 $id $rest"; fi
+          done
+
       - name: 올라갈 파일 확인 (Code.gs 만이어야 한다)
+        if: ${{ github.event.inputs.undeploy_old != 'list' && github.event.inputs.undeploy_old != 'true' }}
         run: clasp status | python3 .github/scripts/check_clasp_files.py
 
       - name: clasp push
+        if: ${{ github.event.inputs.undeploy_old != 'list' && github.event.inputs.undeploy_old != 'true' }}
         run: clasp push --force
 
       - name: clasp deploy
-        if: ${{ github.event.inputs.push_only != 'true' }}
+        if: ${{ github.event.inputs.push_only != 'true' && github.event.inputs.undeploy_old != 'list' && github.event.inputs.undeploy_old != 'true' }}
         env:
           NOTE: ${{ github.event.inputs.note }}
         run: |
