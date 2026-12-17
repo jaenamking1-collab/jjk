@@ -535,10 +535,32 @@ unsafe fn fullscreen_in_front(own: HWND, mon: &RECT) -> bool {
         if cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" {
             return None; // 바탕화면·작업 표시줄
         }
-        let mut r = RECT::default();
-        let full = GetWindowRect(w, &mut r).is_ok() && r.left <= mon.left && r.top <= mon.top && r.right >= mon.right && r.bottom >= mon.bottom;
-        // 최대화 창은 테두리만큼 모니터보다 크지만 제목줄이 있으니 전체 화면이 아니다
-        (full && !IsZoomed(w).as_bool()).then_some(cls)
+        // 창 안쪽(제목줄·테두리 뺀 내용)이 모니터를 다 덮어야 전체 화면. 최대화 창은 제목줄·작업 표시줄 때문에 못 덮는다.
+        // (크롬은 최대화한 채로 전체 화면에 들어가 '최대화' 표시가 남으므로 그 표시로 거르면 안 된다)
+        let mut c = RECT::default();
+        let mut tl = POINT::default();
+        let mut br = POINT::default();
+        if GetClientRect(w, &mut c).is_ok() {
+            tl = POINT { x: c.left, y: c.top };
+            br = POINT { x: c.right, y: c.bottom };
+            let _ = ClientToScreen(w, &mut tl);
+            let _ = ClientToScreen(w, &mut br);
+        }
+        let full = tl.x <= mon.left && tl.y <= mon.top && br.x >= mon.right && br.y >= mon.bottom;
+        full.then_some(cls)
+    }
+    // 앞 창이 바뀔 때마다 한 줄(창 이름·크기만, 제목은 안 적는다) — 못 숨길 때 원인을 상태 보고로 본다
+    {
+        use std::sync::atomic::{AtomicIsize, Ordering};
+        static LASTFG: AtomicIsize = AtomicIsize::new(0);
+        let fg = GetForegroundWindow();
+        if !fg.0.is_null() && fg != own && LASTFG.swap(fg.0 as isize, Ordering::Relaxed) != fg.0 as isize {
+            let mut cls = [0u16; 64];
+            let n = GetClassNameW(fg, &mut cls) as usize;
+            let mut r = RECT::default();
+            let _ = GetWindowRect(fg, &mut r);
+            log(&format!("full: 앞 창 '{}' {},{},{},{} 최대화 {} / 모니터 {},{},{},{}", String::from_utf16_lossy(&cls[..n]), r.left, r.top, r.right, r.bottom, IsZoomed(fg).as_bool(), mon.left, mon.top, mon.right, mon.bottom));
+        }
     }
     let fg = GetForegroundWindow();
     let under = GetAncestor(WindowFromPoint(POINT { x: (mon.left + mon.right) / 2, y: (mon.top + mon.bottom) / 2 }), GA_ROOT); // 화면 한가운데(노치 자리는 노치 자신이 잡힌다)
