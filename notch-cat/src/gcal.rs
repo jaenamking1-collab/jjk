@@ -597,6 +597,7 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                     // (전엔 쓸 때마다 적어서 끝난 열쇠를 계속 썼다 → 1시간 뒤 일정 0개, 2026-11-13).
                     let mut got: Option<(String, Value)> = None;
                     let mut gone = false;
+                    let mut scope_gone = false;
                     for attempt in 0..2 {
                         let fresh = if attempt == 0 { tokens.get(email).filter(|t| t.1.elapsed() < Duration::from_secs(3000)).map(|t| t.0.clone()) } else { None };
                         let tok = match fresh.or_else(|| access(&c, &id, &secret, refresh).inspect(|t| { tokens.insert(email.clone(), (t.clone(), Instant::now())); })) {
@@ -612,14 +613,19 @@ pub fn spawn(out: Arc<Mutex<Cal>>) -> mpsc::Sender<Cmd> {
                                 break;
                             }
                             r => {
-                                crate::log(&format!("gcal: 캘린더 목록 실패 {}", r.map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
+                                // 거절 이유·계정도 남긴다(2026-12-17: 403 만 찍혀 원인을 몰랐다). 권한 빠짐이면 다시 연결하라고 화면에 띄운다.
+                                let why = r.as_ref().ok().and_then(|x| serde_json::from_str::<Value>(&x.1).ok()).and_then(|v| v["error"]["errors"][0]["reason"].as_str().or(v["error"]["status"].as_str()).map(String::from)).unwrap_or_default();
+                                crate::log(&format!("gcal: 캘린더 목록 실패 {} {why} {email}", r.as_ref().map(|x| x.0.to_string()).unwrap_or_else(|e| e.to_string())));
+                                if why.contains("nsufficient") || why.contains("SCOPE") || why == "PERMISSION_DENIED" {
+                                    scope_gone = true;
+                                }
                                 tokens.remove(email); // 열쇠를 버리고 새로 받아 한 번 더
                             }
                         }
                     }
                     let Some((tok, list)) = got else {
                         af = true;
-                        note = if gone { format!("{email} 연결이 풀렸습니다. 다시 연결해 주세요") } else { "일정을 못 받았습니다. 곧 다시 받습니다".into() };
+                        note = if scope_gone { format!("{email} 캘린더 권한이 빠져 있습니다. ＋ 계정으로 다시 연결하며 캘린더 항목을 모두 체크해 주세요") } else if gone { format!("{email} 연결이 풀렸습니다. 다시 연결해 주세요") } else { "일정을 못 받았습니다. 곧 다시 받습니다".into() };
                         break 'acct;
                     };
                     for k in list["items"].as_array().into_iter().flatten() {

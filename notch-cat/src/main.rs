@@ -3,6 +3,7 @@
 #![windows_subsystem = "windows"]
 
 mod ai;
+mod diag;
 mod capture;
 mod clip;
 mod editor;
@@ -5747,7 +5748,7 @@ unsafe fn run() -> Result<()> {
         ai_guide: None,
         cal: cal.clone(),
         caln: gcal::Cal::default(),
-        cal_tx: gcal::spawn(cal),
+        cal_tx: { diag::spawn(cal.clone()); gcal::spawn(cal) }, // diag: 상태 보고(클라우드 창이 읽는다)
         cal_month: 0,
         cal_big: false,
         cal_pop: None,

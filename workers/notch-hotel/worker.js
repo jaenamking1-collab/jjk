@@ -19,6 +19,18 @@ const MAX = 30, HIST = 24 * 120, ALERTS = 50;
 
 export default {
   async fetch(req, env) {
+    // 노치 상태 보고(2026-12-16, notch-cat/src/diag.rs): 클라우드 창이 PC 안을 못 봐서. 쓰기는 PC 이름별 덮어쓰기(최대 20대),
+    // 읽기는 비밀값 DIAG_READ 가 있어야 한다(wrangler secret).
+    const u0 = new URL(req.url);
+    if (u0.pathname === '/diag' && req.method === 'POST') {
+      const raw = await req.text();
+      if (raw.length > 40000) return new Response('too big', { status: 413 });
+      return env.HOME.get(env.HOME.idFromName('diag-box')).fetch(new Request('https://x/x/diagput', { method: 'POST', body: raw }));
+    }
+    if (u0.pathname.startsWith('/diag/') && req.method === 'GET') {
+      if (!env.DIAG_READ || u0.pathname.slice(6) !== env.DIAG_READ) return new Response('노치 숙소 가격', { status: 404 });
+      return env.HOME.get(env.HOME.idFromName('diag-box')).fetch(new Request('https://x/x/diagget'));
+    }
     const key = new URL(req.url).pathname.split('/')[1] || '';
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) return new Response('노치 숙소 가격', { status: 404 });
     const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -365,6 +377,15 @@ export class Home {
     const parts = new URL(req.url).pathname.split('/').slice(2);
     const op = parts[0] || 'state';
     if (req.method === 'GET' && op === 'state') return json(await this.state());
+    if (req.method === 'GET' && op === 'diagget') return json(Object.fromEntries(await this.st.list({ prefix: 'diag:' })));
+    if (req.method === 'POST' && op === 'diagput') {
+      let d; try { d = JSON.parse(await req.text()); } catch { return json({ error: '형식 오류' }, 400); }
+      const pc = String(d.pc || '').replace(/[^A-Za-z0-9가-힣_-]/g, '').slice(0, 40) || '?';
+      const have = await this.st.list({ prefix: 'diag:' });
+      if (!have.has('diag:' + pc) && have.size >= 20) return json({ error: '가득 참' }, 429);
+      await this.st.put('diag:' + pc, { t: Date.now(), ...d, pc });
+      return json({ ok: true });
+    }
     if (req.method === 'GET' && op === 'jobs') {
       const now = Date.now();
       await this.st.put('relay_at', now); // 태블릿이 다녀간 시각(중계가 살아 있는지 밖에서 보려고)
