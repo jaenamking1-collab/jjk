@@ -6,7 +6,7 @@ use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const KEYS: [&str; 5] = ["gcal", "update", "hotel", "restart", "panic"];
+const KEYS: [&str; 6] = ["gcal", "update", "hotel", "restart", "panic", "full"];
 
 pub fn lines(log: &str) -> Vec<String> {
     let mut v: Vec<String> = log.lines().rev().filter(|l| KEYS.iter().any(|k| l.contains(k))).take(40).map(|l| l.chars().take(300).collect()).collect();

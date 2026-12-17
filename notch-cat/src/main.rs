@@ -522,19 +522,33 @@ unsafe fn keep_on_top(own: HWND) {
 }
 
 /// 앞에 있는 창이 이 모니터를 꼭 맞게 덮고 있나(게임·영상·슬라이드).
+/// 앞에 나온 창만 보면 넷플릭스를 보다 다른 모니터를 누르는 순간 놓치므로, 노치 자리 밑에 깔린 창도 본다.
+/// 크기도 꼭 같을 때만이 아니라 모니터를 다 덮으면(테두리만큼 더 큰 창 포함) 전체 화면으로 친다.
 unsafe fn fullscreen_in_front(own: HWND, mon: &RECT) -> bool {
+    unsafe fn covers(w: HWND, own: HWND, mon: &RECT) -> Option<String> {
+        if w.0.is_null() || w == own || !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() {
+            return None;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(w, &mut cls) as usize;
+        let cls = String::from_utf16_lossy(&cls[..n]);
+        if cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" {
+            return None; // 바탕화면·작업 표시줄
+        }
+        let mut r = RECT::default();
+        let full = GetWindowRect(w, &mut r).is_ok() && r.left <= mon.left && r.top <= mon.top && r.right >= mon.right && r.bottom >= mon.bottom;
+        // 최대화 창은 테두리만큼 모니터보다 크지만 제목줄이 있으니 전체 화면이 아니다
+        (full && !IsZoomed(w).as_bool()).then_some(cls)
+    }
     let fg = GetForegroundWindow();
-    if fg.0.is_null() || fg == own {
-        return false;
+    let under = GetAncestor(WindowFromPoint(POINT { x: (mon.left + mon.right) / 2, y: (mon.top + mon.bottom) / 2 }), GA_ROOT); // 화면 한가운데(노치 자리는 노치 자신이 잡힌다)
+    let hit = covers(fg, own, mon).or_else(|| covers(under, own, mon));
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WAS: AtomicBool = AtomicBool::new(false);
+    if WAS.swap(hit.is_some(), Ordering::Relaxed) != hit.is_some() {
+        log(&format!("full: {}", hit.as_deref().map_or("끝".to_string(), |c| format!("숨김 '{c}'"))));
     }
-    let mut cls = [0u16; 64];
-    let n = GetClassNameW(fg, &mut cls) as usize;
-    let cls = String::from_utf16_lossy(&cls[..n]);
-    if cls == "Progman" || cls == "WorkerW" {
-        return false; // 바탕화면
-    }
-    let mut r = RECT::default();
-    GetWindowRect(fg, &mut r).is_ok() && r == *mon
+    hit.is_some()
 }
 
 /// 노치 바로 아래에 보이는 창이 최대화돼 있나(그 창의 탭·제목줄을 노치가 가린다). 내 창이 걸리면 None.
