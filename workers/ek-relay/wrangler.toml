@@ -1,0 +1,14 @@
+# 은경 전용 중계 입구. 배포: 이 폴더에서 wrangler deploy
+# 비밀값(저장소에 없음): EK_KEY(은경 Claude 열쇠), TAB_KEY(탭 열쇠 = 숙소 중계 열쇠). 값은 claude-memory/ek-relay/ 에.
+name = "ek-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

@@ -4,6 +4,7 @@
 #    올린 사본은 relay-push.yml 이 서버에 바로 다시 읽힌다.
 #  · 생존 표시 tab_alive.txt: 08~22시 한 시간마다(Code.gs tabWatch 가 매시 본다 — 멈춤·배터리, 2026-12-13 옮김).
 #  · 숙소 가격 중계(hotel_relay.py): 07~23시 한 시간마다 네이버 호텔 가격을 노치 공유판에 올린다.
+#  · 은경 전용 중계(ek_relay.py): 늘 떠 있게 한다(10초마다 workers/ek-relay 에 묻는다).
 #  · 대신 열기(tab_fetch.py): 하루 종일 1분마다 'tab-fetch' 브랜치 요청을 본다(tools/tabget.py 와 짝).
 # 시작: cd ~/jjk && nohup sh tools/tab_loop.sh >/dev/null 2>&1 &   (재부팅 뒤엔 Termux:Boot 가 tab_boot.sh 로 띄운다)
 export TAB_LOOP_SELFEXEC=1
@@ -37,7 +38,7 @@ if [ "$h" -ge 8 ] && [ "$h" -le 22 ] && [ $((now - last)) -ge $((gap - 30)) ]; t
     if [ -n "$bt" ]; then bat="배터리 $(cat $B/capacity 2>/dev/null)% $((bt / 10)).$((bt % 10))도 $((${bv:-0} / 1000))mV"; else bat="배터리 ?"; fi
     # 맨 앞 16글자(시각)는 tiger_relay.py 가 읽는다 — 뒤에 붙이는 것만 바꿀 것
     boot=$( (cmd package list packages com.termux.boot 2>/dev/null || pm list packages com.termux.boot 2>/dev/null) | grep -q com.termux.boot && echo 있음 || echo 없음·모름)
-    echo "$(date '+%Y-%m-%d %H:%M') 탭 중계 살아있음 · 자동시작앱 $boot · Termux ${TERMUX_APK_RELEASE:-?} · 숙소 $(cat "$HOME/.tab_hotel_status" 2>/dev/null || echo 아직) · $bat" > tab_alive.txt
+    echo "$(date '+%Y-%m-%d %H:%M') 탭 중계 살아있음 · 자동시작앱 $boot · Termux ${TERMUX_APK_RELEASE:-?} · 숙소 $(cat "$HOME/.tab_hotel_status" 2>/dev/null || echo 아직) · 은경중계 $(cat "$HOME/.tab_ek_status" 2>/dev/null || echo 아직) · $bat" > tab_alive.txt
     git add tab_alive.txt
     git commit -qm "탭 중계 생존 표시"
     git pull -q --rebase --autostash
@@ -52,6 +53,12 @@ if [ "$h" -ge 7 ] && [ "$h" -le 23 ] && [ $((now - lastH)) -ge $hgap ]; then
   echo "$now" > "$HOME/.tab_last_hotel"
   python tools/hotel_relay.py
   if [ "$(cut -c7- "$HOME/.tab_hotel_status" 2>/dev/null)" != "$prevH" ]; then echo 0 > "$HOME/.tab_last_alive"; echo 0 > "$HOME/.tab_last_relay"; fi
+fi
+# 은경 전용 중계(ek_relay.py, 2026-12-18): 10초마다 Worker 에 할 일을 묻는다. 10분 돌고 끝나니 안 돌고 있으면 다시 띄운다.
+ekp=$(cat "$HOME/.tab_ek.pid" 2>/dev/null)
+if [ -z "$ekp" ] || ! grep -q ek_relay "/proc/$ekp/cmdline" 2>/dev/null; then
+  nohup python tools/ek_relay.py >/dev/null 2>&1 &
+  echo $! > "$HOME/.tab_ek.pid"
 fi
 python tools/tab_fetch.py
 sleep 60
