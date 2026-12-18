@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle'
 ];
 
 function runMaint(name, arg) {
@@ -10018,6 +10018,30 @@ function fillMissingDivCycles() {
     sh.getRange(i + 1, 8).setValue(c); n++;
   }
   console.log('배당주기 빈 종목 채움 ' + n + '개');
+}
+
+// 종목의 배당구분(월중/월말 등)을 바꾼다 — 분배금 탭 D열 + 앱 holdings H열('|섹터'는 유지).
+// 노란 입력칸(markInputCells)·받은 달 옮기기(toPayMonth)가 둘 다 이 값을 본다. 운용사가 기준일을 옮기면
+// (TIGER 482730: 2026-09 월말→매월 15일) 여기서 바꿔야 노란칸이 맞는 날·맞는 달에 뜬다(2026-12-18 지적).
+// arg = '482730:월중' · 끝에 ':dry' 면 바꾸지 않고 지금 값만 보여 준다. 금액은 안 읽는다.
+function setDivCycle(arg) {
+  const [t0, cyc, dry] = String(arg || '').split(':').map(x => x.trim());
+  const t = _padTicker(t0);
+  if (!t || !/^(월중|월말|분기배당|반기배당|주배당|월초)$/.test(cyc || '')) { console.log('arg 형식: 티커:월중'); return; }
+  const dv = SpreadsheetApp.openById(ASSET_SHEET_ID).getSheetByName('분배금'), v = dv.getDataRange().getValues();
+  for (let i = 4; i < v.length; i++) {
+    if (_padTicker(v[i][1]) !== t) continue;
+    const cur = String(v[i][3] || '').trim();
+    console.log('분배금 ' + (i + 1) + '행 D열: ' + cur + (cur === cyc || dry ? '' : ' → ' + cyc));
+    if (cur !== cyc && !dry) dv.getRange(i + 1, 4).setValue(cyc);
+  }
+  const sh = getSheet('holdings'), rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (!rows[i][0] || _padTicker(rows[i][2]) !== t) continue;
+    const parts = String(rows[i][7] || '').split('|'), cur = parts[0].trim();
+    console.log('holdings ' + (i + 1) + '행: ' + (cur || '(빈)') + (cur === cyc || dry ? '' : ' → ' + cyc));
+    if (cur !== cyc && !dry) { parts[0] = cyc; sh.getRange(i + 1, 8).setValue(parts.join('|')); }
+  }
 }
 
 // 분배금 탭 U열(연배당률) 은 **마지막으로 입력된 달 × 12** 로 연환산한다. 주배당(TSLY)은 이번 달이 아직 1~2주치뿐이라
