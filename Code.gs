@@ -6538,9 +6538,15 @@ function buildPerfScores() {
     // 판정용 일봉도 국내 ETF 는 예탁결제원 분배로: 기준일 전 마지막 거래일(실제 봉) 에 붙인다
     Object.keys(wk).forEach(s => {
       const rows = /\.KS$/.test(s) && sbDist[s.replace(/\.KS$/, '')];
-      if (!rows || !wk[s] || !wk[s].length || nvBars[s.replace(/\.KS$/, '')] === wk[s]) return;
+      if (!rows || !rows.length || !wk[s] || !wk[s].length || nvBars[s.replace(/\.KS$/, '')] === wk[s]) return;
       const bars = wk[s], ds = bars.map(b => Utilities.formatDate(new Date(b.t * 1000), 'Asia/Seoul', 'yyyyMMdd'));
-      bars.forEach(b => { b.d = 0; });
+      // 예탁결제원 기록이 닿는 구간만 야후 분배를 지운다. 기록이 짧을 때(캐시 없이 탭 중계만 — 2026-11부터) 통째로 지우면
+      // 그 앞 2년치 분배가 0이 돼 거의 모든 국내 ETF 가 '판정 보류(야후 분배금이 22개월 빠짐)'로 떨어졌다(2026-12-18 발견).
+      // 위 월별 성과의 rows.fromYm 과 같은 규칙(없으면 직접 조회 = 전 구간이라 다 지운다).
+      const first = rows.fromYm ? rows.reduce((m, r) => r.std < m ? r.std : m, '99999999') : '';
+      let jf = ds.length - 1;
+      while (jf >= 0 && ds[jf] >= first) jf--;
+      bars.forEach((b, i) => { if (i >= Math.max(jf, 0)) b.d = 0; });
       rows.forEach(r => {
         if (r.std <= ds[0]) return;
         let j = ds.length - 1;
