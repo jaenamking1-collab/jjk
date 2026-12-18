@@ -6615,6 +6615,13 @@ function buildPerfScores() {
 
     _perfAlerts(items, pr);
     meta.lastOk = result.builtAt; meta.count = items.length; meta.missing = missing; meta.error = '';
+    // 커버드콜 판정이 '분배금 빠짐'으로 여럿 보류되면 자료 문제다(2026-12-18: 예탁결제원 짧은 기록이 야후 분배를 지워 16종목 보류) → 하루 한 번 알린다.
+    const ccHold = items.filter(it => it.cc && it.cc.verdict === '판정 보류' && /빠짐|일봉 없음/.test(it.cc.why || '')).map(it => it.ticker);
+    if (ccHold.length >= 3) {
+      const lg = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
+      if (_addAlert(lg, '월별성과', '판정보류', '커버드콜 판정 ' + ccHold.length + '종목 보류(분배·일봉 자료 빠짐): ' + ccHold.slice(0, 6).join(','), '경고', true))
+        sendKakaoMemo('⚠️ 월별 성과: 커버드콜 판정 ' + ccHold.length + '종목이 자료 빠짐으로 판정 보류 — ' + ccHold.slice(0, 6).join(','));
+    }
     items.forEach(it => console.log('  ' + it.ticker + ' ' + (it.score == null ? '-' : it.score + ' ' + it.grade) + ' · ' + (it.error || it.opinion) + (it.bench ? ' · 기준 ' + it.bench.name : '') + (it.inc ? ' · 분배 ' + it.inc.verdict + (it.inc.gi ? ' 재투자월분배x' + it.inc.gi.toFixed(2) + ' 주당x' + it.inc.gd.toFixed(2) + ' 지난달x' + it.inc.rd.toFixed(2) + '(' + it.inc.k + '개월)' : '(' + it.inc.why + ')') : '') + (it.cc ? ' · 판정 ' + it.cc.verdict + (it.cc.why ? '(' + it.cc.why + ')' : ' 상승' + Math.round(it.cc.up * 100) + '% 하락' + Math.round(it.cc.down * 100) + '% 연' + (Math.round(it.cc.gap * 1000) / 10) + '%p 1년' + (it.cc.y1gap == null ? '-' : Math.round(it.cc.y1gap * 1000) / 10) + '%p 낙폭' + Math.round(it.cc.mddF * 100) + '/' + Math.round(it.cc.mddB * 100) + '%') : '')));
     console.log('월별 성과 ' + items.length + '종목 계산' + (missing.length ? ' · 시세 못 받음 ' + missing.join(',') : ''));
   } catch (e) {
