@@ -3,6 +3,7 @@
 //! - 영구 소장: 스팀 상점 검색 '할인 중 + 무료'(100% 할인) → 받으면 계정에 남는다. DLC 는 목록에만(알림 없음).
 //! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
 //! - 키 배포·체험: GamerPower(외부 사이트 배포 키, 플레이테스트·오픈 베타).
+//! - 에픽 무료·예정(2026-12-18): 에픽 공식 freeGamesPromotions. 예정은 목록에만. GOG·스토브 무료: GamerPower 전체 목록에서 가른다.
 //! 받는 길은 curl.exe(숙소 쪽과 같다). 마지막 확인 시각을 화면에 띄우고, 3시간 넘게 못 받으면 주황으로 바뀐다.
 
 use std::collections::{HashMap, HashSet};
@@ -14,9 +15,13 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Keep,
+    Epic,
+    Gog,
+    Stove,
     Weekend,
     Key,
     Test,
+    EpicNext,
     Dlc,
 }
 
@@ -24,11 +29,19 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Kind::Keep => "영구 소장",
+            Kind::Epic => "에픽 무료",
+            Kind::Gog => "GOG 무료",
+            Kind::Stove => "스토브 무료",
             Kind::Weekend => "무료 주말",
             Kind::Key => "키 배포",
             Kind::Test => "체험",
+            Kind::EpicNext => "에픽 예정",
             Kind::Dlc => "DLC 소장",
         }
+    }
+    /// 알림 없이 목록에만(DLC·아직 안 열린 에픽)
+    pub fn quiet(self) -> bool {
+        matches!(self, Kind::Dlc | Kind::EpicNext)
     }
 }
 
@@ -60,9 +73,9 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// 누를 수 있는 주소는 스팀 상점·GamerPower 만
+/// 누를 수 있는 주소는 스팀 상점·에픽 상점·GamerPower 만
 pub fn safe_url(u: &str) -> bool {
-    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/")
+    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/")
 }
 
 /// 스팀 프로그램이 깔려 있으면(steam:// 등록) 상점 주소를 스팀 안에서 연다. 없으면 None(브라우저로).
@@ -212,14 +225,61 @@ pub fn parse_spotlights(raw: &str) -> Vec<u64> {
     out
 }
 
-/// GamerPower → 키 배포(Game)·체험(Early Access). DLC 는 오래된 것이 많아 뺀다.
+/// "2026-12-18T16:00:00.000Z" → 유닉스 초
+fn iso_secs(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    if b.len() < 19 || b[4] != b'-' || b[10] != b'T' {
+        return None;
+    }
+    let n = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
+    Some(crate::gcal::days(n(0, 4)? as i32, n(5, 7)? as u32, n(8, 10)? as u32) * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19)?)
+}
+
+/// 에픽 공식 무료 목록(freeGamesPromotions) → 지금 무료(에픽 무료)·곧 무료(에픽 예정).
+/// 할인율 0 = 0원에 판다는 뜻(에픽 형식). '미스터리 게임'은 이름이 열릴 때까지 무료 게임 페이지로 보낸다.
+pub fn parse_epic(raw: &str, now_s: i64) -> Vec<Item> {
+    let v: Value = serde_json::from_str(raw).unwrap_or_default();
+    let mut out = Vec::new();
+    for e in v["data"]["Catalog"]["searchStore"]["elements"].as_array().into_iter().flatten() {
+        let name = e["title"].as_str().unwrap_or("").trim().to_string();
+        let slug = e["productSlug"].as_str().filter(|s| !s.is_empty() && !s.starts_with('[')).map(|s| s.trim_end_matches("/home").to_string());
+        let url = slug.map(|s| format!("https://store.epicgames.com/ko/p/{s}")).unwrap_or_else(|| "https://store.epicgames.com/ko/free-games".into());
+        let p = &e["promotions"];
+        for (field, now) in [("promotionalOffers", true), ("upcomingPromotionalOffers", false)] {
+            for o in p[field].as_array().into_iter().flatten().flat_map(|g| g["promotionalOffers"].as_array().into_iter().flatten()) {
+                if o["discountSetting"]["discountPercentage"].as_i64() != Some(0) {
+                    continue; // 할인일 뿐 무료가 아님
+                }
+                let (Some(s), Some(t)) = (o["startDate"].as_str().and_then(iso_secs), o["endDate"].as_str().and_then(iso_secs)) else { continue };
+                if t <= now_s || name.is_empty() {
+                    continue;
+                }
+                let live = now && s <= now_s;
+                let until = if live { format!("{}까지", kst(t)) } else { format!("{}부터", kst(s)) };
+                let id = e["id"].as_str().unwrap_or("");
+                out.push(Item { kind: if live { Kind::Epic } else { Kind::EpicNext }, name: name.clone(), url: url.clone(), until, key: format!("epic:{id}:{s}") });
+            }
+        }
+    }
+    out
+}
+
+/// GamerPower → 스팀 키 배포(Game)·체험(Early Access), GOG·스토브 무료(Game). DLC 는 오래된 것이 많아 뺀다.
+/// 에픽은 공식 목록으로 따로 받는다(GamerPower 의 에픽 항목은 휴대폰·코드 배포가 섞인다).
 pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
     let v: Value = serde_json::from_str(raw).unwrap_or_default();
     let mut out = Vec::new();
     for g in v.as_array().into_iter().flatten() {
+        let plat = g["platforms"].as_str().unwrap_or("");
+        let title = g["title"].as_str().unwrap_or("");
         let kind = match g["type"].as_str().unwrap_or("") {
-            "Game" => Kind::Key,
-            "Early Access" => Kind::Test,
+            _ if plat.contains("Steam") => match g["type"].as_str().unwrap_or("") {
+                "Game" => Kind::Key,
+                "Early Access" => Kind::Test,
+                _ => continue,
+            },
+            "Game" if plat.contains("GOG") => Kind::Gog,
+            "Game" if title.contains("(Stove)") => Kind::Stove,
             _ => continue,
         };
         let end = g["end_date"].as_str().unwrap_or("N/A");
@@ -231,8 +291,8 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
             }
             until = format!("{m}월 {d}일까지");
         }
-        let mut name = g["title"].as_str().unwrap_or("").trim().to_string();
-        for tail in [" (Steam) Key Giveaway", " Steam Key Giveaway", " (Steam) Giveaway", " Steam Giveaway", " Key Giveaway", " Giveaway"] {
+        let mut name = title.trim().to_string();
+        for tail in [" (Steam) Key Giveaway", " Steam Key Giveaway", " (Steam) Giveaway", " Steam Giveaway", " (GOG) Giveaway", " GOG Giveaway", " (Stove) Giveaway", " Key Giveaway", " Giveaway"] {
             if let Some(s) = name.strip_suffix(tail) {
                 name = s.trim().to_string();
                 break;
@@ -257,7 +317,7 @@ pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
 
 /// 알림을 띄울 새 항목(DLC 는 목록에만)
 pub fn fresh<'a>(items: &'a [Item], seen: &HashSet<String>) -> Vec<&'a Item> {
-    items.iter().filter(|i| i.kind != Kind::Dlc && !seen.contains(&i.key)).collect()
+    items.iter().filter(|i| !i.kind.quiet() && !seen.contains(&i.key)).collect()
 }
 
 // ── 받기 ──
@@ -370,8 +430,19 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
             steam.push(Item { kind: Kind::Weekend, name, url: format!("{STORE}/app/{id}/"), until, key: format!("wk:{id}:{e}") });
         }
     }
-    // 키 배포·체험
-    let gp = match get("https://www.gamerpower.com/api/giveaways?platform=steam") {
+    // 에픽 무료(공식 목록)
+    match get("https://store-site-backend-static-ipv4.ak.epicgames.com/freeGamesPromotions?locale=ko&country=KR&allowCountries=KR") {
+        Ok(raw) => {
+            any = true;
+            steam.extend(parse_epic(&raw, now_s));
+        }
+        Err(e) => {
+            crate::log(&format!("steam: 에픽 {e}"));
+            errs.push("에픽");
+        }
+    }
+    // 스팀 키 배포·체험, GOG·스토브 무료(플랫폼은 parse_gamerpower 가 가른다)
+    let gp = match get("https://www.gamerpower.com/api/giveaways") {
         Ok(raw) => {
             any = true;
             parse_gamerpower(&raw, now_s)
@@ -406,7 +477,10 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
                     let mut keep: Vec<Item> = Vec::new();
                     if errs.contains(&"GamerPower") {
-                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test)).cloned());
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test | Kind::Gog | Kind::Stove)).cloned());
+                    }
+                    if errs.contains(&"에픽") {
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
                     }
                     if errs.contains(&"스팀 할인") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Keep | Kind::Dlc)).cloned());
@@ -426,18 +500,18 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     if n == 4 {
                         let mut nt = notes.lock().unwrap();
                         nt.ver += 1;
-                        nt.app = "스팀 무료".into();
+                        nt.app = "무료 게임".into();
                         nt.title = format!("외 {}개 더", new.len() - 4);
-                        nt.body = "노치의 '스팀 무료' 쪽에서 보세요".into();
+                        nt.body = "노치의 '무료 게임' 쪽에서 보세요".into();
                         nt.icon = None;
                         break;
                     }
                     {
                         let mut nt = notes.lock().unwrap();
                         nt.ver += 1;
-                        nt.app = format!("스팀 무료 · {}", it.kind.label());
+                        nt.app = format!("무료 게임 · {}", it.kind.label());
                         nt.title = it.name.clone();
-                        nt.body = if it.until.is_empty() { "노치의 '스팀 무료' 쪽에서 눌러 받기".into() } else { it.until.clone() };
+                        nt.body = if it.until.is_empty() { "노치의 '무료 게임' 쪽에서 눌러 받기".into() } else { it.until.clone() };
                         nt.icon = None;
                     }
                     std::thread::sleep(Duration::from_secs(6));
@@ -519,14 +593,35 @@ mod tests {
 
     #[test]
     fn gamerpower_keeps_games_and_tests_drops_dlc_and_expired() {
-        let raw = r#"[{"id":1,"type":"Game","title":"Dwarven Realms (Steam) Key Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
-        {"id":2,"type":"DLC","title":"Pack Steam Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/y"},
-        {"id":3,"type":"Early Access","title":"Zero King (Beta) Steam Key Giveaway","end_date":"2026-12-29 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/z"},
-        {"id":4,"type":"Game","title":"Old Steam Giveaway","end_date":"2020-05-31 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/o"},
-        {"id":5,"type":"Game","title":"Evil","end_date":"N/A","open_giveaway_url":"https://evil.example/"}]"#;
+        let raw = r#"[{"id":1,"type":"Game","platforms":"PC, Steam","title":"Dwarven Realms (Steam) Key Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
+        {"id":2,"type":"DLC","platforms":"PC, Steam","title":"Pack Steam Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/y"},
+        {"id":3,"type":"Early Access","platforms":"PC, Steam","title":"Zero King (Beta) Steam Key Giveaway","end_date":"2026-12-29 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/z"},
+        {"id":4,"type":"Game","platforms":"PC, Steam","title":"Old Steam Giveaway","end_date":"2020-05-31 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/o"},
+        {"id":5,"type":"Game","platforms":"PC, Steam","title":"Evil","end_date":"N/A","open_giveaway_url":"https://evil.example/"},
+        {"id":6,"type":"Game","platforms":"PC","title":"TTPK (Stove) Giveaway","end_date":"2026-12-22 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/s"},
+        {"id":7,"type":"Game","platforms":"PC, GOG","title":"Big Game (GOG) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/g"},
+        {"id":8,"type":"Game","platforms":"PC, Epic Games Store","title":"Bunnyhop (Epic Games) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/e"},
+        {"id":9,"type":"Game","platforms":"PC, Itch.io, DRM-Free","title":"Rulebound (itch.io) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/i"}]"#;
         let now = crate::gcal::days(2026, 12, 12) * 86_400;
         let v = parse_gamerpower(raw, now);
-        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지")]);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지"), (Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", "")]);
+    }
+
+    #[test]
+    fn epic_now_and_next_only_when_zero_price() {
+        let raw = r#"{"data":{"Catalog":{"searchStore":{"elements":[
+        {"title":"My Time at Sandrock","id":"a","productSlug":"my-time-at-sandrock","promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"2026-12-17T16:00:00.000Z","endDate":"2026-12-18T16:00:00.000Z","discountSetting":{"discountPercentage":0}}]}],"upcomingPromotionalOffers":[]}},
+        {"title":"Mystery Game 3 - Holiday Sale 2026","id":"b","productSlug":"[]","promotions":{"promotionalOffers":[],"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"2026-12-18T16:00:00.000Z","endDate":"2026-12-19T16:00:00.000Z","discountSetting":{"discountPercentage":0}}]}]}},
+        {"title":"Half Off","id":"c","productSlug":"half","promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"2026-12-17T16:00:00.000Z","endDate":"2026-12-20T16:00:00.000Z","discountSetting":{"discountPercentage":50}}]}]}},
+        {"title":"No Promo","id":"d","promotions":null}]}}}}"#;
+        let now = iso_secs("2026-12-18T12:00:00.000Z").unwrap();
+        let v = parse_epic(raw, now);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str(), i.url.as_str())).collect::<Vec<_>>(), vec![
+            (Kind::Epic, "My Time at Sandrock", "12월 19일 01:00까지", "https://store.epicgames.com/ko/p/my-time-at-sandrock"),
+            (Kind::EpicNext, "Mystery Game 3 - Holiday Sale 2026", "12월 19일 01:00부터", "https://store.epicgames.com/ko/free-games"),
+        ]);
+        assert!(v.iter().all(|i| safe_url(&i.url)));
+        assert!(Kind::EpicNext.quiet() && !Kind::Epic.quiet());
     }
 
     #[test]

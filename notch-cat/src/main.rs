@@ -1516,7 +1516,7 @@ impl App {
         };
         // 숙소 가격 쪽을 꺼 두면 그 알림('숙소 가격 · …')도 띄우지 않는다(2026-12-10 사용자: 필요할 때만 쓰는 쪽)
         let fresh = match fresh {
-            Some(n) if (n.app.starts_with("숙소 가격") && !menu::enabled(&self.cfg.pages).contains(&10)) || (n.app.starts_with("스팀 무료") && !menu::enabled(&self.cfg.pages).contains(&11)) => {
+            Some(n) if (n.app.starts_with("숙소 가격") && !menu::enabled(&self.cfg.pages).contains(&10)) || (n.app.starts_with("무료 게임") && !menu::enabled(&self.cfg.pages).contains(&11)) => {
                 self.note.ver = n.ver;
                 None
             }
@@ -4007,7 +4007,7 @@ impl App {
         let over = |b: [f32; 4]| live && mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3];
         let (l, r) = (x + 24.0, x + w - 24.0);
         let mut hits: Vec<([f32; 4], Hit)> = Vec::new();
-        g.text("스팀 무료", &g.f_sub, l, 22.0, 300.0, FG, a, Align::Left);
+        g.text("무료 게임", &g.f_sub, l, 22.0, 300.0, FG, a, Align::Left);
         let ab = [r - 84.0, 18.0, r, 42.0];
         g.rrect(ab[0], ab[1], 84.0, 24.0, 12.0, LIME, a * if over(ab) { 1.0 } else { 0.85 });
         g.text(if busy { "받는 중…" } else { "새로 고침" }, &g.f_bar, ab[0], ab[1] + 4.0, 84.0, BG, a, Align::Center);
@@ -4017,7 +4017,7 @@ impl App {
         let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{}개 · 확인 {} · 1시간마다", items.len(), steam::hm(ok_ms)) } else { format!("{}개 · 확인 {} · {} 못 받음", items.len(), steam::hm(ok_ms), err) };
         g.text(&alive, &g.f_tiny, l, 26.0, ab[0] - l - 12.0, if stale || (ok_ms == 0 && !busy) { WARN } else { FG }, a * if stale { 1.0 } else { 0.45 }, Align::Right);
         if items.is_empty() {
-            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀 상점에서 받아 옵니다." } else { "지금은 스팀에 공짜로 받을 것이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
+            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
             g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
         }
         let (top, row) = (54.0, 30.0);
@@ -4028,12 +4028,13 @@ impl App {
             if over(b) {
                 g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
             }
-            let c = match it.kind { steam::Kind::Keep => LIME, steam::Kind::Weekend => SUN, steam::Kind::Key => GLOW[0], steam::Kind::Test => DOWN, steam::Kind::Dlc => UP };
-            g.rrect(l, y + 5.0, 66.0, 18.0, 9.0, c, a * 0.9);
-            g.text(it.kind.label(), &g.f_tiny, l, y + 8.0, 66.0, BG, a, Align::Center);
+            use steam::Kind as K;
+            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Stove => WARN, K::Weekend => SUN, K::Key => GLOW[0], K::Test => DOWN, K::EpicNext => GLOW[1], K::Dlc => UP };
+            g.rrect(l, y + 5.0, 74.0, 18.0, 9.0, c, a * 0.9);
+            g.text(it.kind.label(), &g.f_tiny, l, y + 8.0, 74.0, BG, a, Align::Center);
             let uw = if it.until.is_empty() { 0.0 } else { 170.0 };
-            g.clip(l + 76.0, y, r - l - 80.0 - uw, row);
-            g.text(&it.name, &g.f_body, l + 76.0, y + 6.0, r - l - 80.0 - uw, FG, a * 0.95, Align::Left);
+            g.clip(l + 84.0, y, r - l - 88.0 - uw, row);
+            g.text(&it.name, &g.f_body, l + 84.0, y + 6.0, r - l - 88.0 - uw, FG, a * 0.95, Align::Left);
             g.unclip();
             if uw > 0.0 {
                 g.text(&it.until, &g.f_tiny, r - uw, y + 9.0, uw, FG, a * 0.6, Align::Right);
