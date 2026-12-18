@@ -10050,8 +10050,11 @@ function setDivCycle(arg) {
 function _holdReport(arg) {
   const want = String(arg || '').split(',').map(x => _padTicker(x)).filter(Boolean);
   const ss = SpreadsheetApp.openById(ASSET_SHEET_ID);
-  const it = DriveApp.getFilesByName('jjk 보유 보고');
-  const out = it.hasNext() ? SpreadsheetApp.open(it.next()) : SpreadsheetApp.create('jjk 보유 보고');
+  // DriveApp 권한이 없어서(스코프 추가 = 사용자 재승인) 만든 시트 ID 를 스크립트 속성에 둔다.
+  const pr = PropertiesService.getScriptProperties();
+  let out = null;
+  try { out = SpreadsheetApp.openById(pr.getProperty('HOLD_REPORT_ID')); } catch (e) {}
+  if (!out) { out = SpreadsheetApp.create('jjk 보유 보고'); pr.setProperty('HOLD_REPORT_ID', out.getId()); }
   let n = 0;
   ['분배금', '주식상황'].forEach(name => {
     const v = ss.getSheetByName(name).getDataRange().getDisplayValues();
