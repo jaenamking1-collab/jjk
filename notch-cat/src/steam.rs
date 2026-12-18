@@ -17,6 +17,7 @@ pub enum Kind {
     Keep,
     Epic,
     Gog,
+    Ubi,
     Stove,
     Weekend,
     Key,
@@ -31,6 +32,7 @@ impl Kind {
             Kind::Keep => "영구 소장",
             Kind::Epic => "에픽 무료",
             Kind::Gog => "GOG 무료",
+            Kind::Ubi => "유비 무료",
             Kind::Stove => "스토브 무료",
             Kind::Weekend => "무료 주말",
             Kind::Key => "키 배포",
@@ -279,6 +281,7 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
                 _ => continue,
             },
             "Game" if plat.contains("GOG") => Kind::Gog,
+            "Game" if plat.contains("Ubisoft") || title.contains("(Ubisoft") => Kind::Ubi,
             "Game" if title.contains("(Stove)") => Kind::Stove,
             _ => continue,
         };
@@ -292,7 +295,7 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
             until = format!("{m}월 {d}일까지");
         }
         let mut name = title.trim().to_string();
-        for tail in [" (Steam) Key Giveaway", " Steam Key Giveaway", " (Steam) Giveaway", " Steam Giveaway", " (GOG) Giveaway", " GOG Giveaway", " (Stove) Giveaway", " Key Giveaway", " Giveaway"] {
+        for tail in [" (Steam) Key Giveaway", " Steam Key Giveaway", " (Steam) Giveaway", " Steam Giveaway", " (GOG) Giveaway", " GOG Giveaway", " (Ubisoft Connect) Giveaway", " (Ubisoft) Giveaway", " (Stove) Giveaway", " Key Giveaway", " Giveaway"] {
             if let Some(s) = name.strip_suffix(tail) {
                 name = s.trim().to_string();
                 break;
@@ -477,7 +480,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
                     let mut keep: Vec<Item> = Vec::new();
                     if errs.contains(&"GamerPower") {
-                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test | Kind::Gog | Kind::Stove)).cloned());
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test | Kind::Gog | Kind::Ubi | Kind::Stove)).cloned());
                     }
                     if errs.contains(&"에픽") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
@@ -601,10 +604,11 @@ mod tests {
         {"id":6,"type":"Game","platforms":"PC","title":"TTPK (Stove) Giveaway","end_date":"2026-12-22 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/s"},
         {"id":7,"type":"Game","platforms":"PC, GOG","title":"Big Game (GOG) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/g"},
         {"id":8,"type":"Game","platforms":"PC, Epic Games Store","title":"Bunnyhop (Epic Games) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/e"},
-        {"id":9,"type":"Game","platforms":"PC, Itch.io, DRM-Free","title":"Rulebound (itch.io) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/i"}]"#;
+        {"id":9,"type":"Game","platforms":"PC, Itch.io, DRM-Free","title":"Rulebound (itch.io) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/i"},
+        {"id":10,"type":"Game","platforms":"PC, Ubisoft","title":"Far Cry 3 (Ubisoft Connect) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/u"}]"#;
         let now = crate::gcal::days(2026, 12, 12) * 86_400;
         let v = parse_gamerpower(raw, now);
-        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지"), (Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", "")]);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지"), (Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
     }
 
     #[test]
