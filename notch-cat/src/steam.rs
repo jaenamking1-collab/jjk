@@ -133,6 +133,16 @@ pub fn parse_search(raw: &str) -> Vec<(u64, String, bool)> {
     out
 }
 
+/// appdetails(price_overview) → 지금 100% 할인인가. 스팀 검색 '할인 중+무료'가 80% 할인 게임도 섞어 준다(2026-12-18 Train Simulator Classic).
+/// 가격 칸이 없으면(원래 무료·응답 이상) 버리지 않는다.
+pub fn fully_free(raw: &str, appid: u64) -> bool {
+    let v: Value = serde_json::from_str(raw).unwrap_or_default();
+    match v[appid.to_string()]["data"]["price_overview"]["discount_percent"].as_u64() {
+        Some(p) => p >= 100,
+        None => true,
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppInfo {
     pub name: String,
@@ -310,6 +320,14 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
         Ok(raw) => {
             any = true;
             for (id, name, sub) in parse_search(&raw) {
+                if !sub {
+                    if let Ok(p) = get(&format!("{STORE}/api/appdetails?appids={id}&cc=kr&filters=price_overview")) {
+                        if !fully_free(&p, id) {
+                            crate::log(&format!("steam: {name}({id}) 은 100% 할인이 아니라 뺌"));
+                            continue;
+                        }
+                    }
+                }
                 let (url, info) = if sub { (format!("{STORE}/sub/{id}/"), AppInfo::default()) } else { (format!("{STORE}/app/{id}/"), c.app(id).unwrap_or_default()) };
                 let until = if info.until.is_empty() { String::new() } else { format!("{}까지", info.until) };
                 steam.push(Item { kind: if info.dlc { Kind::Dlc } else { Kind::Keep }, name, url, until, key: format!("keep:{id}") });
@@ -490,6 +508,13 @@ mod tests {
         let d = parse_app(r#"<div class="game_area_dlc_bubble"><div class="discount_countdown">특별 할인! 종료일: 2026년 12월 17일</div>"#, 5);
         assert!(d.dlc);
         assert_eq!(d.until, "12월 17일");
+    }
+
+    #[test]
+    fn only_100pct_off_is_kept() {
+        assert!(!fully_free(r#"{"24010":{"success":true,"data":{"price_overview":{"final":640000,"discount_percent":80}}}}"#, 24010));
+        assert!(fully_free(r#"{"4680240":{"success":true,"data":{"price_overview":{"final":655000,"discount_percent":100,"final_formatted":"Free"}}}}"#, 4680240));
+        assert!(fully_free(r#"{"222621":{"success":true,"data":[]}}"#, 222621));
     }
 
     #[test]
