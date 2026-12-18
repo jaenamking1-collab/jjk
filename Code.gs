@@ -58,7 +58,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport'
 ];
 
 function runMaint(name, arg) {
@@ -10042,6 +10042,28 @@ function setDivCycle(arg) {
     console.log('holdings ' + (i + 1) + '행: ' + (cur || '(빈)') + (cur === cyc || dry ? '' : ' → ' + cyc));
     if (cur !== cyc && !dry) { parts[0] = cyc; sh.getRange(i + 1, 8).setValue(parts.join('|')); }
   }
+}
+
+// 종목 몇 개의 보유·분배 원자료를 소유자 드라이브의 비공개 시트 'jjk 보유 보고'로 옮긴다(2026-12-18 총수익 비교용).
+// 금액은 공개 로그에 안 남긴다 — 로그엔 시트 ID·행 수만. arg = '482730,0005A0'.
+// 탭 '분배금': 머리 3행 + 해당 행 전체 / 탭 '주식상황': 같은 종목 행 전체(행 번호를 첫 칸에).
+function _holdReport(arg) {
+  const want = String(arg || '').split(',').map(x => _padTicker(x)).filter(Boolean);
+  const ss = SpreadsheetApp.openById(ASSET_SHEET_ID);
+  const it = DriveApp.getFilesByName('jjk 보유 보고');
+  const out = it.hasNext() ? SpreadsheetApp.open(it.next()) : SpreadsheetApp.create('jjk 보유 보고');
+  let n = 0;
+  ['분배금', '주식상황'].forEach(name => {
+    const v = ss.getSheetByName(name).getDataRange().getDisplayValues();
+    const rows = (name === '분배금' ? v.slice(0, 4).map((r, i) => [i + 1].concat(r)) : [])
+      .concat(v.map((r, i) => [i + 1].concat(r)).filter(r => want.indexOf(_padTicker(String(r[2]).replace(/^'/, ''))) >= 0));
+    const sh = out.getSheetByName(name) || out.insertSheet(name);
+    sh.clear();
+    const w = Math.max.apply(null, rows.map(r => r.length));
+    sh.getRange(1, 1, rows.length, w).setValues(rows.map(r => r.concat(Array(w - r.length).fill(''))));
+    n += rows.length;
+  });
+  console.log('비공개 시트 ' + out.getId() + ' · ' + n + '행');
 }
 
 // 분배금 탭 U열(연배당률) 은 **마지막으로 입력된 달 × 12** 로 연환산한다. 주배당(TSLY)은 이번 달이 아직 1~2주치뿐이라
