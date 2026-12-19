@@ -91,6 +91,9 @@ const STEAM_SZ: (f32, f32) = (780.0, 384.0); // 스팀 무료 쪽(10줄)
 const TRIM_SZ: (f32, f32) = (780.0, 300.0); // 영상 자르기 쪽
 const SET_W: f32 = 300.0; // 노치 옆으로 흘러나오는 설정 물방울 너비
 const SET_GAP: f32 = 18.0;
+// 물방울이 열리는 스프링: 95% 까지 약 0.28초. 더 세면 솟음→줄기→끊김(0.2초)이 0.08초에 지나가 안 보인다(2026-12-19 측정)
+const GOO_K: f32 = 80.0;
+const GOO_R: f32 = 0.6;
 const SET_COMMON: usize = usize::MAX; // 공통 설정(맨 위 점 옆 ⚙)
 const NOTE_H: f32 = 54.0; // 적는 동안 칸 아래로 나오는 알림 물방울 높이
 
@@ -4529,7 +4532,7 @@ impl App {
             self.toast_rect = [0.0; 4];
             return;
         }
-        if self.tb.target == 0.0 { self.tb.tune(420.0, 0.9) } else { self.tb.tune(230.0, 0.55) }
+        if self.tb.target == 0.0 { self.tb.tune(420.0, 0.9) } else { self.tb.tune(GOO_K, GOO_R) }
         goo_kick(&self.tb, &mut self.toast_kick, &mut self.tsx, &mut self.tsy);
         let w = self.w.pos;
         let half_mon = (self.mon.right - self.mon.left) as f32 / self.scale / 2.0;
@@ -4637,7 +4640,7 @@ impl App {
         let top = 2.0;
         let full_x = if dir > 0.0 { edge_x + dir * SET_GAP } else { edge_x - SET_GAP - SET_W };
         // 열 때는 천천히 출렁, 닫을 때는 빠르게 쏙
-        if self.sd.target == 0.0 { self.sd.tune(420.0, 0.9) } else { self.sd.tune(210.0, 0.55) }
+        if self.sd.target == 0.0 { self.sd.tune(420.0, 0.9) } else { self.sd.tune(GOO_K, GOO_R) }
         goo_kick(&self.sd, &mut self.set_kick, &mut self.ssx, &mut self.ssy);
         let b = goo(g, edge_x, dir, 0.0, h, SET_W, sh, top, tt, self.ssx.pos, self.ssy.pos);
         self.set_rect = [full_x.min(b[0]) - 40.0, 0.0, (full_x + SET_W).max(b[0] + b[2]) + 40.0, (top + sh).max(b[1] + b[3]) + 24.0];
@@ -5691,16 +5694,16 @@ unsafe fn run() -> Result<()> {
         qs: Vec::new(),
         arr: [Spring::new(0.0, 320.0, 0.42), Spring::new(0.0, 320.0, 0.42)],
         ent: None,
-        drop: Spring::new(0.0, 210.0, 0.5),
+        drop: Spring::new(0.0, GOO_K, GOO_R),
         hf: None,
         set: None,
-        sd: Spring::new(0.0, 210.0, 0.5),
+        sd: Spring::new(0.0, GOO_K, GOO_R),
         ssx: Spring::new(100.0, 320.0, 0.24),
         ssy: Spring::new(100.0, 280.0, 0.24),
         set_kick: false,
         set_bub: [0.0; 4],
         toast: None,
-        tb: Spring::new(0.0, 230.0, 0.55),
+        tb: Spring::new(0.0, GOO_K, GOO_R),
         tsx: Spring::new(100.0, 340.0, 0.24),
         tsy: Spring::new(100.0, 300.0, 0.24),
         toast_kick: false,
@@ -5740,12 +5743,12 @@ unsafe fn run() -> Result<()> {
         trim_scenes: None,
         trim_marks: (Vec::new(), 0.0, false),
         trim_job: None,
-        cam: Spring::new(0.0, 260.0, 0.5),
+        cam: Spring::new(0.0, GOO_K, GOO_R),
         cam_rect: [0.0; 4],
         clip_open: None,
         clip_pg: 0,
         clip_full: None,
-        nb: Spring::new(0.0, 210.0, 0.5),
+        nb: Spring::new(0.0, GOO_K, GOO_R),
         wx: {
             let w = Arc::new(Mutex::new(weather::Weather::default()));
             weather::spawn(w.clone(), spot.0, spot.1);

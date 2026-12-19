@@ -60,7 +60,8 @@ pub fn smin(a: f32, b: f32, k: f32) -> f32 {
 /// len·wid: 다 나온 판의 along·across 길이 · gap: 몸통과 판 사이 · rf: 다 나온 판의 모서리
 /// 돌려주는 값: (along 가운데, across 가운데, along 반길이, across 반길이, 모서리, k, 일렁임)
 pub fn local(s: f32, c0: f32, cf: f32, len: f32, wid: f32, gap: f32, rf: f32) -> (f32, f32, f32, f32, f32, f32, f32) {
-    let s = s.max(0.0);
+    // 스프링은 처음이 가장 빠르다 → 제곱으로 펴서 진행의 앞 70% 를 액체 구간(솟음·줄기·끊김)에 쓴다
+    let s = s.max(0.0) * s.max(0.0);
     let rb = 18.0_f32.min(len / 2.0).min(wid / 2.0); // 처음 솟는 방울 반지름
     let p1 = smooth(0.0, 0.45, s); // 방울이 솟아 몸통에서 멀어진다
     let pl = smooth(0.45, 1.0, s); // 목이 끊긴 뒤에 판으로 부푼다(바깥으로)
@@ -68,8 +69,8 @@ pub fn local(s: f32, c0: f32, cf: f32, len: f32, wid: f32, gap: f32, rf: f32) ->
     let pc = smooth(0.4, 1.0, s);
     let rbs = rb * (0.4 + 0.6 * p1);
     let jelly = (s - 1.0).max(0.0); // 넘쳤을 때: 옆으로 퍼지고 납작해진다
-    let along = lerp(2.0 * rbs, len, pl) * (1.0 - 0.6 * jelly);
-    let across = lerp(2.0 * rbs, wid, pw) * (1.0 + 0.5 * jelly);
+    let along = lerp(2.0 * rbs, len, pl) * (1.0 - 0.3 * jelly);
+    let across = lerp(2.0 * rbs, wid, pw) * (1.0 + 0.25 * jelly);
     let near = lerp(-1.6 * rb, gap, p1);
     let ca = near + along / 2.0;
     let cc = lerp(c0, cf, pc);
@@ -82,7 +83,7 @@ pub fn local(s: f32, c0: f32, cf: f32, len: f32, wid: f32, gap: f32, rf: f32) ->
 
 /// 방울 안 글자가 떠오르는 정도: 판이 거의 다 부푼 뒤(목이 끊기고 카드가 된 다음)에야 나타난다.
 pub fn reveal(s: f32) -> f32 {
-    ((s - 0.78) / 0.2).clamp(0.0, 1.0)
+    ((s.max(0.0) * s.max(0.0) - 0.78) / 0.2).clamp(0.0, 1.0) // local 과 같은 제곱 펴기
 }
 
 /// 거리장: 몸통(db)과 방울을 끈적하게 합치되, 몸통 안쪽은 비운다(몸통 위 글자를 덮지 않게).
@@ -214,9 +215,9 @@ mod tests {
 
     #[test]
     fn neck_buds_then_snaps() {
-        assert!(joined(0.2), "솟는 동안 이어져 있어야");
-        assert!(joined(0.45), "목이 늘어난 채 이어져 있어야");
-        assert!(!joined(0.8), "부풀면 끊겨야");
+        assert!(joined(0.3), "솟는 동안 이어져 있어야");
+        assert!(joined(0.67), "목이 늘어난 채 이어져 있어야");
+        assert!(!joined(0.85), "부풀면 끊겨야");
         assert!(!joined(1.0));
     }
 
@@ -254,6 +255,52 @@ mod frames {
             let mut out = format!("P5\n{w} {h}\n255\n").into_bytes();
             out.extend(px);
             std::fs::write(format!("{dir}/f{n:02}.pgm"), out).unwrap();
+        }
+    }
+}
+
+/// 소개 영상용 연속 장면(실제 스프링 속도, 60장/초): NOTCH_CAT_GOOSEQ=<폴더> cargo test --release goo_seq -- --ignored
+#[cfg(test)]
+mod seq {
+    use super::*;
+    use crate::spring::Spring;
+
+    #[test]
+    #[ignore]
+    fn goo_seq() {
+        let Ok(dir) = std::env::var("NOTCH_CAT_GOOSEQ") else { return };
+        let (w, h) = (720usize, 406usize);
+        let (cx, base) = (360.0f32, 70.0f32);
+        let mut sp = Spring::new(0.0, 80.0, 0.6);
+        let (mut jx, mut jy) = (Spring::new(100.0, 260.0, 0.35), Spring::new(100.0, 260.0, 0.35));
+        let mut kicked = false;
+        for n in 0..240 {
+            let tsec = n as f32 / 60.0;
+            if (0.3..2.4).contains(&tsec) { sp.target = 1.0; sp.tune(80.0, 0.6) } else if tsec >= 2.4 { sp.target = 0.0; sp.tune(420.0, 0.9) }
+            if sp.target == 1.0 && !kicked && sp.pos > 0.85 { kicked = true; jx.vel += 170.0; jy.vel -= 130.0; }
+            sp.step(1.0 / 60.0); jx.step(1.0 / 60.0); jy.step(1.0 / 60.0);
+            let s = sp.pos.max(0.0);
+            let (ca, cc, ha, hc, r, k, wob) = local(s, cx, cx, 120.0, 420.0, 18.0, 22.0);
+            let near = ca - ha;
+            let (ha, hc) = (ha * jy.pos / 100.0, hc * jx.pos / 100.0);
+            let b = Blob { cx: cc, cy: base + near + ha, hw: hc, hh: ha, r: r.min(ha).min(hc), k, wob, ph: s * 7.0 };
+            let mut px = vec![0u8; w * h * 3];
+            for y in 0..h {
+                for x in 0..w {
+                    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let db = sd_rrect(fx, fy, cx, base - 60.0, 170.0, 60.0, 26.0);
+                    let d = if s < 0.005 { db } else { smin(db, sd_rrect(fx, fy, b.cx, b.cy, b.hw, b.hh, b.r) + if b.wob > 0.0 { let a = (fy - b.cy).atan2(fx - b.cx); b.wob * ((3.0 * a + b.ph).sin() * 0.7 + (5.0 * a - b.ph * 1.3).sin() * 0.3) } else { 0.0 }, b.k) };
+                    let a = (0.5 - d).clamp(0.0, 1.0);
+                    let bg = [236.0, 233.0, 228.0];
+                    let fg = [14.0, 14.0, 16.0];
+                    for c in 0..3 {
+                        px[(y * w + x) * 3 + c] = (bg[c] * (1.0 - a) + fg[c] * a) as u8;
+                    }
+                }
+            }
+            let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+            out.extend(px);
+            std::fs::write(format!("{dir}/s{n:03}.ppm"), out).unwrap();
         }
     }
 }
