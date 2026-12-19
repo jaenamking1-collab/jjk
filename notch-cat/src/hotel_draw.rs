@@ -420,8 +420,8 @@ impl App {
 /// 숙소 등록·수정·호텔 고르기 칸: 일정 칸처럼 노치 아래로 물방울처럼 나온다.
 unsafe fn draw_hotel_form(g: &Gfx, f: &hotel_ui::Form, h: f32, t: f32, mouse: (f32, f32)) -> Vec<([f32; 4], Hit)> {
     use hotel_ui::{Mode, DOMESTIC, LABELS};
-    let Some((top, _)) = drop_blob(g, h, t, HF_W, HF_H) else { return vec![] };
-    let a = ((t - 0.55) / 0.4).clamp(0.0, 1.0); // 칸이 거의 다 나온 뒤에 글자가 떠오른다
+    let Some((top, _, _)) = drop_blob(g, h, t, HF_W, HF_H) else { return vec![] };
+    let a = goo::reveal(t); // 칸이 거의 다 나온 뒤에 글자가 떠오른다
     if a <= 0.0 || f.closing {
         return vec![];
     }

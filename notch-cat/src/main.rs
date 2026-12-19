@@ -34,6 +34,7 @@ mod launch;
 mod update;
 mod hotel;
 mod steam;
+mod goo;
 mod hotel_ui;
 include!("hotel_draw.rs");
 #[cfg(test)]
@@ -746,43 +747,53 @@ unsafe fn queue_btn(g: &Gfx, cx: f32, cy: f32, r: f32, on: bool, a: f32) {
 /// 다 나왔을 때 자리는 너비 fw · 높이 fh · 위 ftop. 지금 물방울 자리 [x, y, w, h] 를 돌려준다.
 unsafe fn goo(g: &Gfx, edge_x: f32, dir: f32, b0: f32, b1: f32, fw: f32, fh: f32, ftop: f32, e: f32, sx: f32, sy: f32) -> [f32; 4] {
     let e = e.max(0.0);
-    let ew = e.min(1.3); // 옆으로는 먼저
-    let eh = e.min(1.3).powf(1.6); // 세로는 조금 늦게 — 혹이 솟은 뒤 펼쳐진다
-    let (kx, ky) = (sx / 100.0, sy / 100.0);
-    let bw = (26.0 + (fw - 26.0) * ew) * kx;
-    let bh = (34.0 + (fh - 34.0) * eh) * ky;
     let cy0 = ((b0 + b1) / 2.0).max(18.0);
-    let cy = cy0 + (ftop + fh / 2.0 - cy0) * e.min(1.0);
-    // 출렁일 때 물방울이 몸통에서 멀어졌다 다가오며 목이 늘었다 풀린다
-    let near = edge_x + dir * (SET_GAP * e.min(1.0) + (sx - 100.0) * 0.6);
-    let bx = if dir > 0.0 { near } else { near - bw };
-    let top = cy - bh / 2.0;
-    if bh < 2.0 || bw < 2.0 {
-        return [bx, top, 0.0, 0.0];
+    if e < 0.005 {
+        return [edge_x, cy0, 0.0, 0.0];
     }
-    // 목: 몸통 변과 물방울 변이 겹치는 높이의 가운데에 오목한 다리. 늘어나면 가늘어진다.
-    let (o0, o1) = (b0.max(top), b1.min(top + bh));
-    let ny = if o1 > o0 { (o0 + o1) / 2.0 } else { cy0 };
-    let span = if o1 > o0 { o1 - o0 } else { 40.0 };
-    let k = e.min(1.0);
-    let edge = (span * 0.42).min(80.0).max(14.0) * k;
-    let waist = (16.0 - (sx - 100.0) * 0.4).clamp(5.0, 22.0) * k + 4.0;
-    let (x0, x1) = (edge_x - dir * 6.0, near + dir * 6.0);
-    let n = 14;
-    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 2);
-    for i in 0..=n {
-        let u = i as f32 / n as f32;
-        pts.push((x0 + (x1 - x0) * u, ny - (waist + (edge - waist) * (2.0 * u - 1.0).powi(2))));
+    // 볼록 솟기 → 목이 늘어나다 끊김 → 판으로 부풀기(goo.rs). 출렁임(sx·sy)은 몸통 쪽 변을 붙든 채 늘었다 줄었다.
+    let (ca, cc, ha, hc, r, k, wob) = goo::local(e, cy0, ftop + fh / 2.0, fw, fh, SET_GAP, 22.0);
+    let near = ca - ha;
+    let (ha, hc) = (ha * sx / 100.0, hc * sy / 100.0);
+    let b = goo::Blob { cx: edge_x + dir * (near + ha), cy: cc, hw: ha, hh: hc, r: r.min(ha).min(hc), k, wob, ph: e * 7.0 };
+    let (x0, x1) = if dir > 0.0 { (edge_x - 600.0, edge_x) } else { (edge_x, edge_x + 600.0) };
+    let y0 = if b0 <= 1.0 { -60.0 } else { b0 };
+    draw_goo(g, &b, |x, y| goo::sd_box(x, y, x0, y0, x1, b1), (edge_x, cy0), e.min(1.0));
+    b.rect()
+}
+
+/// 물방울 그리기: 그림자 → 목이 있거나 일렁이면 거리장 윤곽(다각형), 아니면 그냥 둥근 사각형.
+/// body: 몸통 거리장 · at: 몸통 변에서 방울이 붙는 자리(윤곽을 찾을 범위에 넣는다)
+unsafe fn draw_goo(g: &Gfx, b: &goo::Blob, body: impl Fn(f32, f32) -> f32, at: (f32, f32), shade: f32) {
+    let [x, y, w, h] = b.rect();
+    if w < 1.0 || h < 1.0 {
+        return;
     }
-    for i in (0..=n).rev() {
-        let u = i as f32 / n as f32;
-        pts.push((x0 + (x1 - x0) * u, ny + (waist + (edge - waist) * (2.0 * u - 1.0).powi(2))));
+    g.rrect(x - 1.0, y + 4.0, w + 2.0, h, b.r, (0.0, 0.0, 0.0), 0.35 * shade); // 그림자
+    if b.plain() {
+        g.rrect(x, y, w, h, b.r, BG, 1.0);
+        return;
     }
-    let rr = 22.0_f32.min(bh / 2.0).min(bw / 2.0);
-    g.rrect(bx - 1.0, top + 4.0, bw + 2.0, bh, rr, (0.0, 0.0, 0.0), 0.35 * k); // 그림자
-    g.poly(&pts, BG, 1.0);
-    g.rrect(bx, top, bw, bh, rr, BG, 1.0);
-    [bx, top, bw, bh]
+    let m = b.k + b.wob + 6.0;
+    let (gx0, gy0) = (x.min(at.0) - m, y.min(at.1) - m);
+    let (gx1, gy1) = ((x + w).max(at.0) + m, (y + h).max(at.1) + m);
+    let f = |px: f32, py: f32| goo::field(b, px, py, body(px, py));
+    for lp in goo::contour(&f, gx0, gy0, gx1, gy1, 2.0) {
+        g.poly(&lp, BG, 1.0);
+    }
+}
+
+/// 몸통 아랫변(가운데 cx, 높이 base, 몸통 반너비 bhw, 몸통 위 btop)에서 아래로 나오는 물방울. 판의 (위 y, 높이).
+unsafe fn drop_down(g: &Gfx, cx: f32, base: f32, bhw: f32, btop: f32, t: f32, w: f32, hh: f32, gap: f32, rf: f32) -> Option<(f32, f32, f32)> {
+    let t = t.clamp(0.0, 1.3);
+    if t < 0.005 {
+        return None;
+    }
+    let (ca, cc, ha, hc, r, k, wob) = goo::local(t, cx, cx, hh, w, gap, rf);
+    let b = goo::Blob { cx: cc, cy: base + ca, hw: hc, hh: ha, r, k, wob, ph: t * 7.0 };
+    draw_goo(g, &b, |x, y| goo::sd_box(x, y, cx - bhw, btop, cx + bhw, base), (cx, base), t.min(1.0));
+    let [_, top, w2, bh] = b.rect();
+    (bh >= 2.0 && top + bh > base).then_some((top, bh, w2 / 2.0))
 }
 
 /// 물방울을 출렁이게: 다 나오는 순간 가로는 늘이고 세로는 줄인다(덜 감쇠한 스프링이 엇갈려 2~3번 출렁)
@@ -876,36 +887,9 @@ fn nearest_chip(chips: &[[f32; 4]], x: f32, y: f32) -> Option<usize> {
 }
 
 /// 노치 몸통 아래로 물방울처럼 나오는 칸(목 + 둥근 판)을 그린다. t 는 나온 정도. 판의 (위 y, 높이), 너무 작으면 None.
-unsafe fn drop_blob(g: &Gfx, h: f32, t: f32, w: f32, hh: f32) -> Option<(f32, f32)> {
-    let cx = WIN_W / 2.0;
-    let tt = t.clamp(0.0, 1.3);
-    // 칸: 몸통 아래에서 작게 맺혔다가 커지며 내려온다(스프링이라 끝에서 살짝 '뾱' 튕긴다)
-    let bw = w * (0.3 + 0.7 * tt.min(1.15));
-    let bh = hh * tt;
-    let top = h + ENT_GAP * tt.min(1.0);
-    if bh < 2.0 {
-        return None;
-    }
-    // 목: 몸통 바닥과 칸 위를 잇는 오목한 다리. 붙는 곳은 넓고 가운데는 잘록하다.
-    let edge = 96.0 * tt.min(1.0);
-    let waist = 22.0 * tt.min(1.0) + 6.0;
-    let (y0, y1) = (h - 6.0, top + 6.0);
-    let n = 14;
-    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 2);
-    for k in 0..=n {
-        let u = k as f32 / n as f32;
-        let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
-        pts.push((cx - half, y0 + (y1 - y0) * u));
-    }
-    for k in (0..=n).rev() {
-        let u = k as f32 / n as f32;
-        let half = waist + (edge - waist) * (2.0 * u - 1.0).powi(2);
-        pts.push((cx + half, y0 + (y1 - y0) * u));
-    }
-    g.rrect(cx - bw / 2.0 - 1.0, top + 4.0, bw + 2.0, bh, 22.0_f32.min(bh / 2.0), (0.0, 0.0, 0.0), 0.35 * tt.min(1.0)); // 그림자
-    g.poly(&pts, BG, 1.0);
-    g.rrect(cx - bw / 2.0, top, bw, bh, 22.0_f32.min(bh / 2.0), BG, 1.0);
-    Some((top, bh))
+unsafe fn drop_blob(g: &Gfx, h: f32, t: f32, w: f32, hh: f32) -> Option<(f32, f32, f32)> {
+    // 몸통 아래에서 방울이 볼록 솟아 목이 늘어나다 톡 끊기고, 판으로 부풀어 출렁 멈춘다(goo.rs)
+    drop_down(g, WIN_W / 2.0, h, 160.0, -60.0, t, w, hh, ENT_GAP, 22.0)
 }
 
 unsafe fn ribbon(g: &Gfx, p: &[(f32, f32)], wf: impl Fn(f32) -> f32, c: Rgb, a: f32) {
@@ -2921,7 +2905,15 @@ impl App {
         let g = &self.g;
         g.present()?;
         if let Ok(dir) = std::env::var("NOTCH_CAT_SHOT") {
-            let _ = g.snapshot(&PathBuf::from(dir).join("shot.raw"));
+            let _ = g.snapshot(&PathBuf::from(&dir).join("shot.raw"));
+            // 움직임 확인: NOTCH_CAT_SHOTSEQ=<장 수> 면 처음 그 장 수만큼 seq000.raw… 로 따로 남긴다
+            static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if let Some(max) = std::env::var("NOTCH_CAT_SHOTSEQ").ok().and_then(|v| v.parse::<u32>().ok()) {
+                let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n < max {
+                    let _ = g.snapshot(&PathBuf::from(&dir).join(format!("seq{n:03}.raw")));
+                }
+            }
         }
         if self.first_frame {
             self.first_frame = false;
@@ -4358,7 +4350,7 @@ impl App {
         let e = self.cam.pos.clamp(0.0, 1.3);
         let b = goo(g, edge, -1.0, 0.0, h, sz, bh, ftop, e, 100.0, 100.0);
         self.cam_rect = [edge - SET_GAP - sz - 30.0, 0.0, edge, ftop + bh + 20.0];
-        let a = ((self.cam.pos - 0.6) / 0.35).clamp(0.0, 1.0);
+        let a = goo::reveal(self.cam.pos);
         if a <= 0.0 || b[2] < 10.0 {
             return;
         }
@@ -4574,7 +4566,7 @@ impl App {
             // 편집 창 위는 덮지 않는다(그 창 단추가 눌리게)
             self.toast_rect = [if dir > 0.0 { edge_x } else { self.toast_rect[0] }, b0 - 20.0, if dir > 0.0 { self.toast_rect[2] } else { edge_x }, self.toast_rect[3]];
         }
-        let a = ((self.tb.pos - 0.55) / 0.4).clamp(0.0, 1.0);
+        let a = goo::reveal(self.tb.pos);
         let Some(tt) = self.toast.as_ref() else { return };
         if a <= 0.0 || self.tb.target == 0.0 {
             return;
@@ -4653,7 +4645,7 @@ impl App {
         if b[3] < 2.0 {
             return;
         }
-        let a = ((t - 0.55) / 0.4).clamp(0.0, 1.0);
+        let a = goo::reveal(t);
         if a <= 0.0 || self.set.is_none() {
             return;
         }
@@ -4777,31 +4769,12 @@ impl App {
         let Some(e) = self.ent.as_ref() else { return };
         let g = &self.g;
         let cx = WIN_W / 2.0;
-        let Some((top, bh)) = drop_blob(g, h, t, ENT_W, ENT_H) else { return };
-        let n = 14;
-        // 적는 동안 온 알림: 몸통은 그대로 두고 칸 아래로 같은 목 모양의 작은 물방울이 볼록 나와 알린다
+        let Some((top, bh, ehw)) = drop_blob(g, h, t, ENT_W, ENT_H) else { return };
+        // 적는 동안 온 알림: 몸통은 그대로 두고 칸 아래로 작은 물방울이 볼록 솟아 톡 떨어져 나와 알린다
         let nt = self.nb.pos.clamp(0.0, 1.3);
-        if nt > 0.02 && !e.closing {
-            let nw = NOTE_W * (0.3 + 0.7 * nt.min(1.15));
-            let nh = NOTE_H * nt;
-            let ntop = top + bh + ENT_GAP * nt.min(1.0);
-            if nh >= 2.0 {
-                let (y0, y1) = (top + bh - 6.0, ntop + 6.0);
-                let (edge, waist) = (70.0 * nt.min(1.0), 16.0 * nt.min(1.0) + 5.0);
-                let mut pts: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 2);
-                for k in 0..=n {
-                    let u = k as f32 / n as f32;
-                    pts.push((cx - (waist + (edge - waist) * (2.0 * u - 1.0).powi(2)), y0 + (y1 - y0) * u));
-                }
-                for k in (0..=n).rev() {
-                    let u = k as f32 / n as f32;
-                    pts.push((cx + (waist + (edge - waist) * (2.0 * u - 1.0).powi(2)), y0 + (y1 - y0) * u));
-                }
-                let rr = 20.0_f32.min(nh / 2.0);
-                g.rrect(cx - nw / 2.0 - 1.0, ntop + 4.0, nw + 2.0, nh, rr, (0.0, 0.0, 0.0), 0.35 * nt.min(1.0));
-                g.poly(&pts, BG, 1.0);
-                g.rrect(cx - nw / 2.0, ntop, nw, nh, rr, BG, 1.0);
-                let na = ((nt - 0.55) / 0.4).clamp(0.0, 1.0);
+        if nt > 0.02 && !e.closing && goo::reveal(t) > 0.0 { // 일정 칸이 다 생긴 뒤에만(덜 생긴 칸에 붙으면 얇은 띠가 생긴다)
+            if let Some((ntop, _, _)) = drop_down(g, cx, top + bh, ehw, top, nt, NOTE_W, NOTE_H, ENT_GAP, 20.0) {
+                let na = goo::reveal(nt);
                 if na > 0.0 {
                     let nx = cx - NOTE_W / 2.0;
                     let nn = &self.note;
@@ -4815,7 +4788,7 @@ impl App {
                 }
             }
         }
-        let a = ((t - 0.55) / 0.4).clamp(0.0, 1.0); // 칸이 거의 다 나온 뒤에 글자가 떠오른다
+        let a = goo::reveal(t); // 칸이 거의 다 나온 뒤에 글자가 떠오른다
         if a <= 0.0 || e.closing {
             return;
         }
