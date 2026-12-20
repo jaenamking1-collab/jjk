@@ -16,6 +16,11 @@ process.stdin.on('end', () => {
       const r = v / (nb.reduce((t, x) => t + x, 0) / nb.length);
       if (r > 1.1 || r < 0.9) { bad++; console.log('⚠ ' + keys[i] + ' 앞뒤 날 평균의 ' + (r * 100).toFixed(0) + '%' + (es.has(keys[i]) ? ' (이어 붙인 날)' : '')); }
     });
+    let iMx = -1, iMn = -1, big = 0, iBig = 0, iL = -1;
+    pts.forEach((v, i) => { if (!(v > 0)) return; if (iMx < 0 || v > pts[iMx]) iMx = i; if (iMn < 0 || v < pts[iMn]) iMn = i;
+      if (iL >= 0 && Math.abs(v / pts[iL] - 1) > big) { big = Math.abs(v / pts[iL] - 1); iBig = i; } iL = i; });
+    const last = pts[iL];
+    console.log('최고점 ' + keys[iMx] + ' (마지막 점의 ' + (pts[iMx] / last * 100).toFixed(1) + '%) · 최저점 ' + keys[iMn] + ' (' + (pts[iMn] / last * 100).toFixed(1) + '%) · 하루 최대 변동 ' + keys[iBig] + ' ' + (big * 100).toFixed(1) + '%');
     const byM = {}; keys.forEach((k, i) => { if (pts[i] > 0) byM[k.slice(0, 7)] = pts[i]; });
     const ms = Object.keys(byM), b0 = byM[ms[0]];
     console.log('달 마지막 점 ÷ 첫 달: ' + ms.map(k => k.slice(2) + ' ' + (byM[k] / b0 * 100).toFixed(0)).join(' · '));
