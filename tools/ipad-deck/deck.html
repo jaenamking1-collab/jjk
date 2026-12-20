@@ -284,6 +284,8 @@ function buildPad() {
   }
 }
 
+// 화면을 끌어도 고무줄처럼 늘어나지 않게(웹페이지 티가 나지 않게)
+document.addEventListener("touchmove", function (e) { e.preventDefault(); }, false);
 buildKeys();
 buildPad();
 poll();
