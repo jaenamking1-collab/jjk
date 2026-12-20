@@ -79,7 +79,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike'
 ];
 
 function runMaint(name, arg) {
@@ -8717,6 +8717,28 @@ function _diagDivRate(arg) {
       + ' · 원금월별 달 ' + Object.keys(cm).filter(x => x.indexOf(h.id + '_') === 0).map(x => x.split('_').pop()).join(','));
   });
   console.log('배당 있는 종목 ' + total + '개 중 표시 ' + shown + '개');
+}
+
+// 월별 분배금 막대가 한 달만 튈 때(2026-12-20 7월 7.39억) — 앱과 같은 식(받은 달 환율)으로 달별 합계를 내
+// 중앙값 대비 배수와, 튀는 달의 큰 몫 종목(통화·저장 환율·그 종목 평소 대비 배수)을 찍는다. 금액은 찍지 않는다.
+function _diagDivSpike(arg) {
+  const y = +(arg || new Date().getFullYear()), er = fetchExchangeRate() || 1400;
+  const hById = {}; getHoldings().forEach(h => hById[String(h.id)] = h);
+  const rows = getDividends(y).filter(d => +d.amount > 0);
+  const krw = d => d.currency === 'USD' ? +d.amount * (parseFloat(d.rate) || er) : +d.amount;
+  const tot = Array(12).fill(0); rows.forEach(d => tot[+d.month - 1] += krw(d));
+  const nz = tot.filter(v => v > 0).sort((a, b) => a - b), med = nz.length ? nz[Math.floor(nz.length / 2)] : 1;
+  console.log(y + '년 달별 합계 ÷ 중앙값: ' + tot.map((v, i) => (i + 1) + '월 ' + (v / med).toFixed(2)).join(' · '));
+  rows.filter(d => d.currency === 'USD' && d.rate !== '' && !(+d.rate > 900 && +d.rate < 2500))
+    .forEach(d => console.log('⚠ 환율 이상 — ' + ((hById[String(d.holding_id)] || {}).ticker || d.holding_id) + ' ' + d.month + '월 저장 환율 ' + d.rate + ' (id ' + d.id + ')'));
+  const byH = {}; rows.forEach(d => (byH[d.holding_id] = byH[d.holding_id] || []).push(+d.amount));
+  tot.forEach((v, i) => {
+    if (v < med * 3) return;
+    rows.filter(d => +d.month === i + 1).map(d => ({ d, k: krw(d) })).sort((a, b) => b.k - a.k).slice(0, 5).forEach(({ d, k }) => {
+      const h = hById[String(d.holding_id)] || {}, a = byH[d.holding_id].slice().sort((p, q) => p - q), m = a[Math.floor(a.length / 2)] || 1;
+      console.log('  ' + (i + 1) + '월 몫 ' + (k / v * 100).toFixed(1) + '% — ' + (h.ticker || '?') + ' ' + String(h.name || '').slice(0, 12) + ' 행통화 ' + d.currency + '/종목통화 ' + (h.currency || '?') + ' · 환율칸 ' + (d.rate === '' ? '빈칸' : d.rate) + ' · 그 종목 중앙값 대비 ' + (+d.amount / m).toFixed(1) + '배 (id ' + d.id + ')');
+    });
+  });
 }
 
 // IRP 종목 가격이 제대로 들어오나 — 종목마다 앱 시세(getLivePrices)·시세로그 마지막 기록일·주식상황 G값을 나란히 찍고,
