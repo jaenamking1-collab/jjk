@@ -588,6 +588,37 @@ def pc_locked():
     return LOCK["on"]
 
 
+# ── 아이패드 배터리(USB로 꽂혀 있을 때) ── 애플 연결 서비스(Apple Mobile Device Service) + pymobiledevice3(별도 폴더
+# ~/.ipad_batt_venv, 11.67.2 고정)로 1분마다 읽는다. 구형 아이패드 사파리는 배터리를 웹페이지에 안 알려 준다.
+BATT = {"pct": None, "charging": False, "plugged": False, "at": "", "rate": None, "err": ""}
+BATT_CLI = Path.home() / ".ipad_batt_venv" / "Scripts" / "pymobiledevice3.exe"
+BATT_HIST = []          # (시각, %) — 30분 전과 비교해 시간당 몇 % 오르내리는지
+
+
+def battery_loop():
+    while True:
+        try:
+            if not BATT_CLI.exists():
+                raise RuntimeError("읽기 도구 없음")
+            r = subprocess.run([str(BATT_CLI), "lockdown", "get", "com.apple.mobile.battery"], capture_output=True,
+                               timeout=40, creationflags=0x08000000)
+            d = json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
+            if "BatteryCurrentCapacity" not in d:
+                raise RuntimeError("USB 연결 없음")
+            now = time.time()
+            BATT_HIST.append((now, d["BatteryCurrentCapacity"]))
+            while BATT_HIST and now - BATT_HIST[0][0] > 3600:
+                BATT_HIST.pop(0)
+            old = next((h for h in BATT_HIST if now - h[0] >= 1500), None)
+            BATT.update(pct=d["BatteryCurrentCapacity"], charging=bool(d.get("BatteryIsCharging")),
+                        plugged=bool(d.get("ExternalConnected")), full=bool(d.get("FullyCharged")),
+                        at=time.strftime("%H:%M"), err="",
+                        rate=round((d["BatteryCurrentCapacity"] - old[1]) / ((now - old[0]) / 3600)) if old else None)
+        except Exception as e:
+            BATT.update(pct=None, err=str(e)[:60])
+        time.sleep(60)
+
+
 CLIENT = {}   # 아이패드가 알려 준 화면 붙잡기 상태(재생 중인지)
 
 AI = {"claude": None, "gpt": None}
@@ -686,7 +717,7 @@ class H(BaseHTTPRequestHandler):
                 "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
-                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(), "client": CLIENT,
+                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(), "client": CLIENT, "batt": BATT,
                 # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
@@ -744,6 +775,7 @@ if __name__ == "__main__":
     threading.Thread(target=awake_loop, daemon=True).start()
     threading.Thread(target=ai_loop, daemon=True).start()
     threading.Thread(target=asset_loop, daemon=True).start()
+    threading.Thread(target=battery_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
     print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
