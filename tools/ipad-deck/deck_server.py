@@ -36,7 +36,7 @@ URLS = {
     "nmap": "https://map.naver.com/",
     "therich": "https://therich.io/",
     # 자산 시트(분배금 탭). 시트 ID 는 Code.gs(공개)에 이미 있다 — 열어도 로그인한 사람만 보인다.
-    "asset": "https://docs.google.com/spreadsheets/d/19UsD0Tz6YL2eDoLdocL0ify8NLbUYSHaOOV-jtDqNLU/edit",
+    "asset": "https://docs.google.com/spreadsheets/d/19UsD0Tz6YL2eDoLdocL0ify8NLbUYSHaOOV-jtDqNLU/edit#gid=1613741530",
 }
 
 
