@@ -8725,11 +8725,14 @@ function _diagDivSpike(arg) {
   const y = +(arg || new Date().getFullYear()), er = fetchExchangeRate() || 1400;
   const hById = {}; getHoldings().forEach(h => hById[String(h.id)] = h);
   const rows = getDividends(y).filter(d => +d.amount > 0);
-  const krw = d => d.currency === 'USD' ? +d.amount * (parseFloat(d.rate) || er) : +d.amount;
+  // 앱(calc.js divKrw)은 줄 통화가 아니라 **종목 통화**로 환산한다 — 같게 센다
+  const cur = d => (hById[String(d.holding_id)] || {}).currency || d.currency;
+  const krw = d => cur(d) === 'USD' ? +d.amount * (parseFloat(d.rate) || er) : +d.amount;
+  rows.filter(d => hById[String(d.holding_id)] && d.currency !== cur(d)).forEach(d => console.log('⚠ 통화 다름 — ' + hById[String(d.holding_id)].ticker + ' ' + d.month + '월 줄 ' + d.currency + ' / 종목 ' + cur(d) + ' (id ' + d.id + ')'));
   const tot = Array(12).fill(0); rows.forEach(d => tot[+d.month - 1] += krw(d));
   const nz = tot.filter(v => v > 0).sort((a, b) => a - b), med = nz.length ? nz[Math.floor(nz.length / 2)] : 1;
   console.log(y + '년 달별 합계 ÷ 중앙값: ' + tot.map((v, i) => (i + 1) + '월 ' + (v / med).toFixed(2)).join(' · '));
-  rows.filter(d => d.currency === 'USD' && d.rate !== '' && !(+d.rate > 900 && +d.rate < 2500))
+  rows.filter(d => cur(d) === 'USD' && d.rate !== '' && !(+d.rate > 900 && +d.rate < 2500))
     .forEach(d => console.log('⚠ 환율 이상 — ' + ((hById[String(d.holding_id)] || {}).ticker || d.holding_id) + ' ' + d.month + '월 저장 환율 ' + d.rate + ' (id ' + d.id + ')'));
   const byH = {}; rows.forEach(d => (byH[d.holding_id] = byH[d.holding_id] || []).push(+d.amount));
   tot.forEach((v, i) => {
