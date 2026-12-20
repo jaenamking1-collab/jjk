@@ -86,6 +86,8 @@ svg { display: block; }
 .ico { width: 66px; height: 66px; margin: 0 auto; border-radius: 19px; padding: 15px;
        -webkit-box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 14px rgba(0,0,0,0.3);
        box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 14px rgba(0,0,0,0.3); }
+.ico.img { padding: 0; background: none; -webkit-box-shadow: none; box-shadow: none; }
+.ico.img img { display: block; width: 66px; height: 66px; border-radius: 16px; }
 .ico.txt { padding: 0; font-size: 30px; line-height: 66px; font-weight: 700; color: #fff; }
 .lab { display: block; margin-top: 12px; font-size: 15px; color: #DDE2EA; }
 .cap .dot { position: absolute; right: 13px; top: 13px; width: 8px; height: 8px; border-radius: 4px; background: #1B1F26;
@@ -97,15 +99,28 @@ svg { display: block; }
 .key.err .dot { background: #5AA8FF; }
 .key.lit .lab { color: #FF6132; }
 
-/* 주식 카드 */
-.st { float: left; width: 16.666%; height: 25%; padding: 0 9px 10px 0; }
-.stc { height: 100%; border-radius: 18px; background: #2A3039; padding: 11px 12px; overflow: hidden;
-       -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38);
-       box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38); }
-.stc .br { font-size: 10px; color: #FF6132; height: 13px; line-height: 13px; letter-spacing: .5px; }
-.stc .nm { font-size: 13px; line-height: 16px; height: 32px; overflow: hidden; color: #DDE2EA; word-break: break-all; }
-.stc .pr { font-size: 17px; line-height: 24px; margin-top: 8px; letter-spacing: -.5px; }
-.stc .pc { font-size: 13px; line-height: 16px; }
+/* 주식 — 시세앱(ticker.html)과 같은 모양: 묶음마다 구분선, 이름·가격·등락 한 줄, 빨강 오름·파랑 내림 */
+#stocks { height: 100%; padding-bottom: 18px; }
+.tcol { float: left; width: 50%; height: 100%; padding-right: 10px; }
+.tcol + .tcol { padding: 0 0 0 10px; }
+.tbox { height: 100%; border-radius: 18px; background: #14171C; padding: 6px 12px; overflow: hidden;
+        -webkit-box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); }
+.trow { position: relative; height: 37px; border-bottom: 1px solid #1d2127; }
+.trow.hasband { height: 51px; }
+.tsep { height: 1px; background: #2f3540; margin: 5px 0; }
+.trow .nm { position: absolute; left: 2px; right: 172px; top: 0; line-height: 37px; font-size: 15px; font-weight: 700;
+            color: #e8eaed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .px { position: absolute; right: 76px; width: 94px; top: 0; line-height: 37px; text-align: right;
+            font-family: Menlo, Consolas, "SF Mono", monospace; font-size: 16px; color: #e8eaed; }
+.trow .ch { position: absolute; right: 0; width: 72px; top: 8px; height: 21px; line-height: 21px; text-align: right;
+            font-family: Menlo, Consolas, "SF Mono", monospace; font-size: 13px; padding: 0 5px; border-radius: 4px; }
+.trow .nm.two { line-height: 15px; top: 4px; height: 30px; white-space: normal; word-break: break-all; font-size: 13px; }
+.trow .band { position: absolute; left: 2px; right: 0; top: 33px; font-size: 11px; color: #8a919c; }
+.tk-up { color: #ff3b47; } .tk-down { color: #3d9bff; } .tk-dim { color: #8a919c; }
+.fl-up { -webkit-animation: fu 1s steps(1) infinite; animation: fu 1s steps(1) infinite; }
+.fl-down { -webkit-animation: fd 1s steps(1) infinite; animation: fd 1s steps(1) infinite; }
+@-webkit-keyframes fu { 50% { background: rgba(255,59,71,.28); } } @keyframes fu { 50% { background: rgba(255,59,71,.28); } }
+@-webkit-keyframes fd { 50% { background: rgba(61,155,255,.28); } } @keyframes fd { 50% { background: rgba(61,155,255,.28); } }
 #stat { position: absolute; right: 14px; bottom: -2px; font-size: 11px; color: #5F6878; }
 
 /* ── 아랫줄: 음악 + 바로 가는 사이트 ── */
@@ -235,16 +250,17 @@ function svg(name, color, w) {
 }
 
 // [아이디, 이름, 아이콘(글자면 '#글자'), 칸 색, 선 색]
+// 아이콘이 "@" 면 icons/<아이디>.png(실제 앱·사이트 아이콘 — make_icons.py 로 만든다)
 var APPS = [
-  ["chrome", "크롬", "globe", "#3B82F6"], ["naver", "네이버", "nv", "#03C75A"], ["nmap", "네이버 지도", "pin", "#00A85A"], ["youtube", "유튜브", "yt", "#FF0033"],
-  ["claude", "Claude", "star", "#D97757"], ["gpt", "ChatGPT", "knot", "#10A37F"], ["kakao", "카카오톡", "chat", "#FEE500", "#3A1D1D"], ["calc", "계산기", "calc", "#8B5CF6"],
-  ["explorer", "탐색기", "folder", "#F5B83D"], ["capture", "캡처", "crop", "#EC4899"], ["steam", "스팀", "pad", "#1B2838"], ["epic", "에픽게임즈", "#E", "#2F2F33"],
-  ["portfolio", "포트폴리오", "chart", "#FF6132"], ["notice", "분배금 공지", "bell", "#7C5CFF"], ["asset", "자산 시트", "grid", "#0F9D58"], ["therich", "더리치", "#R", "#5B4BE0"]
+  ["chrome", "크롬", "@"], ["naver", "네이버", "@"], ["nmap", "네이버 지도", "@"], ["youtube", "유튜브", "@"],
+  ["claude", "Claude", "@"], ["gpt", "ChatGPT", "@"], ["kakao", "카카오톡", "@"], ["calc", "계산기", "@"],
+  ["explorer", "탐색기", "@"], ["capture", "캡처", "@"], ["steam", "스팀", "@"], ["epic", "에픽게임즈", "@"],
+  ["portfolio", "포트폴리오", "chart", "#FF6132"], ["notice", "분배금 공지", "bell", "#7C5CFF"], ["asset", "자산 시트", "@"], ["therich", "더리치", "@"]
 ];
 var SYS = [
   ["desktop", "바탕화면", "desktop", "#3B82F6"], ["deskleft", "왼쪽 데스크톱", "left", "#6366F1"], ["deskright", "오른쪽 데스크톱", "right", "#6366F1"], ["fullshot", "전체 캡처", "camera", "#EC4899"],
   ["taskmgr", "작업 관리자", "pulse", "#10B981"], ["settings", "설정", "gear", "#0EA5E9"], ["recycle", "휴지통", "trash", "#F97316"], ["notice", "분배금 공지", "bell", "#7C5CFF"],
-  ["monitor", "모니터 끄기", "moon", "#5B4FD6"], ["awake", "잠자기 방지", "cup", "#F59E0B"], ["claude", "Claude", "star", "#D97757"], ["lock", "PC 잠그기", "lock", "#EF4444"]
+  ["monitor", "모니터 끄기", "moon", "#5B4FD6"], ["awake", "잠자기 방지", "cup", "#F59E0B"], ["claude", "Claude", "@"], ["lock", "PC 잠그기", "lock", "#EF4444"]
 ];
 
 var pin = "";
@@ -289,7 +305,8 @@ function buildKeys(list, boxId) {
   var box = $(boxId), i;
   for (i = 0; i < list.length; i++) {
     var a = list[i], k = document.createElement("div");
-    var icon = a[2].charAt(0) === "#" ? '<div class="ico txt" style="background:' + a[3] + '">' + a[2].substr(1) + '</div>'
+    var icon = a[2].charAt(0) === "@" ? '<div class="ico img"><img src="icons/' + a[0] + '.png" alt=""></div>' :
+               a[2].charAt(0) === "#" ? '<div class="ico txt" style="background:' + a[3] + '">' + a[2].substr(1) + '</div>'
                                       : '<div class="ico" style="background:' + a[3] + '">' + svg(a[2], a[4], 2.2) + '</div>';
     k.className = "key";
     k.innerHTML = '<div class="cap"><span class="dot"></span>' + icon + '<span class="lab">' + a[1] + '</span></div>';
@@ -324,7 +341,8 @@ function buildBar() {
     }
     if (r) {
       var li = ms[i].getElementsByTagName("div")[0];
-      li.innerHTML = svg({ naver: "nv", youtube: "yt", notice: "bell", portfolio: "chart" }[r], "#fff", 2.2);
+      li.innerHTML = (r === "naver" || r === "youtube") ? '<img src="icons/' + r + '.png" alt="" style="display:block;width:100%;height:100%;border-radius:50%">'
+                                                     : svg({ notice: "bell", portfolio: "chart" }[r], "#fff", 2.2);
       (function (el, id) { tap(el, function () { api("/api/run?id=" + id, function (s) { if (s === 403) askPin(); }); }); })(ms[i], r);
     }
   }
@@ -393,10 +411,26 @@ function render(d) {
   var m = d.market || [], h = "", ix = "", i, want = { "코스피": 1, "코스피200": 1, "나스닥": 1, "S&P500": 1, "환율": 1 };
   for (i = 0; i < m.length; i++) {
     var q = m[i], c = sign(q.pct);
+    if (q.sep) continue;
     if (want[q.name]) ix += '<div class="ix"><b>' + q.name + '</b><span class="p num">' + q.price + '</span><span class="c num ' + c + '">' + pctText(q.pct) + '</span></div>';
-    if (i < 24) h += '<div class="st"><div class="stc"><div class="br">' + (q.brand || "&nbsp;") + '</div><div class="nm">' + q.name +
-                     '</div><div class="pr num">' + q.price + '</div><div class="pc num ' + c + '">' + pctText(q.pct) + '</div></div></div>';
   }
+  // 시세앱처럼 묶음(---) 단위로 나눠 두 줄 칸에 균형 있게 담는다
+  var groups = [[]], g, half = 0, cols = ["", ""], col = 0, cnt = 0;
+  for (i = 0; i < m.length; i++) { if (m[i].sep) groups.push([]); else { groups[groups.length - 1].push(m[i]); half++; } }
+  half = half / 2;
+  for (g = 0; g < groups.length; g++) {
+    if (!groups[g].length) continue;
+    if (col === 0 && cnt > 0 && cnt + groups[g].length / 2 > half) col = 1;
+    if (cols[col]) cols[col] += '<div class="tsep"></div>';
+    for (i = 0; i < groups[g].length; i++) {
+      var r = groups[g][i];
+      cols[col] += '<div class="trow' + (r.band ? ' hasband' : '') + '"><div class="nm' + (r.name.length > 8 ? ' two' : '') + '">' + r.name + '</div><div class="px">' + r.price +
+                   '</div><div class="ch tk-' + r.cls + (r.flash ? ' fl-' + (r.cls === "down" ? "down" : "up") : '') + '">' + r.tag + '</div>' +
+                   (r.band ? '<div class="band">' + r.band + '</div>' : '') + '</div>';
+      if (col === 0) cnt++;
+    }
+  }
+  h = '<div class="tcol"><div class="tbox">' + cols[0] + '</div></div><div class="tcol"><div class="tbox">' + cols[1] + '</div></div>';
   $("idxc").innerHTML = ix;
   $("stocks").innerHTML = h;
   $("stat").innerHTML = d.marketAt ? d.marketAt + " 기준 · 1분마다 새로 받음" : "";

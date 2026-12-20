@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 import random
+import re
 import socket
 import subprocess
 import sys
@@ -129,7 +130,19 @@ NAVER = "https://polling.finance.naver.com/api/realtime/domestic/{}/{}"
 UPBIT = "https://api.upbit.com/v1/ticker?markets="
 UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"}
 DEFAULT_TICKERS = ["^KS11=코스피", "^KQ11=코스닥", "^GSPC=S&P500", "^IXIC=나스닥", "USDKRW=X=환율"]
-BRANDS = ("KODEX", "TIGER", "ACE", "RISE", "SOL", "PLUS", "HANARO", "KIWOOM", "1Q", "TIME")
+SHORT = {"KODEX": "K", "TIGER": "T", "RISE": "R", "KBSTAR": "R", "PLUS": "P", "ARIRANG": "P", "SOL": "S", "ACE": "A",
+         "KINDEX": "A", "HANARO": "H", "KOSEF": "KF", "TIMEFOLIO": "TF", "WOORI": "W", "FOCUS": "F", "UNICORN": "U",
+         "TREX": "TX", "BNK": "B", "히어로즈": "HR", "마이티": "MT", "마이다스": "MD", "파워": "PW", "에셋플러스": "EP"}
+
+
+def cut(name):
+    """위젯 cut(): 'KODEX 200타겟…' → 'K 200타겟…'"""
+    for full, short in SHORT.items():
+        if name.startswith(full + " "):
+            return short + " " + name[len(full) + 1:]
+    return name
+
+
 DATA = {"market": [], "marketAt": "", "weather": None}
 
 
@@ -138,23 +151,60 @@ def get_json(url):
 
 
 def tickers():
+    """시세 위젯(ticker_config.json)과 같은 목록. ('---' = 묶음 구분선, 'A/B' = 비율 줄, '@' 뒤 = 목표)"""
     try:
         t = json.loads(TICKER_CONF.read_text(encoding="utf-8"))["tickers"]
     except Exception:
         t = DEFAULT_TICKERS
     out = []
     for line in t:
-        if line == "---" or "/" in line.split("=")[0]:
+        line = line.strip()
+        if not line:
             continue
-        if line.startswith("USDKRW=X"):            # 기호 안에 '=' 가 있다
-            sym, name = "USDKRW=X", line[9:] or "환율"
+        if line.startswith("---"):
+            out.append(("---", "", ""))
+            continue
+        body, _, target = line.partition("@")
+        body = body.rstrip()
+        if body.startswith("USDKRW=X"):            # 기호 안에 '=' 가 있다
+            sym, name = "USDKRW=X", body[9:] or "환율"
         else:
-            sym, _, name = line.partition("=")
-        out.append((sym, name.split("@")[0].strip()))
-    if not any(s == "^KS200" for s, _ in out):   # 코스피200 은 버튼판에만 더한다(시세 위젯 목록은 그대로)
-        i = next((n + 1 for n, (s, _) in enumerate(out) if s == "^KS11"), 0)
-        out.insert(i, ("^KS200", "코스피200"))
+            i = body.rfind("=")                      # 위젯 split() 과 같은 규칙
+            sym, name = (body[:i], body[i + 1:]) if i > 0 and len(body) - i - 1 > 1 else (body, "")
+        out.append((sym, name.strip(), target.strip()))
+    if not any(s == "^KS200" for s, _, _ in out):   # 코스피200 은 버튼판에만 더한다(시세 위젯 목록은 그대로)
+        i = next((n + 1 for n, (s, _, _) in enumerate(out) if s == "^KS11"), 0)
+        out.insert(i, ("^KS200", "코스피200", ""))
     return out
+
+
+def target_of(t):
+    """위젯 target_of(): '49,50,v41' → 목표 [49,50], 바닥 [41]"""
+    goals, floors = [], []
+    for x in t.split(","):
+        x = x.strip().rstrip("%")
+        low = x[:1] in ("v", "V")
+        try:
+            (floors if low else goals).append(float(x[1:] if low else x))
+        except ValueError:
+            pass
+    return sorted(goals), sorted(floors)
+
+
+BAND = {}   # 비율 줄 → (최근 30일 최저, 최고, 받은 시각)
+
+
+def ratio_band(a, b):
+    """업비트 일봉 30개로 A/B 비율의 최근 30일 구간(위젯과 같은 '최근 30일 a~b 중 n%')"""
+    key = a + "/" + b
+    if key in BAND and time.time() - BAND[key][2] < 3600:
+        return BAND[key]
+    c = lambda s: {d["candle_date_time_kst"][:10]: d["trade_price"] for d in
+                   get_json("https://api.upbit.com/v1/candles/days?count=30&market=KRW-" + s.split("-")[0])}
+    ca, cb = c(a), c(b)
+    r = [ca[d] / cb[d] for d in ca if d in cb and cb[d]]
+    BAND[key] = (min(r), max(r), time.time())
+    return BAND[key]
 
 
 def kind(sym):
@@ -171,13 +221,13 @@ def fetch_market():
     ts = tickers()
     got = {}
     for sym, idx in (("^KS11", "KOSPI"), ("^KQ11", "KOSDAQ"), ("^KS200", "KPI200")):
-        if any(s == sym for s, _ in ts):
+        if any(s == sym for s, _, _ in ts):
             try:
                 d = get_json(NAVER.format("index", idx))["datas"][0]
                 got[sym] = ("", float(d["closePrice"].replace(",", "")), float(d["fluctuationsRatio"]), 2)
             except Exception as e:
                 print(idx, "실패:", e)
-    kr = [s for s, _ in ts if kind(s) == "kr"]
+    kr = [s for s, _, _ in ts if kind(s) == "kr"]
     if kr:
         try:
             for d in get_json(NAVER.format("stock", ",".join(kr)))["datas"]:
@@ -185,7 +235,7 @@ def fetch_market():
                                       float(d["fluctuationsRatio"]), 0)
         except Exception as e:
             print("국내 종목 실패:", e)
-    coins = [s for s, _ in ts if kind(s) == "coin"]
+    coins = sorted({x for s, _, _ in ts if s != "---" for x in s.split("/") if kind(x) == "coin"})
     if coins:
         try:
             for d in get_json(UPBIT + ",".join("KRW-" + c.split("-")[0] for c in coins)):
@@ -193,7 +243,7 @@ def fetch_market():
                 got[d["market"][4:] + "-KRW"] = ("", p, d["signed_change_rate"] * 100, 0 if p >= 100 else 1)
         except Exception as e:
             print("코인 실패:", e)
-    yh = [s for s, _ in ts if kind(s) == "yahoo"]
+    yh = [s for s, _, _ in ts if kind(s) == "yahoo"]
     if yh:
         try:
             for r in get_json(SPARK + urllib.parse.quote(",".join(yh)))["spark"]["result"]:
@@ -208,17 +258,59 @@ def fetch_market():
         except Exception as e:
             print("야후 실패:", e)
     rows = []
-    for sym, name in ts:
-        if sym not in got:
+    for sym, name, target in ts:
+        if sym == "---":
+            if rows and not rows[-1].get("sep"):
+                rows.append({"sep": 1})
             continue
-        full, p, pct, dec = got[sym]
-        label, brand = name or full or sym, ""
-        if not name and full:
-            first = full.split(" ")[0]
-            if first in BRANDS:
-                brand, label = first, full[len(first):].strip()
-        rows.append({"name": label, "brand": brand, "price": ("{:,.%df}" % dec).format(p),
-                     "pct": round(pct, 2), "kind": kind(sym)})
+        row = {"name": name, "kind": kind(sym.split("/")[0])}
+        if "/" in sym:                                   # 비율 줄(예: XRP당 카이아)
+            a, b = sym.split("/")
+            if a not in got or b not in got:
+                continue
+            pa, ca = got[a][1], got[a][2]
+            pb, cb = got[b][1], got[b][2]
+            p = pa / pb
+            was = (pa / (1 + ca / 100)) / (pb / (1 + cb / 100))
+            pct, dec = (p - was) / was * 100 if was else 0.0, 2 if p < 100 else 0
+            row["name"] = name or sym
+            try:
+                lo, hi, _ = ratio_band(a, b)
+                pos = max(0, min(100, (p - lo) / (hi - lo) * 100)) if hi > lo else None
+                row["band"] = "최근 30일 %.1f~%.1f 중 %d%%" % (lo, hi, round(pos)) if pos is not None else ""
+            except Exception as e:
+                print("비율 구간 실패:", e)
+                lo = hi = pos = None
+        else:
+            if sym not in got:
+                continue
+            full, p, pct, dec = got[sym]
+            pos = None
+            if not name:
+                row["name"] = cut(full) or sym
+        diff = p - p / (1 + pct / 100)
+        row.update({"price": ("{:,.%df}" % dec).format(p), "diff": ("{:+,.%df}" % dec).format(diff),
+                    "pct": round(pct, 2), "dir": 1 if diff > 0 else -1 if diff < 0 else 0})
+        # 오른쪽 칸 — 위젯 paint() 와 같은 순서: 목표 → 30일 구간 → 등락률
+        goals, floors = target_of(target) if target else ([], [])
+        tag, cls, flash = "%+.2f%%" % pct, ("up" if diff > 0 else "down" if diff < 0 else "dim"), abs(pct) >= 5
+        if goals or floors:
+            under = [f for f in floors if p <= f]
+            ahead = [g for g in goals if g > p]
+            flash = False
+            if under:
+                tag, cls, flash = "▼%g" % under[-1], "down", True
+            elif goals and ahead:
+                tag, cls = "↗%.1f%%" % ((ahead[0] / p - 1) * 100), "dim"
+            elif goals:
+                tag, cls, flash = "★%g" % goals[-1], "up", True
+            else:
+                tag, cls = "△%.1f%%" % ((p / floors[-1] - 1) * 100), "dim"
+        elif pos is not None:
+            tag, cls = ("고점권", "up") if pos >= 66 else ("바닥권", "down") if pos < 33 else ("중간", "dim")
+            flash = False
+        row.update({"tag": tag, "cls": cls, "flash": 1 if flash else 0})
+        rows.append(row)
     if rows:
         DATA["market"] = rows
         DATA["marketAt"] = time.strftime("%H:%M")
@@ -299,6 +391,143 @@ def fetch_gpt():
             "wk": round(s.get("used_percent") or 0), "wkReset": int(s.get("reset_at") or 0) * 1000}
 
 
+# ── 같은 버튼을 다시 누르면 닫기 ──
+# 지금 맨 앞에 떠 있는 창이 그 버튼으로 연 것이면 닫는다(맨 앞일 때만 — 뒤에 깔린 창은 건드리지 않는다).
+# 앱: 창에 '닫기'(WM_CLOSE)를 보낸다 = 오른쪽 위 X 를 누른 것과 같다(저장 안 한 게 있으면 앱이 묻는다).
+# 사이트: 크롬 창 제목이 그 사이트면 그 탭만 닫는다(Ctrl+W).
+CLOSE_APP = {   # 버튼 → (프로세스 이름들, 창 제목에 들어갈 말 — 없으면 None)
+    "chrome": (("chrome.exe",), None),
+    "kakao": (("kakaotalk.exe",), None),
+    "claude": (("claude.exe",), None),
+    "gpt": (("chatgpt.exe", "codex.exe"), None),
+    "calc": (("applicationframehost.exe", "calculatorapp.exe"), ("계산기", "Calculator")),
+    "explorer": (("explorer.exe",), None),
+    "steam": (("steam.exe", "steamwebhelper.exe"), None),
+    "epic": (("epicgameslauncher.exe", "epicwebhelper.exe"), None),
+}
+CLOSE_SITE = {  # 버튼 → 크롬 창 제목(=보고 있는 탭 제목)에 들어갈 말
+    "naver": ("NAVER",), "nmap": ("네이버 지도", "NAVER Map", "Naver Map"), "youtube": ("YouTube",),
+    "therich": ("더리치", "The Rich", "TheRich"), "asset": ("Google 스프레드시트", "Google Sheets"),
+    "portfolio": ("포트폴리오 관리",), "notice": ("ETF 분배금 공지",),
+}
+U32 = user32
+
+
+def front_window():
+    h = U32.GetForegroundWindow()
+    if not h:
+        return None
+    n = U32.GetWindowTextLengthW(h)
+    buf = ctypes.create_unicode_buffer(n + 1)
+    U32.GetWindowTextW(h, buf, n + 1)
+    cls = ctypes.create_unicode_buffer(64)
+    U32.GetClassNameW(h, cls, 64)
+    pid = ctypes.c_ulong()
+    U32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    try:
+        proc = psutil.Process(pid.value).name().lower()
+    except Exception:
+        proc = ""
+    return h, buf.value, cls.value, proc
+
+
+OPENED = {}   # 버튼 → 그 버튼으로 열린 창들(누르기 전엔 없다가 누른 뒤 새로 보인 창)
+
+
+def app_windows(bid):
+    """그 버튼 앱의 보이는 창 목록(제목 있는 맨 위 창만)"""
+    procs, words = CLOSE_APP[bid]
+    out = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(h, _):
+        if not U32.IsWindowVisible(h) or U32.GetWindow(h, 4):          # 4 = 주인 창이 있는 보조 창은 뺀다
+            return True
+        n = U32.GetWindowTextLengthW(h)
+        if not n:
+            return True
+        buf = ctypes.create_unicode_buffer(n + 1)
+        U32.GetWindowTextW(h, buf, n + 1)
+        cls = ctypes.create_unicode_buffer(64)
+        U32.GetClassNameW(h, cls, 64)
+        pid = ctypes.c_ulong()
+        U32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        try:
+            proc = psutil.Process(pid.value).name().lower()
+        except Exception:
+            return True
+        if proc in procs and (not words or any(k in buf.value for k in words)) \
+                and (bid != "explorer" or cls.value == "CabinetWClass"):  # 탐색기는 폴더 창만(바탕화면·작업표시줄 제외)
+            out.append(h)
+        return True
+    U32.EnumWindows(cb, 0)
+    return out
+
+
+def remember_new(bid, before):
+    """누른 뒤 5초 안에 새로 보인 창을 그 버튼 것으로 기억한다."""
+    for _ in range(10):
+        time.sleep(0.5)
+        new = [h for h in app_windows(bid) if h not in before]
+        if new:
+            OPENED[bid] = new
+            return
+
+
+def to_front(h):
+    press(0x12)                      # Alt 를 한 번 눌러 두면 뒤에서도 창을 앞으로 올릴 수 있다(윈도우 규칙)
+    U32.ShowWindow(h, 9)             # 최소화돼 있으면 되살림
+    U32.SetForegroundWindow(h)
+    time.sleep(0.25)
+
+
+def chrome_site_window(bid):
+    """보고 있는 탭이 그 사이트인 크롬 창(창 제목 = 보고 있는 탭 제목)"""
+    out = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(h, _):
+        if not U32.IsWindowVisible(h):
+            return True
+        n = U32.GetWindowTextLengthW(h)
+        buf = ctypes.create_unicode_buffer(n + 1)
+        U32.GetWindowTextW(h, buf, n + 1)
+        if not any(k in buf.value for k in CLOSE_SITE[bid]):
+            return True
+        pid = ctypes.c_ulong()
+        U32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        try:
+            if psutil.Process(pid.value).name().lower() == "chrome.exe":
+                out.append(h)
+        except Exception:
+            pass
+        return True
+    U32.EnumWindows(cb, 0)
+    return out[0] if out else None
+
+
+def try_close(bid):
+    if bid in CLOSE_SITE:
+        h = chrome_site_window(bid)
+        if not h:
+            return False
+        if U32.GetForegroundWindow() != h:
+            to_front(h)
+        press(0x11, 0x57)                            # Ctrl+W = 그 탭만 닫기
+        return True
+    if bid not in CLOSE_APP:
+        return False
+    mine = [h for h in OPENED.pop(bid, []) if U32.IsWindow(h) and U32.IsWindowVisible(h)]
+    if not mine:                                     # 버튼판이 연 창이 없으면: 맨 앞에 떠 있는 그 앱 창
+        f = U32.GetForegroundWindow()
+        mine = [f] if f in app_windows(bid) else []
+    if bid == "chrome":                              # 사이트 탭이 보이는 크롬 창은 통째로 닫지 않는다
+        mine = [h for h in mine if not any(chrome_site_window(k) == h for k in CLOSE_SITE)]
+    for h in mine:
+        U32.PostMessageW(h, 0x0010, 0, 0)            # WM_CLOSE = 창의 X 버튼
+    return bool(mine)
+
+
 AI = {"claude": None, "gpt": None}
 
 
@@ -359,6 +588,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, (HERE / "deck.html").read_bytes(), "text/html; charset=utf-8")
         if u.path == "/icon.png":
             return self.send(200, (HERE / "icon.png").read_bytes(), "image/png")
+        m = re.match(r"^/icons/([a-z0-9]+)\.png$", u.path)        # 버튼 아이콘(이름은 영문·숫자만 — 다른 폴더로 못 빠진다)
+        if m and (HERE / "icons" / (m.group(1) + ".png")).is_file():
+            return self.send(200, (HERE / "icons" / (m.group(1) + ".png")).read_bytes(), "image/png")
         if not u.path.startswith("/api/"):
             return self.send(404, {"err": "없는 주소"})
         if q.get("k") != PIN:
@@ -381,7 +613,14 @@ class H(BaseHTTPRequestHandler):
             if not f:
                 return self.send(400, {"err": "없는 버튼"})
             try:
+                if try_close(q.get("id", "")):
+                    print(time.strftime("%H:%M:%S"), "닫음:", q.get("id"))
+                    return self.send(200, {"ok": 1, "closed": 1, "awake": AWAKE["on"]})
+                bid = q.get("id", "")
+                before = app_windows(bid) if bid in CLOSE_APP else None
                 f()
+                if before is not None:
+                    threading.Thread(target=remember_new, args=(bid, before), daemon=True).start()
             except Exception as e:
                 print("실패:", q.get("id"), e)
                 return self.send(500, {"err": str(e)})
