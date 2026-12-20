@@ -611,13 +611,11 @@ function render(d) {
   offset = d.now - new Date().getTime();
   if (d.ver) { if (!window.deckVer) window.deckVer = d.ver; else if (d.ver !== window.deckVer) { location.reload(); return; } }
   if (d.ai) { aiRow("claude", d.ai.claude); aiRow("gpt", d.ai.gpt); }
-  // 아이패드 배터리(USB로 PC 에 꽂혀 있을 때만 읽힌다)
+  // 아이패드 배터리 수명(충전 %는 아이패드 위쪽 표시줄에 이미 있다 — 2026-12-20 사용자)
   var bt = d.batt, be = $("batt");
-  if (bt && bt.pct !== null && bt.pct !== undefined) {
-    be.className = bt.pct <= 15 && !bt.charging ? "low" : bt.charging ? "chg" : "";
-    be.innerHTML = '<i><b style="width:' + Math.max(4, bt.pct) + '%"></b></i>' + bt.pct + "%" +
-      (bt.full ? " 완충" : bt.charging ? " 충전 중" : bt.plugged ? " 연결됨·충전 안 됨" : "") +
-      (bt.rate !== null && bt.rate !== undefined ? " (" + (bt.rate >= 0 ? "+" : "") + bt.rate + "%/시간)" : "");
+  if (bt && bt.health) {
+    be.className = bt.health < 80 ? "low" : "";
+    be.innerHTML = '<i><b style="width:' + bt.health + '%"></b></i>배터리 수명 ' + bt.health + "% · 충전 " + bt.cycles + "회";
   } else be.innerHTML = "";
   if (d.asset && d.asset.data) drawAsset(d.asset.data, d.asset.at, d.asset.err);
   setAwake(d.awake);

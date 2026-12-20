@@ -13,6 +13,19 @@ async def main(ip):
     v = l.get_value(domain="com.apple.mobile.battery")
     if inspect.isawaitable(v):
         v = await v
+    # 배터리 수명: 진단 서비스의 충전 칩 기록(새것 용량 대비 지금 최대 용량, 충전 횟수)
+    try:
+        from pymobiledevice3.services.diagnostics import DiagnosticsService
+        dg = DiagnosticsService(l)
+        r = dg.ioregistry(name="AppleARMPMUCharger")
+        if inspect.isawaitable(r):
+            r = await r
+        if r and r.get("DesignCapacity"):
+            v["health"] = round((r.get("AppleRawMaxCapacity") or r.get("MaxCapacity")) / r["DesignCapacity"] * 100)
+            v["cycles"] = r.get("CycleCount")
+            v["tempC"] = round((r.get("Temperature") or 0) / 100)
+    except Exception:
+        pass
     print(json.dumps(v))
 
 asyncio.run(main(sys.argv[1]))

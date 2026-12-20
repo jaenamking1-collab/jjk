@@ -639,13 +639,16 @@ def battery_loop():
             d = json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
             how = "USB"
             ipad_ip = CLIENT.get("ip") or ipad_ip_by_mac()
-            if "BatteryCurrentCapacity" not in d and ipad_ip:
+            if ipad_ip and (time.time() - BATT.get("healthT", 0) > 3600 or "BatteryCurrentCapacity" not in d):   # 수명은 한 시간에 한 번이면 된다
                 # USB 가 아니면 와이파이로(아이패드가 버튼판을 띄우고 있는 동안만 깨어 있다). 한 번 USB 로 'wifi-connections on' 이 필요.
                 r = subprocess.run([str(BATT_CLI.with_name("python.exe")), str(HERE / "batt_tcp.py"), ipad_ip],
                                    capture_output=True, timeout=40, creationflags=0x08000000)
                 out = r.stdout.decode("utf-8", "ignore").strip().splitlines()
-                d = json.loads(out[-1]) if out else {}
-                how = "와이파이"
+                w = json.loads(out[-1]) if out else {}
+                if w.get("health"):
+                    BATT.update(health=w["health"], cycles=w.get("cycles"), tempC=w.get("tempC"), healthT=time.time())
+                if "BatteryCurrentCapacity" not in d:
+                    d, how = w, "와이파이"
             if "BatteryCurrentCapacity" not in d:
                 raise RuntimeError("아이패드 응답 없음")
             now = time.time()
