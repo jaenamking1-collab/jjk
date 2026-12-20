@@ -1,6 +1,6 @@
 # 아이패드 버튼판 — PC 쪽 서버.
-# 아이패드(1세대, iOS 5 사파리도 되게)가 집 와이파이로 붙어 버튼을 누르면 PC에서 프로그램을 연다.
-# 실행: 버튼판_실행.bat (더블클릭). 주소와 비밀번호(숫자 4자리)가 창에 뜬다.
+# 구형 아이패드(iOS 9 사파리, iOS 5 도 되게 ES5)가 집 와이파이로 붙어 버튼을 누르면 PC에서 프로그램을 연다.
+# 실행: 버튼판_실행.bat (더블클릭) 또는 PC 켤 때 저절로(register_startup.ps1). 주소와 비밀번호가 창·기록에 뜬다.
 # 안전: 같은 와이파이(사설 주소)에서만 받고, 아래 ACTIONS 에 적힌 것만 실행한다. 임의 명령은 없다.
 import ctypes
 import json
@@ -23,9 +23,17 @@ PORT = 8765
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 CONF = Path.home() / ".ipad_deck.json"          # 비밀번호는 저장소 밖(공개 저장소)
+TICKER_CONF = Path.home() / "claude-memory" / "ticker" / "ticker_config.json"   # 시세 위젯과 같은 종목 목록
 HNC = Path(r"C:\Program Files (x86)\HNC\Office 2022\HOffice120\Bin")
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
-PORTFOLIO = "https://jaenamking1-collab.github.io/jjk/portfolio.html"
+KAKAO = Path(r"C:\Program Files (x86)\Kakao\KakaoTalk\KakaoTalk.exe")
+WEATHER_AT = (37.738, 127.034, "의정부")
+URLS = {
+    "portfolio": "https://jaenamking1-collab.github.io/jjk/portfolio.html",
+    "notice": "https://jjk.distributionjn.workers.dev/",
+    "youtube": "https://www.youtube.com/",
+    "naver": "https://www.naver.com/",
+}
 
 
 def load_pin():
@@ -41,6 +49,7 @@ PIN = load_pin()
 
 # ── 버튼이 하는 일 ─────────────────────────────────────────
 user32 = ctypes.windll.user32
+AWAKE = {"on": False}
 
 
 def press(*vks):
@@ -55,71 +64,209 @@ def start(*args):
     subprocess.Popen(list(args), creationflags=0x08000000)  # 검은 창 안 띄움
 
 
+def open_url(key):
+    start("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+          str(REPO / "tools" / "open_jn.ps1"), URLS[key])
+
+
+def toggle_awake():
+    AWAKE["on"] = not AWAKE["on"]
+
+
+def awake_loop():
+    """잠자기 방지가 켜져 있으면 30초마다 '쓰고 있음'을 알린다(같은 스레드에서 해야 유지된다)."""
+    k32 = ctypes.windll.kernel32
+    while True:
+        if AWAKE["on"]:
+            k32.SetThreadExecutionState(0x00000001 | 0x00000002)   # 시스템·화면 유지
+        time.sleep(30)
+
+
 ACTIONS = {
     "hwp": lambda: start(str(HNC / "Hwp.exe")),
     "hcell": lambda: start(str(HNC / "HCell.exe")),
     "hshow": lambda: start(str(HNC / "HShow.exe")),
     "chrome": lambda: start(str(CHROME)),
+    "kakao": lambda: start(str(KAKAO)),
+    "claude": lambda: start("explorer.exe", r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"),
     "explorer": lambda: start("explorer.exe"),
     "downloads": lambda: start("explorer.exe", "shell:Downloads"),
-    "claude": lambda: start("explorer.exe", r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"),
-    "capture": lambda: os.startfile("ms-screenclip:"),
     "calc": lambda: start("calc.exe"),
-    "jjk": lambda: start("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                         str(REPO / "tools" / "open_jn.ps1"), PORTFOLIO),
-    "desktop": lambda: press(0x5B, 0x44),        # 윈도우+D
+    "notepad": lambda: start("notepad.exe"),
+    "capture": lambda: os.startfile("ms-screenclip:"),
+    "portfolio": lambda: open_url("portfolio"),
+    "notice": lambda: open_url("notice"),
+    "youtube": lambda: open_url("youtube"),
+    "naver": lambda: open_url("naver"),
+    # 시스템
+    "desktop": lambda: press(0x5B, 0x44),                 # 윈도우+D
+    "deskleft": lambda: press(0x11, 0x5B, 0x25),          # 컨트롤+윈도우+←
+    "deskright": lambda: press(0x11, 0x5B, 0x27),         # 컨트롤+윈도우+→
+    "fullshot": lambda: press(0x5B, 0x2C),                # 윈도우+PrtSc → 사진\스크린샷
+    "taskmgr": lambda: press(0x11, 0x10, 0x1B),           # 컨트롤+시프트+Esc
+    "settings": lambda: os.startfile("ms-settings:"),
+    "recycle": lambda: start("explorer.exe", "shell:RecycleBinFolder"),
+    "monitor": lambda: user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2),   # 모니터 끄기
+    "awake": toggle_awake,
     "lock": lambda: user32.LockWorkStation(),
 }
 MEDIA = {"prev": (0xB1, 1), "play": (0xB3, 1), "next": (0xB0, 1),
-         "voldown": (0xAE, 3), "volup": (0xAF, 3), "mute": (0xAD, 1)}   # 소리 한 번 = 2% x 3
+         "voldown": (0xAE, 2), "volup": (0xAF, 2), "mute": (0xAD, 1)}   # 소리 한 번 = 2% x 2
 
-# ── 시세(시세 위젯과 같은 곳에서 받는다) ─────────────────────
+# ── 시세(시세 위젯과 같은 목록·같은 곳) ───────────────────────
 SPARK = "https://query1.finance.yahoo.com/v7/finance/spark?range=1d&interval=1d&symbols="
-NAVER = "https://polling.finance.naver.com/api/realtime/domestic/index/{}"
+NAVER = "https://polling.finance.naver.com/api/realtime/domestic/{}/{}"
+UPBIT = "https://api.upbit.com/v1/ticker?markets="
 UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"}
-QUOTES = {"items": [], "at": ""}
+DEFAULT_TICKERS = ["^KS11=코스피", "^KQ11=코스닥", "^GSPC=S&P500", "^IXIC=나스닥", "USDKRW=X=환율"]
+BRANDS = ("KODEX", "TIGER", "ACE", "RISE", "SOL", "PLUS", "HANARO", "KIWOOM", "1Q", "TIME")
+DATA = {"market": [], "marketAt": "", "weather": None}
 
 
 def get_json(url):
     return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=10).read())
 
 
-def fetch_quotes():
-    out = {}
+def tickers():
     try:
-        for r in get_json(SPARK + urllib.parse.quote("^GSPC,^IXIC,KRW=X"))["spark"]["result"]:
-            m = r["response"][0]["meta"]
-            if m.get("fulldayPrice") and m.get("fulldayChangePercent") is not None:
-                p, pct = m["fulldayPrice"], m["fulldayChangePercent"]
-            else:
-                p = m["regularMarketPrice"]
-                prev = m.get("chartPreviousClose") or p
-                pct = (p - prev) / prev * 100 if prev else 0.0
-            out[r["symbol"]] = (p, pct)
-    except Exception as e:
-        print("야후 시세 실패:", e)
-    for code in ("KOSPI", "KOSDAQ"):
+        t = json.loads(TICKER_CONF.read_text(encoding="utf-8"))["tickers"]
+    except Exception:
+        t = DEFAULT_TICKERS
+    out = []
+    for line in t:
+        if line == "---" or "/" in line.split("=")[0]:
+            continue
+        if line.startswith("USDKRW=X"):            # 기호 안에 '=' 가 있다
+            sym, name = "USDKRW=X", line[9:] or "환율"
+        else:
+            sym, _, name = line.partition("=")
+        out.append((sym, name.split("@")[0].strip()))
+    return out
+
+
+def kind(sym):
+    if sym in ("^KS11", "^KQ11"):
+        return "index"
+    if sym.endswith("-KRW"):
+        return "coin"
+    if len(sym) == 6 and sym.isalnum() and sym[0].isdigit():
+        return "kr"
+    return "yahoo"
+
+
+def fetch_market():
+    ts = tickers()
+    got = {}
+    for sym, idx in (("^KS11", "KOSPI"), ("^KQ11", "KOSDAQ")):
+        if any(s == sym for s, _ in ts):
+            try:
+                d = get_json(NAVER.format("index", idx))["datas"][0]
+                got[sym] = ("", float(d["closePrice"].replace(",", "")), float(d["fluctuationsRatio"]), 2)
+            except Exception as e:
+                print(idx, "실패:", e)
+    kr = [s for s, _ in ts if kind(s) == "kr"]
+    if kr:
         try:
-            d = get_json(NAVER.format(code))["datas"][0]
-            out[code] = (float(d["closePrice"].replace(",", "")), float(d["fluctuationsRatio"]))
+            for d in get_json(NAVER.format("stock", ",".join(kr)))["datas"]:
+                got[d["itemCode"]] = (d["stockName"], float(d["closePrice"].replace(",", "")),
+                                      float(d["fluctuationsRatio"]), 0)
         except Exception as e:
-            print(code, "시세 실패:", e)
+            print("국내 종목 실패:", e)
+    coins = [s for s, _ in ts if kind(s) == "coin"]
+    if coins:
+        try:
+            for d in get_json(UPBIT + ",".join("KRW-" + c.split("-")[0] for c in coins)):
+                p = d["trade_price"]
+                got[d["market"][4:] + "-KRW"] = ("", p, d["signed_change_rate"] * 100, 0 if p >= 100 else 1)
+        except Exception as e:
+            print("코인 실패:", e)
+    yh = [s for s, _ in ts if kind(s) == "yahoo"]
+    if yh:
+        try:
+            for r in get_json(SPARK + urllib.parse.quote(",".join(yh)))["spark"]["result"]:
+                m = r["response"][0]["meta"]
+                if m.get("fulldayPrice") and m.get("fulldayChangePercent") is not None:
+                    p, pct = m["fulldayPrice"], m["fulldayChangePercent"]
+                else:
+                    p = m["regularMarketPrice"]
+                    prev = m.get("chartPreviousClose") or p
+                    pct = (p - prev) / prev * 100 if prev else 0.0
+                got[r["symbol"]] = ("", p, pct, 1 if r["symbol"].endswith("=X") else 2)
+        except Exception as e:
+            print("야후 실패:", e)
     rows = []
-    for sym, name, fmt in (("^GSPC", "S&P500", "{:,.2f}"), ("^IXIC", "나스닥", "{:,.0f}"),
-                           ("KOSPI", "코스피", "{:,.2f}"), ("KOSDAQ", "코스닥", "{:,.2f}"),
-                           ("KRW=X", "원/달러", "{:,.1f}")):
-        if sym in out:
-            p, pct = out[sym]
-            rows.append({"name": name, "price": fmt.format(p), "pct": round(pct, 2)})
+    for sym, name in ts:
+        if sym not in got:
+            continue
+        full, p, pct, dec = got[sym]
+        label, brand = name or full or sym, ""
+        if not name and full:
+            first = full.split(" ")[0]
+            if first in BRANDS:
+                brand, label = first, full[len(first):].strip()
+        rows.append({"name": label, "brand": brand, "price": ("{:,.%df}" % dec).format(p),
+                     "pct": round(pct, 2), "kind": kind(sym)})
     if rows:
-        QUOTES["items"] = rows
-        QUOTES["at"] = time.strftime("%H:%M")
+        DATA["market"] = rows
+        DATA["marketAt"] = time.strftime("%H:%M")
 
 
-def quote_loop():
+SKY = [((0,), "맑음", "sun"), ((1, 2), "구름 조금", "partly"), ((3,), "흐림", "cloud"),
+       ((45, 48), "안개", "fog"), (tuple(range(51, 68)), "비", "rain"), (tuple(range(71, 78)), "눈", "snow"),
+       ((80, 81, 82), "소나기", "rain"), ((85, 86), "눈", "snow"), ((95, 96, 99), "뇌우", "rain")]
+
+
+def dust(pm10, pm25):
+    a = 0 if pm10 <= 30 else 1 if pm10 <= 80 else 2 if pm10 <= 150 else 3
+    b = 0 if pm25 <= 15 else 1 if pm25 <= 35 else 2 if pm25 <= 75 else 3
+    return ["좋음", "보통", "나쁨", "매우 나쁨"][max(a, b)], max(a, b)
+
+
+def fetch_weather():
+    lat, lon, place = WEATHER_AT
+    try:
+        w = get_json("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,"
+                     "weather_code,apparent_temperature&daily=temperature_2m_max,temperature_2m_min"
+                     "&timezone=Asia%%2FSeoul&forecast_days=1" % (lat, lon))
+        code = w["current"]["weather_code"]
+        sky, icon = next(((s, i) for c, s, i in SKY if code in c), ("-", "cloud"))
+        out = {"place": place, "temp": round(w["current"]["temperature_2m"], 1),
+               "feel": round(w["current"]["apparent_temperature"]), "sky": sky, "icon": icon,
+               "hi": round(w["daily"]["temperature_2m_max"][0]), "lo": round(w["daily"]["temperature_2m_min"][0]),
+               "dust": "", "dustLv": 0}
+        try:
+            a = get_json("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
+                         "&current=pm10,pm2_5" % (lat, lon))["current"]
+            out["dust"], out["dustLv"] = dust(a["pm10"] or 0, a["pm2_5"] or 0)
+        except Exception as e:
+            print("미세먼지 실패:", e)
+        DATA["weather"] = out
+    except Exception as e:
+        print("날씨 실패:", e)
+
+
+def data_loop():
+    n = 0
     while True:
-        fetch_quotes()
+        fetch_market()
+        if n % 10 == 0:          # 날씨는 10분에 한 번
+            fetch_weather()
+        n += 1
         time.sleep(60)
+
+
+NET = {"t": time.time(), "r": 0, "s": 0, "down": 0, "up": 0}
+
+
+def net_speed():
+    c = psutil.net_io_counters()
+    now = time.time()
+    dt = now - NET["t"]
+    if NET["r"] and dt >= 1:
+        NET["down"], NET["up"] = (c.bytes_recv - NET["r"]) / dt, (c.bytes_sent - NET["s"]) / dt
+    if dt >= 1 or not NET["r"]:
+        NET.update(t=now, r=c.bytes_recv, s=c.bytes_sent)
+    return NET["down"], NET["up"]
 
 
 # ── 웹 서버 ─────────────────────────────────────────────────
@@ -155,13 +302,15 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, {"err": "pin"})
         if u.path == "/api/state":
             vm = psutil.virtual_memory()
+            du = psutil.disk_usage("C:\\")
+            down, up = net_speed()
             return self.send(200, {
-                "ok": 1, "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
-                "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30, 1),
-                "clock": time.strftime("%H:%M"), "sec": time.strftime("%H:%M:%S"),
-                "date": "%d월 %d일 %s" % (time.localtime().tm_mon, time.localtime().tm_mday,
-                                         "월화수목금토일"[time.localtime().tm_wday]),
-                "pc": socket.gethostname(), "quotes": QUOTES["items"], "quotesAt": QUOTES["at"]})
+                "ok": 1, "now": int(time.time() * 1000), "pc": socket.gethostname(),
+                "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
+                "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
+                "disk": round(du.percent), "diskFree": round(du.free / 2**30),
+                "down": round(down), "up": round(up), "awake": AWAKE["on"],
+                "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
         if u.path == "/api/run":
             f = ACTIONS.get(q.get("id", ""))
             if not f:
@@ -172,7 +321,7 @@ class H(BaseHTTPRequestHandler):
                 print("실패:", q.get("id"), e)
                 return self.send(500, {"err": str(e)})
             print(time.strftime("%H:%M:%S"), "눌림:", q.get("id"))
-            return self.send(200, {"ok": 1})
+            return self.send(200, {"ok": 1, "awake": AWAKE["on"]})
         if u.path == "/api/media":
             m = MEDIA.get(q.get("id", ""))
             if not m:
@@ -196,7 +345,7 @@ if __name__ == "__main__":
     if sys.stdout is None:   # PC 켤 때 창 없이(pythonw) 뜨면 출력할 곳이 없다 → 기록 파일로
         sys.stdout = sys.stderr = open(Path.home() / ".ipad_deck.log", "a", encoding="utf-8", buffering=1)
     psutil.cpu_percent()
-    threading.Thread(target=quote_loop, daemon=True).start()
+    net_speed()
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     except OSError:
@@ -205,6 +354,8 @@ if __name__ == "__main__":
         print(" 비밀번호:  %s" % PIN)
         time.sleep(30)
         sys.exit(0)
+    threading.Thread(target=data_loop, daemon=True).start()
+    threading.Thread(target=awake_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
     print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))

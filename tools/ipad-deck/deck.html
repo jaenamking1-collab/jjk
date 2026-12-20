@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<!-- 아이패드 1세대(iOS 5.1 사파리)에서도 돌아가게: ES5만, flex·grid·calc·vw 없음, 접두사 붙인 CSS -->
+<!-- 구형 아이패드(iOS 9 사파리)용: ES5만, flex·grid·calc·vw 없음, 접두사 붙인 CSS. 고친 뒤 npx acorn --ecma5 로 검사 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -13,93 +13,126 @@
 * { margin: 0; padding: 0; -webkit-box-sizing: border-box; box-sizing: border-box;
     -webkit-tap-highlight-color: rgba(0,0,0,0); -webkit-touch-callout: none; -webkit-user-select: none; }
 html, body { height: 100%; overflow: hidden; }
-body { background: #20242C; color: #E9ECF1;
-       font-family: "Apple SD Gothic Neo", "AppleGothic", "Malgun Gothic", "Helvetica Neue", sans-serif; }
-.num { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
-
-/* 윗줄: 시계 + 시세 */
-#top { position: absolute; left: 0; right: 0; top: 0; height: 76px; padding: 14px 24px 0; }
-#clock { float: left; font-size: 40px; font-weight: 200; line-height: 44px; letter-spacing: -1px; }
-#date { float: left; margin: 8px 0 0 12px; font-size: 14px; line-height: 18px; color: #8C95A6; }
-#quotes { float: right; margin-top: 4px; text-align: right; white-space: nowrap; }
-.q { display: inline-block; margin-left: 22px; text-align: left; vertical-align: top; }
-.q b { display: block; font-size: 12px; font-weight: normal; color: #8C95A6; line-height: 16px; }
-.q span { font-size: 17px; line-height: 22px; }
-.q i { font-style: normal; font-size: 13px; margin-left: 5px; }
+body { background: #1D2129; color: #EEF1F5;
+       font-family: -apple-system, "Apple SD Gothic Neo", "Helvetica Neue", "Malgun Gothic", sans-serif; }
+.num { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+svg { display: block; }
+.card { position: absolute; border-radius: 26px; background: #252A33;
+        -webkit-box-shadow: -6px -6px 14px rgba(255,255,255,0.03), 8px 8px 18px rgba(0,0,0,0.42);
+        box-shadow: -6px -6px 14px rgba(255,255,255,0.03), 8px 8px 18px rgba(0,0,0,0.42); }
+.sub { color: #8C95A6; }
 .up { color: #FF5C66; } .down { color: #5AA8FF; } .flat { color: #8C95A6; }
 
-/* 왼쪽: PC 상태 */
-#side { position: absolute; left: 24px; top: 90px; bottom: 112px; width: 228px; }
-.gauge { height: 30%; margin-bottom: 14px; padding: 16px 18px; border-radius: 22px; background: #262B34;
-         -webkit-box-shadow: -5px -5px 12px rgba(255,255,255,0.035), 6px 6px 14px rgba(0,0,0,0.45);
-         box-shadow: -5px -5px 12px rgba(255,255,255,0.035), 6px 6px 14px rgba(0,0,0,0.45); }
-.gauge b { display: block; font-size: 13px; font-weight: normal; color: #8C95A6; }
-.gauge .big { font-size: 52px; font-weight: 200; line-height: 60px; letter-spacing: -2px; }
-.gauge .big small { font-size: 22px; letter-spacing: 0; margin-left: 2px; color: #8C95A6; }
-.bar { height: 6px; margin-top: 6px; border-radius: 3px; background: #1B1F26; overflow: hidden; }
-.bar div { height: 6px; width: 0; border-radius: 3px; background: #E9ECF1; -webkit-transition: width .6s ease-out; }
-.bar div.hot { background: #FF6132; }
-.gauge .sub { font-size: 12px; color: #8C95A6; margin-top: 6px; }
-#link { padding: 16px 18px; font-size: 13px; line-height: 20px; color: #8C95A6; }
-#link .led { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 5px; background: #3A404B; }
-#link.on .led { background: #6EDC8C; -webkit-box-shadow: 0 0 8px rgba(110,220,140,0.7); }
-#link.off { color: #FF6132; }
+/* ── 왼쪽: 시계·날씨 ── */
+#clockc { left: 18px; top: 18px; width: 300px; height: 232px; padding: 18px 22px; }
+#time { font-size: 66px; font-weight: 200; line-height: 70px; letter-spacing: -2px; }
+#time small { font-size: 24px; letter-spacing: 0; margin-left: 4px; color: #FF6132; font-weight: 300; }
+#date { font-size: 15px; margin-top: 2px; }
+#wx { margin-top: 16px; padding-top: 14px; border-top: 1px solid #323844; height: 76px; }
+#wxicon { float: left; width: 48px; height: 48px; margin: 2px 12px 0 0; }
+#wxtemp { float: left; font-size: 36px; font-weight: 300; line-height: 44px; letter-spacing: -1px; }
+#wxsky { float: left; margin: 6px 0 0 10px; font-size: 15px; line-height: 18px; }
+#wxsky span { display: block; font-size: 12px; color: #8C95A6; }
+#wxmore { clear: both; font-size: 12px; color: #8C95A6; padding-top: 6px; white-space: nowrap; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 11px; line-height: 16px; color: #1D2129; background: #6EDC8C; margin-left: 4px; }
+.pill.l1 { background: #FFD166; } .pill.l2 { background: #FF8A4C; } .pill.l3 { background: #FF5C66; }
+
+/* ── 왼쪽: PC 상태 ── */
+#sysc { left: 18px; top: 266px; width: 300px; height: 184px; padding: 16px 18px; }
+.ring { float: left; width: 33.333%; text-align: center; }
+.ring canvas { display: block; margin: 0 auto; width: 76px; height: 76px; }
+.ring b { display: block; font-size: 12px; font-weight: normal; color: #8C95A6; margin-top: 6px; }
+.ring i { display: block; font-style: normal; font-size: 11px; color: #5F6878; }
+#net { clear: both; padding-top: 10px; font-size: 12px; color: #8C95A6; }
+#net span { color: #EEF1F5; margin-right: 12px; }
+
+/* ── 왼쪽: 주요 지수 ── */
+#idxc { left: 18px; top: 466px; width: 300px; height: 164px; padding: 12px 20px; }
+.ix { height: 35px; line-height: 35px; border-bottom: 1px solid #2E343E; font-size: 14px; }
+.ix:last-child { border-bottom: 0; }
+.ix b { float: left; font-weight: normal; color: #8C95A6; width: 74px; }
+.ix .p { float: left; }
+.ix .c { float: right; font-size: 13px; }
+
+/* ── 오른쪽: 탭 + 내용 ── */
+#main { left: 336px; top: 18px; right: 18px; height: 612px; padding: 14px; }
+#tabs { position: relative; height: 48px; padding: 5px; border-radius: 24px; background: #1B1F26; width: 330px;
+        -webkit-box-shadow: inset 3px 3px 7px rgba(0,0,0,0.45), inset -3px -3px 7px rgba(255,255,255,0.025);
+        box-shadow: inset 3px 3px 7px rgba(0,0,0,0.45), inset -3px -3px 7px rgba(255,255,255,0.025); }
+.tab { float: left; width: 33.333%; height: 38px; line-height: 38px; border-radius: 19px; text-align: center; font-size: 15px; color: #8C95A6;
+       -webkit-transition: background .2s, color .2s; }
+.tab.on { background: #FF6132; color: #1D2129; font-weight: 600; }
+#link { position: absolute; right: 22px; top: 22px; font-size: 12px; line-height: 16px; color: #8C95A6; text-align: right; }
+#link .led { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: #3A404B; vertical-align: 1px; }
+#link.on .led { background: #6EDC8C; -webkit-box-shadow: 0 0 8px rgba(110,220,140,0.8); box-shadow: 0 0 8px rgba(110,220,140,0.8); }
+#link.off, #link.off span { color: #FF6132; }
 #link.off .led { background: #FF6132; }
+.page { position: absolute; left: 14px; right: 4px; top: 76px; bottom: 2px; display: none; }
+.page.on { display: block; }
 
-/* 가운데: 키 12개 (진짜 스트림덱 키처럼 눌리고, PC가 받으면 귀퉁이 불이 켜진다) */
-#keys { position: absolute; left: 276px; right: 12px; top: 90px; bottom: 112px; }
-.key { float: left; width: 25%; height: 33.333%; padding: 0 12px 16px 0; }
-.cap { position: relative; height: 100%; border-radius: 24px; background: #262B34; text-align: center;
-       -webkit-box-shadow: -5px -5px 12px rgba(255,255,255,0.035), 6px 6px 14px rgba(0,0,0,0.45);
-       box-shadow: -5px -5px 12px rgba(255,255,255,0.035), 6px 6px 14px rgba(0,0,0,0.45);
-       -webkit-transition: -webkit-box-shadow .12s, -webkit-transform .12s; }
-.cap .mark { display: block; padding-top: 22px; font-size: 40px; line-height: 52px; font-weight: 600; color: #E9ECF1; }
-.cap .lab { display: block; margin-top: 4px; font-size: 14px; color: #8C95A6; }
-.cap .dot { position: absolute; right: 14px; top: 14px; width: 8px; height: 8px; border-radius: 4px; background: #1B1F26;
-            -webkit-transition: background .2s, -webkit-box-shadow .2s; }
-.key.down .cap { -webkit-transform: scale(0.97);
-                 -webkit-box-shadow: inset 5px 5px 10px rgba(0,0,0,0.5), inset -4px -4px 10px rgba(255,255,255,0.03);
-                 box-shadow: inset 5px 5px 10px rgba(0,0,0,0.5), inset -4px -4px 10px rgba(255,255,255,0.03); }
-.key.down .mark { color: #FF6132; }
-.key.ok .dot { background: #FF6132; -webkit-box-shadow: 0 0 10px #FF6132; }
+/* 버튼(키): 진짜 키처럼 눌리고, PC가 받으면 귀퉁이 불이 켜진다 */
+.key { float: left; width: 25%; height: 33.333%; padding: 0 10px 14px 0; }
+.cap { position: relative; height: 100%; border-radius: 22px; background: #2A3039; text-align: center;
+       -webkit-box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.4);
+       box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.4);
+       -webkit-transition: -webkit-transform .1s; }
+.ico { width: 66px; height: 66px; margin: 0 auto; border-radius: 19px; padding: 15px;
+       -webkit-box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 14px rgba(0,0,0,0.3);
+       box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 14px rgba(0,0,0,0.3); }
+.ico.txt { padding: 0; font-size: 30px; line-height: 66px; font-weight: 700; color: #fff; }
+.lab { display: block; margin-top: 12px; font-size: 15px; color: #DDE2EA; }
+.cap .dot { position: absolute; right: 13px; top: 13px; width: 8px; height: 8px; border-radius: 4px; background: #1B1F26;
+            -webkit-transition: background .2s; }
+.key.down .cap { -webkit-transform: scale(0.95);
+                 -webkit-box-shadow: inset 4px 4px 10px rgba(0,0,0,0.5), inset -3px -3px 8px rgba(255,255,255,0.03);
+                 box-shadow: inset 4px 4px 10px rgba(0,0,0,0.5), inset -3px -3px 8px rgba(255,255,255,0.03); }
+.key.ok .dot, .key.lit .dot { background: #FF6132; -webkit-box-shadow: 0 0 10px #FF6132; box-shadow: 0 0 10px #FF6132; }
 .key.err .dot { background: #5AA8FF; }
+.key.lit .lab { color: #FF6132; }
 
-/* 아랫줄: 음악·소리 */
-#media { position: absolute; left: 24px; right: 24px; bottom: 20px; height: 72px; border-radius: 36px; background: #262B34;
-         -webkit-box-shadow: inset 4px 4px 10px rgba(0,0,0,0.45), inset -4px -4px 10px rgba(255,255,255,0.03);
-         box-shadow: inset 4px 4px 10px rgba(0,0,0,0.45), inset -4px -4px 10px rgba(255,255,255,0.03); padding: 10px; }
-.mb { float: left; height: 52px; margin-right: 10px; padding: 0 22px; border-radius: 26px; font-size: 16px; line-height: 52px;
-      background: #2B313B; color: #E9ECF1;
-      -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.04), 4px 4px 10px rgba(0,0,0,0.4);
-      box-shadow: -3px -3px 8px rgba(255,255,255,0.04), 4px 4px 10px rgba(0,0,0,0.4); }
-.mb.play { padding: 0 34px; background: #FF6132; color: #20242C; font-weight: 600; }
-.mb.right { float: right; margin: 0 0 0 10px; }
-.mb.down { -webkit-transform: scale(0.95); -webkit-box-shadow: inset 3px 3px 8px rgba(0,0,0,0.45); box-shadow: inset 3px 3px 8px rgba(0,0,0,0.45); }
-#mlabel { float: left; margin-left: 8px; font-size: 13px; line-height: 52px; color: #8C95A6; }
+/* 주식 카드 */
+.st { float: left; width: 20%; height: 25%; padding: 0 9px 10px 0; }
+.stc { height: 100%; border-radius: 18px; background: #2A3039; padding: 11px 12px; overflow: hidden;
+       -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38);
+       box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38); }
+.stc .br { font-size: 10px; color: #FF6132; height: 13px; line-height: 13px; letter-spacing: .5px; }
+.stc .nm { font-size: 13px; line-height: 16px; height: 32px; overflow: hidden; color: #DDE2EA; word-break: break-all; }
+.stc .pr { font-size: 19px; line-height: 24px; margin-top: 8px; letter-spacing: -.5px; }
+.stc .pc { font-size: 13px; line-height: 16px; }
+#stat { position: absolute; right: 14px; bottom: -2px; font-size: 11px; color: #5F6878; }
 
-/* 세로로 들면 키를 3칸으로 */
+/* ── 아랫줄: 음악 + 바로 가는 사이트 ── */
+#bar { left: 18px; right: 18px; top: 648px; height: 82px; padding: 13px 14px; }
+.mb { float: left; width: 56px; height: 56px; margin-right: 8px; border-radius: 28px; background: #2E343E; padding: 16px;
+      -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.035), 4px 4px 10px rgba(0,0,0,0.4);
+      box-shadow: -3px -3px 8px rgba(255,255,255,0.035), 4px 4px 10px rgba(0,0,0,0.4); }
+.mb.play { width: 72px; padding: 16px 24px; background: #FF6132; }
+.mb.down, .ln.down { -webkit-transform: scale(0.93); -webkit-box-shadow: inset 3px 3px 8px rgba(0,0,0,0.45); box-shadow: inset 3px 3px 8px rgba(0,0,0,0.45); }
+.gap { float: left; width: 1px; height: 40px; margin: 8px 16px 0 8px; background: #353B46; }
+.ln { float: right; height: 56px; margin-left: 10px; padding: 0 18px 0 8px; border-radius: 28px; background: #2E343E; font-size: 14px; line-height: 56px;
+      -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.035), 4px 4px 10px rgba(0,0,0,0.4);
+      box-shadow: -3px -3px 8px rgba(255,255,255,0.035), 4px 4px 10px rgba(0,0,0,0.4); }
+.ln .li { float: left; width: 40px; height: 40px; margin: 8px 10px 0 0; border-radius: 20px; padding: 10px; }
+
+/* ── 세로로 들면 ── */
 @media (orientation: portrait) {
-  #side { width: auto; right: 24px; bottom: auto; height: 150px; }
-  .gauge { float: left; width: 31%; height: 150px; margin: 0 3.5% 0 0; }
-  #link { float: left; width: 31%; padding-top: 60px; }
-  #keys { left: 24px; top: 262px; }
-  .key { width: 33.333%; height: 25%; }
-  #quotes .q.more { display: none; }
-  #mlabel { display: none; }
-  .mb { padding: 0 14px; margin-right: 6px; font-size: 15px; }
-  .mb.play { padding: 0 22px; }
-  .mb.right { margin: 0 0 0 6px; }
+  #clockc { width: 360px; height: 232px; }
+  #sysc { left: 390px; top: 18px; width: 360px; height: 232px; padding-top: 26px; }
+  #idxc { display: none; }
+  #main { left: 18px; top: 268px; right: 18px; height: 614px; }
+  #bar { top: 900px; }
+  .ln.more { display: none; }
 }
 
 /* 비밀번호 판 */
-#pin { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #20242C; text-align: center; }
+#pin { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #1D2129; text-align: center; z-index: 9; }
 #pin h1 { margin-top: 70px; font-size: 22px; font-weight: normal; }
 #pin p { margin-top: 8px; font-size: 14px; color: #8C95A6; }
 #pinshow { margin: 22px auto 18px; height: 20px; }
 #pinshow span { display: inline-block; width: 16px; height: 16px; margin: 0 9px; border-radius: 8px; border: 2px solid #8C95A6; }
 #pinshow span.f { background: #FF6132; border-color: #FF6132; }
 #pad { width: 300px; margin: 0 auto; }
-#pad div { float: left; width: 84px; height: 84px; margin: 8px; border-radius: 42px; background: #262B34; font-size: 30px; line-height: 84px; font-weight: 200;
+#pad div { float: left; width: 84px; height: 84px; margin: 8px; border-radius: 42px; background: #252A33; font-size: 30px; line-height: 84px; font-weight: 200;
            -webkit-box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.45);
            box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.45); }
 #pad div.down { -webkit-box-shadow: inset 4px 4px 10px rgba(0,0,0,0.5); box-shadow: inset 4px 4px 10px rgba(0,0,0,0.5); color: #FF6132; }
@@ -109,28 +142,36 @@ body { background: #20242C; color: #E9ECF1;
 </head>
 <body>
 
-<div id="top">
-  <div id="clock" class="num">--:--</div>
-  <div id="date">PC에 연결하는 중</div>
-  <div id="quotes"></div>
+<div class="card" id="clockc">
+  <div id="time" class="num">--:--</div>
+  <div id="date" class="sub">PC에 연결하는 중</div>
+  <div id="wx"><div id="wxicon"></div><div id="wxtemp" class="num"></div><div id="wxsky"></div><div id="wxmore"></div></div>
 </div>
 
-<div id="side">
-  <div class="gauge"><b>CPU</b><div class="big num" id="cpu">--<small>%</small></div><div class="bar"><div id="cpubar"></div></div></div>
-  <div class="gauge"><b>메모리</b><div class="big num" id="mem">--<small>%</small></div><div class="bar"><div id="membar"></div></div><div class="sub num" id="memsub"></div></div>
-  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span></div>
+<div class="card" id="sysc">
+  <div class="ring"><canvas id="rcpu" width="76" height="76"></canvas><b>CPU</b><i id="tcpu">&nbsp;</i></div>
+  <div class="ring"><canvas id="rmem" width="76" height="76"></canvas><b>메모리</b><i id="tmem">&nbsp;</i></div>
+  <div class="ring"><canvas id="rdisk" width="76" height="76"></canvas><b>C 드라이브</b><i id="tdisk">&nbsp;</i></div>
+  <div id="net">받기 <span id="down" class="num">-</span>보내기 <span id="up" class="num">-</span></div>
 </div>
 
-<div id="keys"></div>
+<div class="card" id="idxc"></div>
 
-<div id="media">
-  <div class="mb" data-m="prev">이전 곡</div>
-  <div class="mb play" data-m="play">재생 · 멈춤</div>
-  <div class="mb" data-m="next">다음 곡</div>
-  <div id="mlabel">PC에서 틀고 있는 음악</div>
-  <div class="mb right" data-m="volup">소리 +</div>
-  <div class="mb right" data-m="voldown">소리 −</div>
-  <div class="mb right" data-m="mute">음소거</div>
+<div class="card" id="main">
+  <div id="tabs"><div class="tab" data-t="apps">바로가기</div><div class="tab" data-t="sys">시스템</div><div class="tab" data-t="stock">주식</div></div>
+  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><br><span id="linkt"></span></div>
+  <div class="page" id="p-apps"></div>
+  <div class="page" id="p-sys"></div>
+  <div class="page" id="p-stock"><div id="stocks"></div><div id="stat"></div></div>
+</div>
+
+<div class="card" id="bar">
+  <div class="mb" data-m="prev"></div><div class="mb play" data-m="play"></div><div class="mb" data-m="next"></div>
+  <div class="gap"></div>
+  <div class="mb" data-m="mute"></div><div class="mb" data-m="voldown"></div><div class="mb" data-m="volup"></div>
+  <div class="ln more" data-r="naver"><div class="li" style="background:#03C75A"></div>네이버</div>
+  <div class="ln more" data-r="youtube"><div class="li" style="background:#FF3B30"></div>유튜브</div>
+  <div class="ln" data-r="notice"><div class="li" style="background:#7C5CFF"></div>분배금 공지</div>
 </div>
 
 <div id="pin">
@@ -141,14 +182,57 @@ body { background: #20242C; color: #E9ECF1;
 </div>
 
 <script>
-var KEYS = [
-  ["hwp", "한", "한글"], ["hcell", "셀", "한셀"], ["hshow", "쇼", "한쇼"], ["chrome", "웹", "크롬"],
-  ["explorer", "폴더", "탐색기"], ["downloads", "받음", "다운로드"], ["claude", "C", "Claude"], ["jjk", "배당", "내 포트폴리오"],
-  ["capture", "캡처", "화면 캡처"], ["calc", "계산", "계산기"], ["desktop", "바탕", "바탕화면 보기"], ["lock", "잠금", "PC 잠그기"]
+// ── 아이콘(선 그림, 24칸 기준) ──
+var P = {
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h1M14.5 12h1M8.5 16h1M14.5 16h1"/>',
+  memo: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  chat: '<path d="M12 4c5 0 9 3.1 9 7s-4 7-9 7c-1 0-2-.1-3-.4L5 20l1-3.6C4.2 15 3 13.1 3 11c0-3.9 4-7 9-7z"/>',
+  star: '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
+  chart: '<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>',
+  desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  cup: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  camera: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8.5 7l1.5-3h4l1.5 3"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+  play: '<path d="M8 5v14l11-7z" fill="#1D2129" stroke="#1D2129"/>',
+  prev: '<path d="M6 5v14M19 5l-10 7 10 7z" fill="currentColor"/>',
+  next: '<path d="M18 5v14M5 5l10 7-10 7z" fill="currentColor"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"/>',
+  voldown: '<path d="M4 9h4l5-4v14l-5-4H4zM17 12h5"/>',
+  volup: '<path d="M4 9h4l5-4v14l-5-4H4zM17 12h5M19.5 9.5v5"/>',
+  yt: '<path d="M9 7.5v9l7.5-4.5z" fill="#fff"/>',
+  nv: '<path d="M6 5h4l4 7V5h4v14h-4l-4-7v7H6z" fill="#fff" stroke="none"/>'
+};
+function svg(name, color, w) {
+  return '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="' + (color || "#fff") +
+         '" stroke-width="' + (w || 2) + '" stroke-linecap="round" stroke-linejoin="round" style="color:' + (color || "#fff") + '">' + P[name] + '</svg>';
+}
+
+// [아이디, 이름, 아이콘(글자면 '#글자'), 칸 색, 선 색]
+var APPS = [
+  ["hwp", "한글", "#한", "#2B6BE0"], ["hcell", "한셀", "#셀", "#1FA35B"], ["hshow", "한쇼", "#쇼", "#F0642E"], ["chrome", "크롬", "globe", "#3B82F6"],
+  ["kakao", "카카오톡", "chat", "#FEE500", "#3A1D1D"], ["claude", "Claude", "star", "#D97757"], ["explorer", "탐색기", "folder", "#F5B83D"], ["downloads", "다운로드", "download", "#0EA5E9"],
+  ["calc", "계산기", "calc", "#8B5CF6"], ["notepad", "메모장", "memo", "#14B8A6"], ["capture", "영역 캡처", "crop", "#EC4899"], ["portfolio", "내 포트폴리오", "chart", "#FF6132"]
 ];
+var SYS = [
+  ["desktop", "바탕화면", "desktop", "#3B82F6"], ["deskleft", "왼쪽 데스크톱", "left", "#6366F1"], ["deskright", "오른쪽 데스크톱", "right", "#6366F1"], ["fullshot", "전체 캡처", "camera", "#EC4899"],
+  ["taskmgr", "작업 관리자", "pulse", "#10B981"], ["settings", "설정", "gear", "#0EA5E9"], ["recycle", "휴지통", "trash", "#F97316"], ["notice", "분배금 공지", "bell", "#7C5CFF"],
+  ["monitor", "모니터 끄기", "moon", "#5B4FD6"], ["awake", "잠자기 방지", "cup", "#F59E0B"], ["claude", "Claude", "star", "#D97757"], ["lock", "PC 잠그기", "lock", "#EF4444"]
+];
+
 var pin = "";
 try { pin = localStorage.getItem("deckpin") || ""; } catch (e) {}
-var lastOk = 0;
+var lastOk = 0, offset = 0, awakeKey = null;
 
 function $(id) { return document.getElementById(id); }
 function hasClass(el, c) { return (" " + el.className + " ").indexOf(" " + c + " ") >= 0; }
@@ -170,7 +254,7 @@ function api(path, done) {
   x.send(null);
 }
 
-// 누르는 맛: 손이 닿는 순간 눌리고, 떼면 실행(옛 기기의 0.3초 클릭 지연을 피한다)
+// 손이 닿는 순간 눌리고, 떼면 실행(옛 기기의 0.3초 클릭 지연을 피한다)
 var touched = false;
 function tap(el, fn) {
   el.addEventListener("touchstart", function (e) { touched = true; addClass(el, "down"); e.preventDefault(); }, false);
@@ -179,54 +263,142 @@ function tap(el, fn) {
   el.addEventListener("mousedown", function () { if (!touched) addClass(el, "down"); }, false);
   el.addEventListener("mouseup", function () { if (!touched) { delClass(el, "down"); fn(); } }, false);
 }
-
 function flash(el, cls) {
   delClass(el, "ok"); delClass(el, "err"); addClass(el, cls);
   setTimeout(function () { delClass(el, cls); }, 1400);
 }
 
-function buildKeys() {
-  var box = $("keys"), i;
-  for (i = 0; i < KEYS.length; i++) {
-    var k = document.createElement("div");
+function buildKeys(list, boxId) {
+  var box = $(boxId), i;
+  for (i = 0; i < list.length; i++) {
+    var a = list[i], k = document.createElement("div");
+    var icon = a[2].charAt(0) === "#" ? '<div class="ico txt" style="background:' + a[3] + '">' + a[2].substr(1) + '</div>'
+                                      : '<div class="ico" style="background:' + a[3] + '">' + svg(a[2], a[4], 2.2) + '</div>';
     k.className = "key";
-    k.innerHTML = '<div class="cap"><span class="dot"></span><span class="mark">' + KEYS[i][1] +
-                  '</span><span class="lab">' + KEYS[i][2] + '</span></div>';
+    k.innerHTML = '<div class="cap"><span class="dot"></span>' + icon + '<span class="lab">' + a[1] + '</span></div>';
     box.appendChild(k);
+    if (a[0] === "awake") awakeKey = k;
     (function (el, id) {
       tap(el, function () {
-        api("/api/run?id=" + id, function (s) { if (s === 403) askPin(); flash(el, s === 200 ? "ok" : "err"); });
+        api("/api/run?id=" + id, function (s, d) {
+          if (s === 403) return askPin();
+          if (id === "awake" && d) setAwake(d.awake); else flash(el, s === 200 ? "ok" : "err");
+        });
       });
-    })(k, KEYS[i][0]);
+    })(k, a[0]);
   }
-  var ms = $("media").getElementsByTagName("div");
-  for (i = 0; i < ms.length; i++) {
-    var m = ms[i].getAttribute("data-m");
-    if (m) (function (el, id) { tap(el, function () { api("/api/media?id=" + id, function (s) { if (s === 403) askPin(); }); }); })(ms[i], m);
+}
+function setAwake(on) { if (awakeKey) { if (on) addClass(awakeKey, "lit"); else delClass(awakeKey, "lit"); } }
+
+function layoutKeys() {
+  var cap = document.querySelectorAll(".cap"), i;
+  for (i = 0; i < cap.length; i++) {
+    cap[i].style.paddingTop = Math.max(8, (cap[i].offsetHeight - 66 - 30) / 2) + "px";
   }
 }
 
+function buildBar() {
+  var ms = $("bar").getElementsByTagName("div"), i;
+  for (i = 0; i < ms.length; i++) {
+    var m = ms[i].getAttribute("data-m"), r = ms[i].getAttribute("data-r");
+    if (m) {
+      ms[i].innerHTML = svg(m, "#EEF1F5", 2);
+      (function (el, id) { tap(el, function () { api("/api/media?id=" + id, function (s) { if (s === 403) askPin(); }); }); })(ms[i], m);
+    }
+    if (r) {
+      var li = ms[i].getElementsByTagName("div")[0];
+      li.innerHTML = svg({ naver: "nv", youtube: "yt", notice: "bell", portfolio: "chart" }[r], "#fff", 2.2);
+      (function (el, id) { tap(el, function () { api("/api/run?id=" + id, function (s) { if (s === 403) askPin(); }); }); })(ms[i], r);
+    }
+  }
+}
+
+// 탭: 마지막에 본 탭을 기억
+function showTab(t) {
+  var tabs = $("tabs").getElementsByTagName("div"), i;
+  for (i = 0; i < tabs.length; i++) tabs[i].className = "tab" + (tabs[i].getAttribute("data-t") === t ? " on" : "");
+  $("p-apps").className = "page" + (t === "apps" ? " on" : "");
+  $("p-sys").className = "page" + (t === "sys" ? " on" : "");
+  $("p-stock").className = "page" + (t === "stock" ? " on" : "");
+  try { localStorage.setItem("decktab", t); } catch (e) {}
+  layoutKeys();
+}
+function buildTabs() {
+  var tabs = $("tabs").getElementsByTagName("div"), i;
+  for (i = 0; i < tabs.length; i++) (function (el) { tap(el, function () { showTab(el.getAttribute("data-t")); }); })(tabs[i]);
+  var t = "apps";
+  try { t = localStorage.getItem("decktab") || "apps"; } catch (e) {}
+  showTab(t);
+}
+
+// 원 그래프(캔버스): 레티나 화면이면 2배로 그린다
+function ring(id, v, color, label) {
+  var c = $(id), r = window.devicePixelRatio || 1, s = 76;
+  if (c.width !== s * r) { c.width = s * r; c.height = s * r; }
+  var g = c.getContext("2d");
+  g.setTransform(r, 0, 0, r, 0, 0);
+  g.clearRect(0, 0, s, s);
+  g.lineWidth = 7; g.lineCap = "round";
+  g.strokeStyle = "#1B1F26"; g.beginPath(); g.arc(38, 38, 32, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = v >= 85 ? "#FF5C66" : color;
+  g.beginPath(); g.arc(38, 38, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.01, v / 100)); g.stroke();
+  g.fillStyle = "#EEF1F5"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "300 20px -apple-system, Helvetica Neue, sans-serif"; g.fillText(v + "%", 38, 38);
+}
+
+function speed(b) {
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB/s";
+  if (b >= 1024) return Math.round(b / 1024) + " KB/s";
+  return b + " B/s";
+}
 function sign(p) { return p > 0 ? "up" : (p < 0 ? "down" : "flat"); }
+function pctText(p) { return (p > 0 ? "▲ " : (p < 0 ? "▼ " : "")) + Math.abs(p).toFixed(2) + "%"; }
+
+var WX = {
+  sun: '<circle cx="12" cy="12" r="4.5" fill="#FFC53D" stroke="#FFC53D"/><path stroke="#FFC53D" d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  partly: '<circle cx="9" cy="9" r="4" fill="#FFC53D" stroke="#FFC53D"/><path fill="#DDE2EA" stroke="#DDE2EA" d="M8 19h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 19z"/>',
+  cloud: '<path fill="#C9D0DB" stroke="#C9D0DB" d="M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z"/>',
+  fog: '<path stroke="#C9D0DB" d="M4 9h16M2 13h20M5 17h14"/>',
+  rain: '<path fill="#C9D0DB" stroke="#C9D0DB" d="M7 14h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 14z"/><path stroke="#5AA8FF" d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+  snow: '<path fill="#C9D0DB" stroke="#C9D0DB" d="M7 14h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 14z"/><path stroke="#EEF1F5" d="M8 18h.01M12 20h.01M16 18h.01"/>'
+};
 
 function render(d) {
-  $("clock").innerHTML = d.clock;
-  $("date").innerHTML = d.date;
-  $("cpu").innerHTML = d.cpu + "<small>%</small>";
-  $("mem").innerHTML = d.mem + "<small>%</small>";
-  $("cpubar").style.width = d.cpu + "%";
-  $("membar").style.width = d.mem + "%";
-  $("cpubar").className = d.cpu >= 85 ? "hot" : "";
-  $("membar").className = d.mem >= 85 ? "hot" : "";
-  $("memsub").innerHTML = d.memUsed + " / " + d.memTotal + " GB";
-  var h = "", i;
-  for (i = 0; i < d.quotes.length; i++) {
-    var q = d.quotes[i];
-    h += '<div class="q' + (i >= 3 ? " more" : "") + '"><b>' + q.name + '</b><span class="num">' + q.price +
-         '</span><i class="num ' + sign(q.pct) + '">' + (q.pct > 0 ? "+" : "") + q.pct.toFixed(2) + '%</i></div>';
+  offset = d.now - new Date().getTime();
+  ring("rcpu", d.cpu, "#FF6132"); ring("rmem", d.mem, "#5AA8FF"); ring("rdisk", d.disk, "#6EDC8C");
+  $("tmem").innerHTML = d.memUsed + " / " + d.memTotal + " GB";
+  $("tdisk").innerHTML = d.diskFree + " GB 남음";
+  $("down").innerHTML = speed(d.down); $("up").innerHTML = speed(d.up);
+  setAwake(d.awake);
+  var w = d.weather;
+  if (w) {
+    $("wxicon").innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (WX[w.icon] || WX.cloud) + '</svg>';
+    $("wxtemp").innerHTML = w.temp + "°";
+    $("wxsky").innerHTML = w.sky + "<span>" + w.place + " · 체감 " + w.feel + "°</span>";
+    $("wxmore").innerHTML = "최저 " + w.lo + "° · 최고 " + w.hi + "°" + (w.dust ? " · 미세먼지<span class='pill l" + w.dustLv + "'>" + w.dust + "</span>" : "");
   }
-  $("quotes").innerHTML = h;
+  var m = d.market || [], h = "", ix = "", i, want = { "코스피": 1, "나스닥": 1, "S&P500": 1, "환율": 1 };
+  for (i = 0; i < m.length; i++) {
+    var q = m[i], c = sign(q.pct);
+    if (want[q.name]) ix += '<div class="ix"><b>' + q.name + '</b><span class="p num">' + q.price + '</span><span class="c num ' + c + '">' + pctText(q.pct) + '</span></div>';
+    if (i < 20) h += '<div class="st"><div class="stc"><div class="br">' + (q.brand || "&nbsp;") + '</div><div class="nm">' + q.name +
+                     '</div><div class="pr num">' + q.price + '</div><div class="pc num ' + c + '">' + pctText(q.pct) + '</div></div></div>';
+  }
+  $("idxc").innerHTML = ix;
+  $("stocks").innerHTML = h;
+  $("stat").innerHTML = d.marketAt ? d.marketAt + " 기준 · 1분마다 새로 받음" : "";
   $("link").className = "on";
-  $("linktext").innerHTML = d.pc + " 연결됨<br>마지막 응답 " + d.sec;
+  $("linktext").innerHTML = d.pc + " 연결됨";
+}
+
+// 시계는 아이패드에서 매초 돈다(PC 시각에 맞춤)
+var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+function tick() {
+  var t = new Date(new Date().getTime() + offset);
+  $("time").innerHTML = pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + "<small>" + pad2(t.getSeconds()) + "</small>";
+  if (lastOk) $("date").innerHTML = (t.getMonth() + 1) + "월 " + t.getDate() + "일 " + DAYS[t.getDay()] + "요일";
+  if (lastOk) $("linkt").innerHTML = "마지막 응답 " + Math.round((new Date().getTime() - lastOk) / 1000) + "초 전";
 }
 
 // 살아 있나 표시: 응답이 10초 넘게 없으면 주황 경고로 바꾼다
@@ -237,7 +409,8 @@ function poll() {
     else if (s === 403) return askPin();
     if (new Date().getTime() - lastOk > 10000) {
       $("link").className = "off";
-      $("linktext").innerHTML = "PC 연결 끊김 — PC에서 버튼판_실행을 켜 주세요";
+      $("linktext").innerHTML = "PC 연결 끊김";
+      $("linkt").innerHTML = "PC를 켜 두었는지 확인";
     }
     setTimeout(poll, 3000);
   });
@@ -249,10 +422,7 @@ function showPin() {
   var s = $("pinshow").getElementsByTagName("span"), i;
   for (i = 0; i < 4; i++) s[i].className = i < typed.length ? "f" : "";
 }
-function askPin() {
-  typed = ""; showPin();
-  $("pin").style.display = "block";
-}
+function askPin() { typed = ""; showPin(); $("pin").style.display = "block"; }
 function buildPad() {
   var pad = $("pad"), keys = ["1","2","3","4","5","6","7","8","9","","0","지우기"], i;
   for (i = 0; i < keys.length; i++) {
@@ -286,8 +456,15 @@ function buildPad() {
 
 // 화면을 끌어도 고무줄처럼 늘어나지 않게(웹페이지 티가 나지 않게)
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, false);
-buildKeys();
+window.addEventListener("orientationchange", function () { setTimeout(layoutKeys, 300); }, false);
+window.addEventListener("resize", layoutKeys, false);
+buildKeys(APPS, "p-apps");
+buildKeys(SYS, "p-sys");
+buildBar();
+buildTabs();
 buildPad();
+ring("rcpu", 0, "#FF6132"); ring("rmem", 0, "#5AA8FF"); ring("rdisk", 0, "#6EDC8C");
+setInterval(tick, 1000); tick();
 poll();
 </script>
 </body>
