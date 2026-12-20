@@ -614,6 +614,21 @@ BATT_CLI = Path.home() / ".ipad_batt_venv" / "Scripts" / "pymobiledevice3.exe"
 BATT_HIST = []          # (시각, %) — 30분 전과 비교해 시간당 몇 % 오르내리는지
 
 
+def ipad_ip_by_mac():
+    """버튼판을 안 띄우고 있어도: 짝 기록의 와이파이 MAC 으로 공유기 이웃 목록(arp)에서 아이패드 주소를 찾는다."""
+    try:
+        import plistlib
+        rec = sorted((Path.home() / ".pymobiledevice3").glob("*.plist"))[0]
+        mac = plistlib.loads(rec.read_bytes()).get("WiFiMACAddress", "").lower().replace(":", "-")
+        out = subprocess.run(["arp", "-a"], capture_output=True, timeout=10, creationflags=0x08000000).stdout.decode("cp949", "ignore")
+        for line in out.splitlines():
+            if mac and mac in line.lower():
+                return line.split()[0]
+    except Exception:
+        pass
+    return None
+
+
 def battery_loop():
     while True:
         try:
@@ -623,9 +638,10 @@ def battery_loop():
                                timeout=40, creationflags=0x08000000)
             d = json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
             how = "USB"
-            if "BatteryCurrentCapacity" not in d and CLIENT.get("ip"):
+            ipad_ip = CLIENT.get("ip") or ipad_ip_by_mac()
+            if "BatteryCurrentCapacity" not in d and ipad_ip:
                 # USB 가 아니면 와이파이로(아이패드가 버튼판을 띄우고 있는 동안만 깨어 있다). 한 번 USB 로 'wifi-connections on' 이 필요.
-                r = subprocess.run([str(BATT_CLI.with_name("python.exe")), str(HERE / "batt_tcp.py"), CLIENT["ip"]],
+                r = subprocess.run([str(BATT_CLI.with_name("python.exe")), str(HERE / "batt_tcp.py"), ipad_ip],
                                    capture_output=True, timeout=40, creationflags=0x08000000)
                 out = r.stdout.decode("utf-8", "ignore").strip().splitlines()
                 d = json.loads(out[-1]) if out else {}
