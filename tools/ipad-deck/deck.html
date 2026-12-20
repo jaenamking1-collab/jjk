@@ -101,20 +101,21 @@ svg { display: block; }
 
 /* 주식 — 시세앱(ticker.html)과 같은 모양: 묶음마다 구분선, 이름·가격·등락 한 줄, 빨강 오름·파랑 내림 */
 #stocks { height: 100%; padding-bottom: 18px; }
-.tcol { float: left; width: 50%; height: 100%; padding-right: 10px; }
-.tcol + .tcol { padding: 0 0 0 10px; }
+.tcol { float: left; width: 43%; height: 100%; padding-right: 10px; }
+.tcol + .tcol { width: 57%; padding: 0 0 0 10px; }   /* 오른쪽(ETF)은 이름이 길어 더 넓게 */
 .tbox { height: 100%; border-radius: 18px; background: #14171C; padding: 6px 12px; overflow: hidden;
         -webkit-box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); }
 .trow { position: relative; height: 37px; border-bottom: 1px solid #1d2127; }
 .trow.hasband { height: 51px; }
 .tsep { height: 1px; background: #2f3540; margin: 5px 0; }
-.trow .nm { position: absolute; left: 2px; right: 172px; top: 0; line-height: 37px; font-size: 15px; font-weight: 700;
+.trow .nm { position: absolute; left: 2px; right: 154px; top: 0; line-height: 37px; font-size: 15px; font-weight: 700;
             color: #e8eaed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trow .px { position: absolute; right: 76px; width: 94px; top: 0; line-height: 37px; text-align: right;
+.trow .px { position: absolute; right: 70px; width: 80px; top: 0; line-height: 37px; text-align: right;
             font-family: Menlo, Consolas, "SF Mono", monospace; font-size: 16px; color: #e8eaed; }
-.trow .ch { position: absolute; right: 0; width: 72px; top: 8px; height: 21px; line-height: 21px; text-align: right;
+.trow .ch { position: absolute; right: 0; width: 66px; top: 8px; height: 21px; line-height: 21px; text-align: right;
             font-family: Menlo, Consolas, "SF Mono", monospace; font-size: 13px; padding: 0 5px; border-radius: 4px; }
-.trow .nm.two { line-height: 15px; top: 4px; height: 30px; white-space: normal; word-break: break-all; font-size: 13px; }
+.trow .nm.long { font-size: 12.5px; letter-spacing: -.4px; }
+.trow .nm.xl { font-size: 11.5px; letter-spacing: -.6px; }
 .trow .band { position: absolute; left: 2px; right: 0; top: 33px; font-size: 11px; color: #8a919c; }
 .tk-up { color: #ff3b47; } .tk-down { color: #3d9bff; } .tk-dim { color: #8a919c; }
 .fl-up { -webkit-animation: fu 1s steps(1) infinite; animation: fu 1s steps(1) infinite; }
@@ -424,7 +425,7 @@ function render(d) {
     if (cols[col]) cols[col] += '<div class="tsep"></div>';
     for (i = 0; i < groups[g].length; i++) {
       var r = groups[g][i];
-      cols[col] += '<div class="trow' + (r.band ? ' hasband' : '') + '"><div class="nm' + (r.name.length > 8 ? ' two' : '') + '">' + r.name + '</div><div class="px">' + r.price +
+      cols[col] += '<div class="trow' + (r.band ? ' hasband' : '') + '"><div class="nm' + (r.name.length > 20 ? ' long xl' : r.name.length > 6 ? ' long' : '') + '">' + r.name.replace(/커버드콜/g, 'CC') + '</div><div class="px">' + r.price +
                    '</div><div class="ch tk-' + r.cls + (r.flash ? ' fl-' + (r.cls === "down" ? "down" : "up") : '') + '">' + r.tag + '</div>' +
                    (r.band ? '<div class="band">' + r.band + '</div>' : '') + '</div>';
       if (col === 0) cnt++;
