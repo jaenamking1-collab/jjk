@@ -148,7 +148,7 @@ function plChart(d, er, dashPrice, holdings, accounts, divs) {
     Object.values(byAcc[acc]).forEach(c => { c.v += es.reduce((t, e) => t + (e.date <= c._d ? e.amt : 0), 0); }); });
   const allKeys = [...new Set(items.map(it => iso(it.date)))].sort()
     .filter(k => { const g = new Date(k + 'T00:00:00').getDay(); return g !== 0 && g !== 6; });
-  const keys = allKeys.slice(-22);
+  const keys = allKeys;          // 전부 보낸다 — 아이패드에서 손가락으로 늘리고 줄이고 옮긴다(처음엔 최근 22일)
   const recent = allKeys.slice(-3), lastAll = allKeys[allKeys.length - 1], span = {};
   Object.keys(byAcc).forEach(a => { const ks = Object.keys(byAcc[a]).sort();
     span[a] = { first: ks[0], last: recent.some(k => byAcc[a][k]) ? lastAll : ks[ks.length - 1] }; });

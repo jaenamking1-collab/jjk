@@ -24,16 +24,19 @@ svg { display: block; }
 .up { color: #FF5C66; } .down { color: #5AA8FF; } .flat { color: #8C95A6; }
 
 /* ── 왼쪽: 시계·날씨 ── */
-#clockc { left: 18px; top: 18px; width: 300px; height: 232px; padding: 18px 22px; }
-#time { font-size: 66px; font-weight: 200; line-height: 70px; letter-spacing: -2px; }
+#clockc { left: 18px; top: 18px; width: 300px; height: 232px; padding: 12px 20px; }
+#time { font-size: 66px; font-weight: 200; line-height: 66px; letter-spacing: -2px; text-align: center; }
 #time small { font-size: 24px; letter-spacing: 0; margin-left: 4px; color: #FF6132; font-weight: 300; }
-#date { font-size: 15px; margin-top: 2px; }
-#wx { margin-top: 16px; padding-top: 14px; border-top: 1px solid #323844; height: 76px; }
+#date { font-size: 15px; margin-top: 0; text-align: center; }
+#wx { margin-top: 10px; padding-top: 10px; border-top: 1px solid #323844; height: 104px; }
 #wxicon { float: left; width: 48px; height: 48px; margin: 2px 12px 0 0; }
 #wxtemp { float: left; font-size: 36px; font-weight: 300; line-height: 44px; letter-spacing: -1px; }
 #wxsky { float: left; margin: 6px 0 0 10px; font-size: 15px; line-height: 18px; }
 #wxsky span { display: block; font-size: 12px; color: #8C95A6; }
-#wxmore { clear: both; font-size: 12px; color: #8C95A6; padding-top: 6px; white-space: nowrap; }
+#wxmore { clear: both; font-size: 12px; color: #8C95A6; padding-top: 4px; white-space: nowrap; }
+#wxtmr { font-size: 13px; color: #C9CFD9; padding-top: 5px; white-space: nowrap; }
+#wxtmr svg { display: inline-block; vertical-align: -3px; margin: 0 4px 0 6px; }
+#wxtmr b { color: #5AA8FF; font-weight: 600; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 11px; line-height: 16px; color: #1D2129; background: #6EDC8C; margin-left: 4px; }
 .pill.l1 { background: #FFD166; } .pill.l2 { background: #FF8A4C; } .pill.l3 { background: #FF5C66; }
 
@@ -215,7 +218,7 @@ svg { display: block; }
 <div class="card" id="clockc">
   <div id="time" class="num">--:--</div>
   <div id="date" class="sub">PC에 연결하는 중</div>
-  <div id="wx"><div id="wxicon"></div><div id="wxtemp" class="num"></div><div id="wxsky"></div><div id="wxmore"></div></div>
+  <div id="wx"><div id="wxicon"></div><div id="wxtemp" class="num"></div><div id="wxsky"></div><div id="wxmore"></div><div id="wxtmr"></div></div>
 </div>
 
 <div class="card" id="sysc">
@@ -254,9 +257,6 @@ svg { display: block; }
   <div class="mb" data-m="prev"></div><div class="mb play" data-m="play"></div><div class="mb" data-m="next"></div>
   <div class="gap"></div>
   <div class="mb" data-m="mute"></div><div class="mb" data-m="voldown"></div><div class="mb" data-m="volup"></div>
-  <div class="ln more" data-r="naver"><div class="li" style="background:#03C75A"></div>네이버</div>
-  <div class="ln more" data-r="youtube"><div class="li" style="background:#FF3B30"></div>유튜브</div>
-  <div class="ln" data-r="notice"><div class="li" style="background:#7C5CFF"></div>분배금 공지</div>
 </div>
 
 <div id="sleep"><div id="sleepin"><div id="sleepwhy"></div>곧 화면이 꺼집니다 · PC를 켜면 다시 살아나요</div></div>
@@ -447,7 +447,45 @@ function setMonthView(v) {
 }
 // 누적 수익률(앱 대시보드 '계좌별 누적 수익률'의 총합계와 같은 값: 평가액 + 9/28 뒤 받은 분배금·매매 현금, 최근 평일 22일)
 function e3(v) { return (v / 1e8).toFixed(3) + "억"; }
-function drawPl(p, head, plv, plPct) {
+// 보이는 구간: plSpan = 보이는 날 수(처음 22), plOff = 최신에서 뒤로 민 날 수. 한 손가락 끌기 = 옮기기, 두 손가락 = 늘리고 줄이기, 두 번 톡 = 처음으로.
+var plSpan = 22, plOff = 0, plLast = null;
+function plWin(all) {
+  var N = all.keys.length;
+  plSpan = Math.max(5, Math.min(plSpan, N)); plOff = Math.max(0, Math.min(plOff, N - plSpan));
+  var e = N - plOff, s = e - plSpan;
+  return { keys: all.keys.slice(s, e), pts: all.pts.slice(s, e), lastSlot: plOff ? 16 : all.lastSlot };
+}
+function bindPlTouch() {
+  var box = $("m-pl"), x0 = 0, d0 = 0, span0 = 22, off0 = 0, tap = 0;
+  function dist(e) { var a = e.touches[0], b = e.touches[1]; return Math.sqrt(Math.pow(a.clientX - b.clientX, 2) + Math.pow(a.clientY - b.clientY, 2)); }
+  function redraw() { if (plLast) drawPl(plLast.p, plLast.head, plLast.plv, plLast.pct); }
+  box.addEventListener("touchstart", function (e) {
+    e.preventDefault(); span0 = plSpan; off0 = plOff;
+    if (e.touches.length >= 2) d0 = dist(e);
+    else {
+      x0 = e.touches[0].clientX;
+      var now = new Date().getTime();
+      if (now - tap < 320) { plSpan = 22; plOff = 0; redraw(); }
+      tap = now;
+    }
+  }, false);
+  box.addEventListener("touchmove", function (e) {
+    e.preventDefault();
+    if (e.touches.length >= 2 && d0) {
+      var ns = Math.round(span0 * d0 / Math.max(dist(e), 1));       // 벌리면 확대(적게), 오므리면 축소(많이)
+      if (ns !== plSpan) { plOff = Math.max(0, Math.round(off0 + (span0 - ns) / 2)); plSpan = ns; redraw(); }
+    } else if (e.touches.length === 1 && !d0) {
+      var per = (box.clientWidth || 600) / Math.max(plSpan - 1, 1);
+      var no = off0 + Math.round((e.touches[0].clientX - x0) / per);   // 오른쪽으로 끌면 지난날
+      if (no !== plOff) { plOff = no; redraw(); }
+    }
+  }, false);
+  box.addEventListener("touchend", function (e) { if (!e.touches.length) d0 = 0; else { x0 = e.touches[0].clientX; off0 = plOff; d0 = 0; } }, false);
+  box.addEventListener("wheel", function (e) { e.preventDefault(); plSpan += e.deltaY > 0 ? 3 : -3; redraw(); }, false);   // PC에서 확인용
+}
+function drawPl(all, head, plv, plPct) {
+  plLast = { p: all, head: head, plv: plv, pct: plPct };
+  var p = plWin(all);
   var box = $("m-pl"), W = box.clientWidth || 600, H = box.clientHeight || 110, L = 4, R = 4, T = 14, B = 16;
   var i, n = p.pts.length, mn = 1e20, mx = -1e20, imn = 0, imx = 0;
   for (i = 0; i < n; i++) { if (p.pts[i] === null) continue; if (p.pts[i] < mn) { mn = p.pts[i]; imn = i; } if (p.pts[i] > mx) { mx = p.pts[i]; imx = i; } }
@@ -465,7 +503,7 @@ function drawPl(p, head, plv, plPct) {
     if (i > 0 && p.keys[i].slice(0, 7) !== p.keys[i - 1].slice(0, 7))
       s += '<line x1="' + X(i).toFixed(1) + '" y1="' + T + '" x2="' + X(i).toFixed(1) + '" y2="' + (H - B) + '" stroke="#4A5160" stroke-dasharray="2,3"/>' +
            '<text x="' + (X(i) + 4).toFixed(1) + '" y="' + (T + 2) + '" font-size="10" fill="#5F6878">' + parseInt(dd[1], 10) + '월</text>';
-    if (i % 3 === 0 || i === n - 1) s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 3) + '" font-size="10" fill="#5F6878" text-anchor="middle">' + parseInt(dd[2], 10) + '</text>';
+    if (i % Math.max(1, Math.ceil(n / 8)) === 0 || i === n - 1) s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 3) + '" font-size="10" fill="#5F6878" text-anchor="middle">' + parseInt(dd[2], 10) + '</text>';
   }
   // 값 글자: 최고·최저·마지막(겹치면 뺀다)
   var marks = [[n - 1, -8, "#EEF1F5"], [imx, -8, "#8C95A6"], [imn, 15, "#8C95A6"]], used = [];
@@ -478,6 +516,7 @@ function drawPl(p, head, plv, plPct) {
     s += '<circle cx="' + X(j).toFixed(1) + '" cy="' + Y(p.pts[j]).toFixed(1) + '" r="' + (j === n - 1 ? 4 : 2.5) + '" fill="' + (j === n - 1 ? "#A78BFA" : "#2A3039") + '" stroke="#A78BFA" stroke-width="1.5"/>' +
          '<text x="' + X(j).toFixed(1) + '" y="' + (Y(p.pts[j]) + marks[i][1]).toFixed(1) + '" font-size="11" font-weight="600" fill="' + marks[i][2] + '" text-anchor="' + anc + '">' + e3(p.pts[j]) + '</text>';
   }
+  if (plSpan !== 22 || plOff) s += '<text x="' + (W - 4) + '" y="' + (H - B - 5) + '" font-size="10" fill="#5F6878" text-anchor="end">두 번 톡 = 처음으로</text>';
   box.innerHTML = s + "</svg>";
   var ch = p.pts[n - 1] - p.pts[0];
   $("m-plh").innerHTML = "<b>" + eok(head) + "</b> · 손익 <span class='" + plc(plv) + "'>" + (plv >= 0 ? "+" : "") + plPct.toFixed(1) + "%</span> · " +
@@ -570,6 +609,8 @@ function render(d) {
     $("wxtemp").innerHTML = w.temp + "°";
     $("wxsky").innerHTML = w.sky + "<span>" + w.place + " · 체감 " + w.feel + "°</span>";
     $("wxmore").innerHTML = "최저 " + w.lo + "° · 최고 " + w.hi + "°" + (w.dust ? " · 미세먼지<span class='pill l" + w.dustLv + "'>" + w.dust + "</span>" : "");
+    if (w.tmr) $("wxtmr").innerHTML = "내일" + '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      (WX[w.tmr.icon] || WX.cloud) + "</svg>" + w.tmr.sky + " · " + w.tmr.lo + "° / " + w.tmr.hi + "°" + (w.tmr.rain >= 30 ? " · <b>비 " + w.tmr.rain + "%</b>" : "");
   }
   var m = d.market || [], h = "", ix = "", i, want = { "코스피": 1, "코스피200": 1, "나스닥": 1, "S&P500": 1, "환율": 1 };
   for (i = 0; i < m.length; i++) {
@@ -706,7 +747,7 @@ window.addEventListener("resize", layoutKeys, false);
 buildKeys(APPS, "p-apps");
 buildKeys(SYS, "p-sys");
 buildBar();
-buildTabs(); bindMonthTabs();
+buildTabs(); bindMonthTabs(); bindPlTouch();
 buildPad();
 $("claude-ic").innerHTML = svg("star", "#fff", 2.6);
 setInterval(tick, 1000); tick();

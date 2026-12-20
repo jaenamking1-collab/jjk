@@ -331,14 +331,19 @@ def fetch_weather():
     lat, lon, place = WEATHER_AT
     try:
         w = get_json("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,"
-                     "weather_code,apparent_temperature&daily=temperature_2m_max,temperature_2m_min"
-                     "&timezone=Asia%%2FSeoul&forecast_days=1" % (lat, lon))
+                     "weather_code,apparent_temperature&daily=temperature_2m_max,temperature_2m_min,weather_code,"
+                     "precipitation_probability_max&timezone=Asia%%2FSeoul&forecast_days=2" % (lat, lon))
         code = w["current"]["weather_code"]
         sky, icon = next(((s, i) for c, s, i in SKY if code in c), ("-", "cloud"))
         out = {"place": place, "temp": round(w["current"]["temperature_2m"], 1),
                "feel": round(w["current"]["apparent_temperature"]), "sky": sky, "icon": icon,
                "hi": round(w["daily"]["temperature_2m_max"][0]), "lo": round(w["daily"]["temperature_2m_min"][0]),
                "dust": "", "dustLv": 0}
+        dc = w["daily"]["weather_code"][1]            # 내일
+        ts, ti = next(((s, i) for c, s, i in SKY if dc in c), ("-", "cloud"))
+        out["tmr"] = {"sky": ts, "icon": ti, "hi": round(w["daily"]["temperature_2m_max"][1]),
+                      "lo": round(w["daily"]["temperature_2m_min"][1]),
+                      "rain": (w["daily"].get("precipitation_probability_max") or [0, 0])[1] or 0}
         try:
             a = get_json("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
                          "&current=pm10,pm2_5" % (lat, lon))["current"]
