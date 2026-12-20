@@ -6987,15 +6987,24 @@ function snapshotPortfolio() {
 // 매일 종가 스냅샷 끝에 돌고, 지운 게 있으면 알린다. 깨지지 않았는데 계좌 목록에 없는 이름은 건수만 찍는다(옛 계좌일 수 있어 안 지움).
 function _plLogNameGuard(notify) {
   const log = SpreadsheetApp.openById(SHEET_ID).getSheetByName('수익로그'); if (!log) return;
-  const v = log.getDataRange().getValues(), known = {}; getAccounts().forEach(a => known[String(a.name)] = 1);
+  // '이상한 이름' = 완성형 한글·영숫자·공백 밖의 글자가 섞인 이름(깨진 글자 U+FFFD, 자모로 풀린 한글 등)
+  const odd = n => /\uFFFD/.test(n) || !/^[가-힣A-Za-z0-9 ()·\-]+$/.test(n);
+  const hex = n => n.split('').filter(c => !/[가-힣A-Za-z0-9 ]/.test(c)).map(c => 'U+' + c.charCodeAt(0).toString(16).toUpperCase()).join(' ');
+  const v = log.getDataRange().getValues(), known = {}, accs = getAccounts();
+  accs.forEach(a => known[String(a.name)] = 1);
+  accs.filter(a => odd(String(a.name))).forEach(a => console.log('⚠ 계좌 목록에 이상한 이름: id ' + a.id + ' · 이상 글자 ' + hex(String(a.name)) + ' · 보유 ' + getHoldings().filter(h => h.account_id === a.id).length + '줄'));
   const bad = [], unknown = {};
   for (let i = v.length - 1; i >= 1; i--) {
     const n = String(v[i][1] || ''); if (!n) continue;
-    if (/\uFFFD/.test(n)) bad.push({ row: i + 1, day: _logDay(v[i][0]) });
+    if (odd(n)) bad.push({ row: i + 1, day: _logDay(v[i][0]), hex: hex(n) });
     else if (!known[n]) unknown[n] = (unknown[n] || 0) + 1;
   }
+  // 이상한 이름이어도 줄이 많으면(5줄 넘음) 진짜 계좌 기록일 수 있다 — 지우지 않고 알리기만
+  const cnt = {}; bad.forEach(b => cnt[b.hex] = (cnt[b.hex] || 0) + 1);
+  const keep = bad.filter(b => cnt[b.hex] > 5); bad.splice(0, bad.length, ...bad.filter(b => cnt[b.hex] <= 5));
+  if (keep.length) { console.log('⚠ 이상한 이름 줄이 많아 안 지움: ' + keep.length + '줄 (' + keep[0].hex + ')'); if (notify) try { sendKakaoMemo('[수익로그] 이름이 이상한 계좌 줄 ' + keep.length + '개 — 진짜 계좌일 수 있어 안 지웠습니다. 확인 필요'); } catch (e) {} }
   bad.forEach(b => log.deleteRow(b.row));   // 아래 줄부터 지워 번호가 안 밀린다
-  console.log('수익로그 깨진 이름 줄 ' + bad.length + '개 지움' + (bad.length ? ' (' + bad.map(b => b.day).join(',') + ')' : '') +
+  console.log('수익로그 깨진 이름 줄 ' + bad.length + '개 지움' + (bad.length ? ' (' + bad.map(b => b.day + ' ' + b.hex).join(', ') + ')' : '') +
               ' · 목록에 없는 이름 ' + Object.keys(unknown).length + '개' + (Object.keys(unknown).length ? ' (' + Object.keys(unknown).map(k => k + ' ' + unknown[k] + '줄').join(', ') + ')' : ''));
   if (notify && bad.length) try { sendKakaoMemo('[수익로그] 이름이 깨진 계좌 줄 ' + bad.length + '개를 지웠습니다(' + bad.map(b => b.day).join(',') + '). 그래프가 그날만 튀던 원인입니다.'); } catch (e) {}
   return { deleted: bad.length };
