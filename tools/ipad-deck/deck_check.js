@@ -24,8 +24,13 @@ process.stdin.on('end', () => {
     console.log('  그 앞뒤: ' + keys.slice(Math.max(0, iBig - 4), iBig + 4).map((k, j) => { const v = pts[Math.max(0, iBig - 4) + j]; return k.slice(5) + ' ' + (v > 0 ? (v / last * 100).toFixed(1) : '빈칸') + (es.has(k) ? '(이음)' : ''); }).join(' · '));
     if (a.pl.dbg) {   // 하루 최대 변동 날 앞뒤의 현금 이벤트를 마지막 점 대비 % 로
       const lo = keys[Math.max(0, iBig - 1)], hi = keys[iBig];
-      Object.keys(a.pl.dbg).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
-        .forEach(k => console.log('  현금 ' + k + ' ' + (a.pl.dbg[k] / last * 100).toFixed(2) + '%'));
+      const D = a.pl.dbg, k0 = keys[Math.max(0, iBig - 1)], k1 = keys[iBig], k2 = keys[iBig + 1];
+      Object.keys(D.acc).forEach(n => { const f = k => D.acc[n][k] != null ? (D.acc[n][k] / last * 100).toFixed(1) : '·';
+        console.log('  계좌 ' + n + ' | ' + f(k0) + ' → ' + f(k1) + ' → ' + f(k2)); });
+      Object.keys(D.ev).forEach(n => D.ev[n].filter(x => x.split('|')[0].slice(0, 10) >= k0 && x.split('|')[0].slice(0, 10) <= (k2 || k1))
+        .forEach(x => { const p = x.split('|'); console.log('  현금 ' + n + ' ' + p[0] + ' ' + p[1] + ' ' + (+p[2] / last * 100).toFixed(2) + '%'); }));
+      Object.keys(D.cash).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
+        .forEach(k => console.log('  현금합 ' + k + ' ' + (D.cash[k] / last * 100).toFixed(2) + '%'));
     }
     const byM = {}; keys.forEach((k, i) => { if (pts[i] > 0) byM[k.slice(0, 7)] = pts[i]; });
     const ms = Object.keys(byM), b0 = byM[ms[0]];

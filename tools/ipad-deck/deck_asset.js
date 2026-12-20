@@ -166,6 +166,9 @@ function plChart(d, er, dashPrice, holdings, accounts, divs) {
   });
   let lastSlot = 0; Object.values(byAcc).forEach(m => { if (m[lastAll]) lastSlot = Math.max(lastSlot, m[lastAll]._slot || 16); });
   // 점검용(deck-check.yml, DECK_DEBUG=1 일 때만): 날짜·종류별 현금 합 — 화면엔 안 쓴다
-  const dbg = process.env.DECK_DEBUG ? (() => { const o = {}; Object.values(cash.ev).forEach(es => es.forEach(e => { const k = e.date + '|' + e.kind; o[k] = (o[k] || 0) + e.amt; })); return o; })() : undefined;
+  const dbg = process.env.DECK_DEBUG ? (() => { const o = {}; Object.values(cash.ev).forEach(es => es.forEach(e => { const k = e.date + '|' + e.kind; o[k] = (o[k] || 0) + e.amt; }));
+    const acc = {}; Object.keys(byAcc).forEach(a => { acc[a] = {}; Object.keys(byAcc[a]).forEach(k => acc[a][k] = byAcc[a][k].v); });
+    const ev = {}; Object.keys(cash.ev).forEach(a => ev[a] = cash.ev[a].map(e => e.date + '|' + e.kind + '|' + e.amt));
+    return { cash: o, acc, ev }; })() : undefined;
   return { keys, pts, est, lastSlot, cashCum: Object.values(cash.info).reduce((t, x) => t + x.cum, 0), dbg };
 }
