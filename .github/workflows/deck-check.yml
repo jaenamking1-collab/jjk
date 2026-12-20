@@ -2,6 +2,8 @@ name: deck-check
 # 아이패드 버튼판 자산 탭 계산(deck_asset.js)을 실제 getDeck 자료로 돌려 금액 없이 점검한다(2026-12-20 7월 튐 조사).
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * *'   # 매일 17:23 KST(종가 스냅샷 뒤). 튀는 날이 있으면 텔레그램·카톡
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,5 +18,10 @@ jobs:
           curl -sL --max-time 300 -G --data-urlencode action=getDeck --data-urlencode full=1 --data-urlencode "token=$TOKEN" "$BASE" -o /tmp/deck.json
           echo "받은 크기 $(wc -c < /tmp/deck.json) bytes"
           TZ=Asia/Seoul DECK_DEBUG=1 node tools/ipad-deck/deck_asset.js < /tmp/deck.json > /tmp/out.json
-          node tools/ipad-deck/deck_check.js < /tmp/out.json
+          rc=0; node tools/ipad-deck/deck_check.js < /tmp/out.json || rc=$?
           rm -f /tmp/deck.json /tmp/out.json
+          if [ "$rc" = 3 ]; then
+            curl -sL -o /dev/null -G --max-time 120 --data-urlencode action=runMaint --data-urlencode fn=sendKakaoMemo \
+              --data-urlencode "arg=[버튼판] 누적 수익률 그래프에 하루만 튀는 날이 있습니다 — Actions deck-check 로그 확인" --data-urlencode "token=$TOKEN" "$BASE" || true
+          fi
+          exit $rc

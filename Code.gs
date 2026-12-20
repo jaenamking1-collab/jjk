@@ -79,7 +79,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_plLogNameGuard'
 ];
 
 function runMaint(name, arg) {
@@ -6979,6 +6979,26 @@ function snapshotPortfolio() {
     if (value > 0) out.push([today, acc.name, Math.round(value), slot]);
   });
   if (out.length) log.getRange(log.getLastRow() + 1, 1, out.length, 4).setValues(out);
+  if (slot === 16) try { _plLogNameGuard(true); } catch (e) { console.log('수익로그 이름 점검 실패: ' + e); }
+}
+
+// 수익로그에 **이름이 깨진 계좌 줄**(예: '\uFFFD\uFFFD경 미래에셋 ISA')이 있으면 지운다(2026-12-20).
+// 12/1 에 그런 줄 하나가 들어가 그날 그래프 합계에 은경 미래에셋 ISA 가 두 번 더해졌다(+9.7%, 버튼판 최고점 7.39억).
+// 매일 종가 스냅샷 끝에 돌고, 지운 게 있으면 알린다. 깨지지 않았는데 계좌 목록에 없는 이름은 건수만 찍는다(옛 계좌일 수 있어 안 지움).
+function _plLogNameGuard(notify) {
+  const log = SpreadsheetApp.openById(SHEET_ID).getSheetByName('수익로그'); if (!log) return;
+  const v = log.getDataRange().getValues(), known = {}; getAccounts().forEach(a => known[String(a.name)] = 1);
+  const bad = [], unknown = {};
+  for (let i = v.length - 1; i >= 1; i--) {
+    const n = String(v[i][1] || ''); if (!n) continue;
+    if (/\uFFFD/.test(n)) bad.push({ row: i + 1, day: _logDay(v[i][0]) });
+    else if (!known[n]) unknown[n] = (unknown[n] || 0) + 1;
+  }
+  bad.forEach(b => log.deleteRow(b.row));   // 아래 줄부터 지워 번호가 안 밀린다
+  console.log('수익로그 깨진 이름 줄 ' + bad.length + '개 지움' + (bad.length ? ' (' + bad.map(b => b.day).join(',') + ')' : '') +
+              ' · 목록에 없는 이름 ' + Object.keys(unknown).length + '개' + (Object.keys(unknown).length ? ' (' + Object.keys(unknown).map(k => k + ' ' + unknown[k] + '줄').join(', ') + ')' : ''));
+  if (notify && bad.length) try { sendKakaoMemo('[수익로그] 이름이 깨진 계좌 줄 ' + bad.length + '개를 지웠습니다(' + bad.map(b => b.day).join(',') + '). 그래프가 그날만 튀던 원인입니다.'); } catch (e) {}
+  return { deleted: bad.length };
 }
 
 // 수익로그 스냅샷 트리거를 10·12·14시·종가 4개로 재설정. 스크립트 편집기에서 1회만 실행하면 된다.
@@ -6990,7 +7010,8 @@ function getPortfolioLog() {
   if (!log) return { success: true, items: [] };
   const rows = log.getDataRange().getValues();
   if (rows.length <= 1) return { success: true, items: [] };
-  const items = rows.slice(1).filter(r => r[0] && r[1]).map(r => ({
+  // 이름이 깨진 계좌 줄은 빼고 준다 — 앱·폰·버튼판 그래프가 그날 합계를 두 번 세지 않게(2026-12-20, _plLogNameGuard)
+  const items = rows.slice(1).filter(r => r[0] && r[1] && !/\uFFFD/.test(String(r[1]))).map(r => ({
     date:         r[0].toString(),
     account_name: r[1].toString(),
     value:        parseFloat(r[2]) || 0,

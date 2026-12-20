@@ -1,5 +1,5 @@
 // 버튼판 자산 계산(deck_asset.js 출력)을 금액 없이 점검한다 — Actions 로그는 공개라 배수·% 만 찍는다(2026-12-20).
-//   월별 분배금 12칸 ÷ 중앙값, 누적 수익률 그래프에서 앞뒤 날보다 10% 넘게 튀는 날
+//   월별 분배금 12칸 ÷ 중앙값, 누적 수익률 그래프에서 앞뒤 날보다 5% 넘게 튀는 날
 let raw = '';
 process.stdin.on('data', c => raw += c);
 process.stdin.on('end', () => {
@@ -14,7 +14,7 @@ process.stdin.on('end', () => {
       if (v == null) return;
       const nb = [pts[i - 1], pts[i + 1]].filter(x => x > 0); if (!nb.length) return;
       const r = v / (nb.reduce((t, x) => t + x, 0) / nb.length);
-      if (r > 1.1 || r < 0.9) { bad++; console.log('⚠ ' + keys[i] + ' 앞뒤 날 평균의 ' + (r * 100).toFixed(0) + '%' + (es.has(keys[i]) ? ' (이어 붙인 날)' : '')); }
+      if (r > 1.05 || r < 0.95) { bad++; console.log('⚠ ' + keys[i] + ' 앞뒤 날 평균의 ' + (r * 100).toFixed(0) + '%' + (es.has(keys[i]) ? ' (이어 붙인 날)' : '')); }
     });
     let iMx = -1, iMn = -1, big = 0, iBig = 0, iL = -1;
     pts.forEach((v, i) => { if (!(v > 0)) return; if (iMx < 0 || v > pts[iMx]) iMx = i; if (iMn < 0 || v < pts[iMn]) iMn = i;
@@ -25,10 +25,10 @@ process.stdin.on('end', () => {
     if (a.pl.dbg) {   // 하루 최대 변동 날 앞뒤의 현금 이벤트를 마지막 점 대비 % 로
       const lo = keys[Math.max(0, iBig - 1)], hi = keys[iBig];
       const D = a.pl.dbg, k0 = keys[Math.max(0, iBig - 1)], k1 = keys[iBig], k2 = keys[iBig + 1];
-      Object.keys(D.acc).forEach(n => { const f = k => D.acc[n][k] != null ? (D.acc[n][k] / last * 100).toFixed(1) : '·';
-        console.log('  계좌 ' + n + ' | ' + f(k0) + ' → ' + f(k1) + ' → ' + f(k2)); });
-      Object.keys(D.ev).forEach(n => D.ev[n].filter(x => x.split('|')[0].slice(0, 10) >= k0 && x.split('|')[0].slice(0, 10) <= (k2 || k1))
-        .forEach(x => { const p = x.split('|'); console.log('  현금 ' + n + ' ' + p[0] + ' ' + p[1] + ' ' + (+p[2] / last * 100).toFixed(2) + '%'); }));
+      // 그날만 다른 계좌(앞뒤 날 평균과 1%p 넘게 차이 나거나 그날만 있는 계좌)만 찍는다
+      Object.keys(D.acc).forEach(n => { const g = k => D.acc[n][k], f = k => g(k) != null ? (g(k) / last * 100).toFixed(1) : '·';
+        const nb = [g(k0), g(k2)].filter(x => x != null), dv = g(k1) == null ? 0 : nb.length ? Math.abs(g(k1) - nb.reduce((t, x) => t + x, 0) / nb.length) / last : 1;
+        if (dv > 0.01) console.log('  ⚠ 계좌 ' + n + ' | ' + f(k0) + ' → ' + f(k1) + ' → ' + f(k2)); });
       Object.keys(D.cash).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
         .forEach(k => console.log('  현금합 ' + k + ' ' + (D.cash[k] / last * 100).toFixed(2) + '%'));
     }
@@ -37,4 +37,5 @@ process.stdin.on('end', () => {
     console.log('달 마지막 점 ÷ 첫 달: ' + ms.map(k => k.slice(2) + ' ' + (byM[k] / b0 * 100).toFixed(0)).join(' · '));
   }
   console.log(bad ? '튀는 날 ' + bad + '곳' : '튀는 날 없음');
+  if (bad) process.exitCode = 3;   // 워크플로가 알림을 보낸다
 });

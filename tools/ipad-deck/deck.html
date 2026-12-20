@@ -461,31 +461,36 @@ function plWin(all) {
   return { keys: all.keys.slice(s, e), pts: all.pts.slice(s, e), lastSlot: plOff ? 16 : all.lastSlot };
 }
 function bindPlTouch() {
-  var box = $("m-pl"), x0 = 0, d0 = 0, span0 = 22, off0 = 0, tap = 0;
+  var box = $("m-pl"), x0 = 0, d0 = 0, span0 = 22, off0 = 0, tap = 0, moved = false, multi = false;
+  // 아이패드 사파리는 두 손가락을 화면 확대(gesture)로도 받아 그래프 핀치를 가로챈다 — 막는다(2026-12-20 '줄이기가 잘 안 됨')
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) { box.addEventListener(t, function (e) { e.preventDefault(); }, false); });
   function dist(e) { var a = e.touches[0], b = e.touches[1]; return Math.sqrt(Math.pow(a.clientX - b.clientX, 2) + Math.pow(a.clientY - b.clientY, 2)); }
   function redraw() { if (plLast) drawPl(plLast.p, plLast.head, plLast.plv, plLast.pct); }
   box.addEventListener("touchstart", function (e) {
     e.preventDefault(); span0 = plSpan; off0 = plOff;
-    if (e.touches.length >= 2) d0 = dist(e);
-    else {
-      x0 = e.touches[0].clientX;
-      var now = new Date().getTime();
-      if (now - tap < 320) { plSpan = 22; plOff = 0; redraw(); }
-      tap = now;
-    }
+    if (e.touches.length >= 2) { d0 = dist(e); multi = true; tap = 0; }
+    else { x0 = e.touches[0].clientX; moved = false; multi = false; }
   }, false);
   box.addEventListener("touchmove", function (e) {
     e.preventDefault();
     if (e.touches.length >= 2 && d0) {
-      var ns = Math.round(span0 * d0 / Math.max(dist(e), 1));       // 벌리면 확대(적게), 오므리면 축소(많이)
+      // 벌리면 확대(적게), 오므리면 축소(많이). 비율을 1.8제곱 — 그대로면 한 번 오므려 2~3배뿐이라 지난달까지 못 갔다
+      var ns = Math.round(span0 * Math.pow(d0 / Math.max(dist(e), 1), 1.8));
       if (ns !== plSpan) { plOff = Math.max(0, Math.round(off0 + (span0 - ns) / 2)); plSpan = ns; redraw(); }
     } else if (e.touches.length === 1 && !d0) {
       var per = (box.clientWidth || 600) / Math.max(plSpan - 1, 1);
       var no = off0 + Math.round((e.touches[0].clientX - x0) / per);   // 오른쪽으로 끌면 지난날
+      if (Math.abs(e.touches[0].clientX - x0) > 8) moved = true;
       if (no !== plOff) { plOff = no; redraw(); }
     }
   }, false);
-  box.addEventListener("touchend", function (e) { if (!e.touches.length) d0 = 0; else { x0 = e.touches[0].clientX; off0 = plOff; d0 = 0; } }, false);
+  box.addEventListener("touchend", function (e) {
+    if (!e.touches.length) {
+      d0 = 0;
+      // '두 번 톡' = 움직이지 않은 한 손가락 톡이 0.35초 안에 두 번. 핀치 끝에 손가락이 떨어지는 건 세지 않는다
+      if (!moved && !multi) { var now = new Date().getTime(); if (now - tap < 350) { plSpan = 22; plOff = 0; redraw(); tap = 0; } else tap = now; }
+    } else { x0 = e.touches[0].clientX; off0 = plOff; span0 = plSpan; d0 = 0; moved = true; }
+  }, false);
   box.addEventListener("wheel", function (e) { e.preventDefault(); plSpan += e.deltaY > 0 ? 3 : -3; redraw(); }, false);   // PC에서 확인용
 }
 function drawPl(all, head, plv, plPct) {

@@ -574,6 +574,25 @@ def asset_loop():
         time.sleep(900)
 
 
+# ── 저장소 받아오기(2026-12-20) — 원격 세션이 deck.html·deck_asset.js 를 고쳐 푸시해도 집 PC 가 pull 해야
+# 아이패드에 닿는다. 10분마다 main 이면 앞감기(ff-only)만 한다: 이 PC 에 안 올린 작업이 있으면 건드리지 않는다.
+# deck.html 이 바뀌면 아이패드가 'ver' 로 알아서 새로고침, deck_asset.js 는 다음 자산 받기부터 새 것. 이 파일(deck_server.py)만 재시작 필요.
+def update_loop():
+    repo = Path(__file__).resolve().parents[2]
+    while True:
+        try:
+            g = lambda *a: subprocess.run(["git", "-C", str(repo)] + list(a), capture_output=True, text=True, timeout=120,
+                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if g("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "main" and not (repo / ".git" / "MERGE_HEAD").exists():
+                before = g("rev-parse", "HEAD").stdout.strip()
+                g("pull", "-q", "--ff-only")
+                if g("rev-parse", "HEAD").stdout.strip() != before:
+                    print(time.strftime("%H:%M"), "저장소 새로 받음")
+        except Exception as e:
+            print("저장소 받기 실패:", str(e)[:120])
+        time.sleep(600)
+
+
 # ── PC 가 잠겼나(잠금 화면이 떠 있으면 LogonUI.exe 가 돈다) ── 잠기면 아이패드도 화면을 끈다.
 LOCK = {"t": 0, "on": False}
 
@@ -776,6 +795,7 @@ if __name__ == "__main__":
     threading.Thread(target=ai_loop, daemon=True).start()
     threading.Thread(target=asset_loop, daemon=True).start()
     threading.Thread(target=battery_loop, daemon=True).start()
+    threading.Thread(target=update_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
     print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
