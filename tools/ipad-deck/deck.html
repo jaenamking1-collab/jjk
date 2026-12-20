@@ -78,6 +78,7 @@ svg { display: block; }
 
 /* 버튼(키): 진짜 키처럼 눌리고, PC가 받으면 귀퉁이 불이 켜진다 */
 .key { float: left; width: 25%; height: 33.333%; padding: 0 10px 14px 0; }
+#p-apps .key { height: 25%; padding-bottom: 10px; }
 .cap { position: relative; height: 100%; border-radius: 22px; background: #2A3039; text-align: center;
        -webkit-box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.4);
        box-shadow: -4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.4);
@@ -222,6 +223,10 @@ var P = {
   voldown: '<path d="M4 9h4l5-4v14l-5-4H4zM17 12h5"/>',
   volup: '<path d="M4 9h4l5-4v14l-5-4H4zM17 12h5M19.5 9.5v5"/>',
   yt: '<path d="M9 7.5v9l7.5-4.5z" fill="#fff"/>',
+  pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  knot: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M8.1 9.75l7.8 4.5M8.1 14.25l7.8-4.5"/>',
+  pad: '<path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.8a2.3 2.3 0 0 1-4.1 1L15 15.5H9l-1.3 1.8a2.3 2.3 0 0 1-4.1-1L3 12.5A4 4 0 0 1 7 8zM7.5 10.5v3M6 12h3"/><circle cx="15.5" cy="11" r=".6"/><circle cx="17" cy="13" r=".6"/>',
+  grid: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/>',
   nv: '<path d="M6 5h4l4 7V5h4v14h-4l-4-7v7H6z" fill="#fff" stroke="none"/>'
 };
 function svg(name, color, w) {
@@ -231,9 +236,10 @@ function svg(name, color, w) {
 
 // [아이디, 이름, 아이콘(글자면 '#글자'), 칸 색, 선 색]
 var APPS = [
-  ["hwp", "한글", "#한", "#2B6BE0"], ["hcell", "한셀", "#셀", "#1FA35B"], ["hshow", "한쇼", "#쇼", "#F0642E"], ["chrome", "크롬", "globe", "#3B82F6"],
-  ["kakao", "카카오톡", "chat", "#FEE500", "#3A1D1D"], ["claude", "Claude", "star", "#D97757"], ["explorer", "탐색기", "folder", "#F5B83D"], ["downloads", "다운로드", "download", "#0EA5E9"],
-  ["calc", "계산기", "calc", "#8B5CF6"], ["notepad", "메모장", "memo", "#14B8A6"], ["capture", "영역 캡처", "crop", "#EC4899"], ["portfolio", "내 포트폴리오", "chart", "#FF6132"]
+  ["chrome", "크롬", "globe", "#3B82F6"], ["naver", "네이버", "nv", "#03C75A"], ["nmap", "네이버 지도", "pin", "#00A85A"], ["youtube", "유튜브", "yt", "#FF0033"],
+  ["claude", "Claude", "star", "#D97757"], ["gpt", "ChatGPT", "knot", "#10A37F"], ["kakao", "카카오톡", "chat", "#FEE500", "#3A1D1D"], ["calc", "계산기", "calc", "#8B5CF6"],
+  ["explorer", "탐색기", "folder", "#F5B83D"], ["capture", "캡처", "crop", "#EC4899"], ["steam", "스팀", "pad", "#1B2838"], ["epic", "에픽게임즈", "#E", "#2F2F33"],
+  ["portfolio", "포트폴리오", "chart", "#FF6132"], ["notice", "분배금 공지", "bell", "#7C5CFF"], ["asset", "자산 시트", "grid", "#0F9D58"], ["therich", "더리치", "#R", "#5B4BE0"]
 ];
 var SYS = [
   ["desktop", "바탕화면", "desktop", "#3B82F6"], ["deskleft", "왼쪽 데스크톱", "left", "#6366F1"], ["deskright", "오른쪽 데스크톱", "right", "#6366F1"], ["fullshot", "전체 캡처", "camera", "#EC4899"],
@@ -304,7 +310,7 @@ function setAwake(on) { if (awakeKey) { if (on) addClass(awakeKey, "lit"); else 
 function layoutKeys() {
   var cap = document.querySelectorAll(".cap"), i;
   for (i = 0; i < cap.length; i++) {
-    cap[i].style.paddingTop = Math.max(8, (cap[i].offsetHeight - 66 - 30) / 2) + "px";
+    cap[i].style.paddingTop = Math.max(8, (cap[i].offsetHeight - 66 - 28) / 2) + "px";
   }
 }
 

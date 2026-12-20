@@ -33,6 +33,10 @@ URLS = {
     "notice": "https://jjk.distributionjn.workers.dev/",
     "youtube": "https://www.youtube.com/",
     "naver": "https://www.naver.com/",
+    "nmap": "https://map.naver.com/",
+    "therich": "https://therich.io/",
+    # 자산 시트(분배금 탭). 시트 ID 는 Code.gs(공개)에 이미 있다 — 열어도 로그인한 사람만 보인다.
+    "asset": "https://docs.google.com/spreadsheets/d/19UsD0Tz6YL2eDoLdocL0ify8NLbUYSHaOOV-jtDqNLU/edit",
 }
 
 
@@ -98,6 +102,12 @@ ACTIONS = {
     "notice": lambda: open_url("notice"),
     "youtube": lambda: open_url("youtube"),
     "naver": lambda: open_url("naver"),
+    "nmap": lambda: open_url("nmap"),
+    "therich": lambda: open_url("therich"),
+    "asset": lambda: open_url("asset"),
+    "gpt": lambda: start("explorer.exe", r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"),   # 시작 메뉴 이름 'ChatGPT'
+    "steam": lambda: start(r"F:\steam\Steam.exe"),
+    "epic": lambda: start(str(Path.home() / "AppData/Local/Epic Games/Launcher/EpicGamesLauncher.exe")),
     # 시스템
     "desktop": lambda: press(0x5B, 0x44),                 # 윈도우+D
     "deskleft": lambda: press(0x11, 0x5B, 0x25),          # 컨트롤+윈도우+←
