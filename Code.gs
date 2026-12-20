@@ -27,9 +27,14 @@ function _deckKeyOk(key) {
   return d.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('') === DECK_KEY_SHA;
 }
 // 버튼판이 앱과 같은 calc.js 로 총평가·계좌별·분배 목표·월별 분배금을 계산할 원자료(금액 계산은 PC 에서).
-function getDeck() {
-  return { accounts: getAccounts(), holdings: getHoldings(), dividends: getDividends(),
-           prices: (getLivePrices() || {}).prices || {}, rate: fetchExchangeRate() };
+function getDeck(full) {
+  const out = { accounts: getAccounts(), holdings: getHoldings(), dividends: getDividends(),
+                prices: (getLivePrices() || {}).prices || {}, rate: fetchExchangeRate() };
+  // full: 누적 수익률 그래프 자료(앱 loadPortfolioLog·loadPlCash 와 같은 것) — 시트 읽기뿐, 버튼판이 한 시간에 한 번만 부른다.
+  // distM 9 = 계좌성적표 기준일(SCORECARD_ASOF 2026-09-28)의 달 — 기준일이 바뀌면 같이 바꾼다
+  if (full) Object.assign(out, { plLog: getPortfolioLog(), holdingLog: getHoldingLog(), accSummary: getAccountSummary(),
+                                 extDeps: getExtDeposits(), distM: getDistributionMonth(9) });
+  return out;
 }
 
 function _authOk(action, token) {
@@ -158,7 +163,7 @@ function doGet(e) {
       case 'getStockList':    result = getStockList(); break;
       case 'getStockPrice':   result = getStockPrice(e.parameter.ticker, e.parameter.currency); break;
       case 'getLivePrices':   result = getLivePrices(); break;
-      case 'getDeck':         result = getDeck(); break;
+      case 'getDeck':         result = getDeck(e.parameter.full); break;
       // ⚠️ 유일하게 JSON 이 아닌 응답이다. 아래 공통 처리가 JSON.stringify 로 감싸버리면
       // IMPORTDATA 가 못 읽으므로 **여기서 바로 반환한다.**
       case 'getPricesCsv':
