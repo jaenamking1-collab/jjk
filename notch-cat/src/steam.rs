@@ -2,7 +2,7 @@
 //! 새로 생기면 노치 알림으로 알린다.
 //! - 영구 소장: 스팀 상점 검색 '할인 중 + 무료'(100% 할인) → 받으면 계정에 남는다. DLC 는 목록에만(알림 없음).
 //! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
-//! - 키 배포·체험: GamerPower(외부 사이트 배포 키, 플레이테스트·오픈 베타).
+//! - 키 배포: GamerPower(외부 사이트 배포 키). 체험(플레이테스트·오픈 베타)은 2026-12-20 사용자 요청으로 뺐다.
 //! - 에픽 무료·예정(2026-12-18): 에픽 공식 freeGamesPromotions. 예정은 목록에만. GOG·스토브 무료: GamerPower 전체 목록에서 가른다.
 //! 받는 길은 curl.exe(숙소 쪽과 같다). 마지막 확인 시각을 화면에 띄우고, 3시간 넘게 못 받으면 주황으로 바뀐다.
 
@@ -21,7 +21,6 @@ pub enum Kind {
     Stove,
     Weekend,
     Key,
-    Test,
     EpicNext,
     Dlc,
 }
@@ -36,7 +35,6 @@ impl Kind {
             Kind::Stove => "스토브 무료",
             Kind::Weekend => "무료 주말",
             Kind::Key => "키 배포",
-            Kind::Test => "체험",
             Kind::EpicNext => "에픽 예정",
             Kind::Dlc => "DLC 소장",
         }
@@ -266,7 +264,7 @@ pub fn parse_epic(raw: &str, now_s: i64) -> Vec<Item> {
     out
 }
 
-/// GamerPower → 스팀 키 배포(Game)·체험(Early Access), GOG·스토브 무료(Game). DLC 는 오래된 것이 많아 뺀다.
+/// GamerPower → 스팀 키 배포(Game), GOG·스토브 무료(Game). DLC 는 오래된 것이 많아 뺀다.
 /// 에픽은 공식 목록으로 따로 받는다(GamerPower 의 에픽 항목은 휴대폰·코드 배포가 섞인다).
 pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
     let v: Value = serde_json::from_str(raw).unwrap_or_default();
@@ -277,7 +275,6 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
         let kind = match g["type"].as_str().unwrap_or("") {
             _ if plat.contains("Steam") => match g["type"].as_str().unwrap_or("") {
                 "Game" => Kind::Key,
-                "Early Access" => Kind::Test,
                 _ => continue,
             },
             "Game" if plat.contains("GOG") => Kind::Gog,
@@ -480,7 +477,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
                     let mut keep: Vec<Item> = Vec::new();
                     if errs.contains(&"GamerPower") {
-                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Test | Kind::Gog | Kind::Ubi | Kind::Stove)).cloned());
+                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Gog | Kind::Ubi | Kind::Stove)).cloned());
                     }
                     if errs.contains(&"에픽") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
@@ -595,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn gamerpower_keeps_games_and_tests_drops_dlc_and_expired() {
+    fn gamerpower_keeps_games_drops_tests_dlc_and_expired() {
         let raw = r#"[{"id":1,"type":"Game","platforms":"PC, Steam","title":"Dwarven Realms (Steam) Key Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
         {"id":2,"type":"DLC","platforms":"PC, Steam","title":"Pack Steam Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/y"},
         {"id":3,"type":"Early Access","platforms":"PC, Steam","title":"Zero King (Beta) Steam Key Giveaway","end_date":"2026-12-29 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/z"},
@@ -608,7 +605,7 @@ mod tests {
         {"id":10,"type":"Game","platforms":"PC, Ubisoft","title":"Far Cry 3 (Ubisoft Connect) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/u"}]"#;
         let now = crate::gcal::days(2026, 12, 12) * 86_400;
         let v = parse_gamerpower(raw, now);
-        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""), (Kind::Test, "Zero King (Beta)", "12월 29일까지"), (Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""),(Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
     }
 
     #[test]

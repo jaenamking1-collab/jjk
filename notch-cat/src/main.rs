@@ -3986,7 +3986,7 @@ impl App {
         }
     }
 
-    /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포·체험 목록. 줄을 누르면 그 페이지를 연다.
+    /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포 목록(체험은 뺌). 줄을 누르면 그 페이지를 연다.
     unsafe fn draw_steam(&mut self, h: f32) {
         let w = self.w.pos;
         let x = (WIN_W - w) / 2.0;
@@ -4024,7 +4024,7 @@ impl App {
                 g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
             }
             use steam::Kind as K;
-            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Key => GLOW[0], K::Test => DOWN, K::EpicNext => GLOW[1], K::Dlc => UP };
+            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Key => GLOW[0], K::EpicNext => GLOW[1], K::Dlc => UP };
             g.rrect(l, y + 5.0, 74.0, 18.0, 9.0, c, a * 0.9);
             g.text(it.kind.label(), &g.f_tiny, l, y + 8.0, 74.0, BG, a, Align::Center);
             let uw = if it.until.is_empty() { 0.0 } else { 170.0 };
