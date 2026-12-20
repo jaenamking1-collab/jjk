@@ -8639,12 +8639,22 @@ function _diagGoalDelta(arg) {
 }
 
 // 대시보드 총합계 그래프의 날짜별 계좌 구성을 % 로(금액 없이). 기준 = 첫 날 합계.
-function _diagPlTotal() {
+// arg 'YYYY-MM' 이면 그 달 전부(앞뒤 하루 포함) + 달별 마지막 기록일 합계('월' 보기 그대로). 2026-12-20
+function _diagPlTotal(arg) {
   const rows = SpreadsheetApp.openById(SHEET_ID).getSheetByName('수익로그').getDataRange().getValues().slice(1);
   const by = {};                                   // day → acc → {v, slot}
   rows.forEach(r => { const d = _logDay(r[0]), n = String(r[1] || ''), sl = (r[3] === '' || r[3] == null) ? 16 : +r[3];
     if (!d || !n) return; by[d] = by[d] || {}; if (!by[d][n] || sl >= by[d][n].slot) by[d][n] = { v: +r[2] || 0, slot: sl }; });
-  const days = Object.keys(by).sort().slice(-6), accs = [...new Set(days.flatMap(d => Object.keys(by[d])))];
+  const all = Object.keys(by).sort(), ym = /^\d{4}-\d{2}$/.test(String(arg || '')) ? String(arg) : '';
+  let days = all.slice(-6);
+  if (ym) {
+    const i0 = all.findIndex(d => d.slice(0, 7) === ym), i1 = all.map(d => d.slice(0, 7) === ym).lastIndexOf(true);
+    days = i0 < 0 ? days : all.slice(Math.max(0, i0 - 1), i1 + 2);
+    const lastOf = {}; all.forEach(d => lastOf[d.slice(0, 7)] = d);
+    const ms = Object.keys(lastOf).sort(), sum = d => Object.values(by[d]).reduce((t, x) => t + x.v, 0), b0 = sum(lastOf[ms[0]]) || 1;
+    console.log('월 보기(달 마지막 기록일 합계 ÷ ' + ms[0] + ' %): ' + ms.map(m => m.slice(2) + '(' + lastOf[m].slice(8) + '일) ' + (sum(lastOf[m]) / b0 * 100).toFixed(0)).join(' · '));
+  }
+  const accs = [...new Set(days.flatMap(d => Object.keys(by[d])))];
   const base = Object.values(by[days[0]]).reduce((t, x) => t + x.v, 0);
   console.log('날짜별 계좌 값 ÷ ' + days[0] + ' 합계(%) · 빈칸=그날 기록 없음');
   console.log('계좌 | ' + days.map(d => d.slice(5)).join(' | '));
