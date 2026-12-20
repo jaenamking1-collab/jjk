@@ -380,6 +380,7 @@ var WX = {
 
 function render(d) {
   offset = d.now - new Date().getTime();
+  if (d.ver) { if (!window.deckVer) window.deckVer = d.ver; else if (d.ver !== window.deckVer) { location.reload(); return; } }
   if (d.ai) { aiRow("claude", d.ai.claude); aiRow("gpt", d.ai.gpt); }
   setAwake(d.awake);
   var w = d.weather;

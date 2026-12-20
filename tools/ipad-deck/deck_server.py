@@ -373,6 +373,8 @@ class H(BaseHTTPRequestHandler):
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
                 "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI,
+                # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
+                "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
         if u.path == "/api/run":
             f = ACTIONS.get(q.get("id", ""))
