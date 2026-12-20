@@ -17,7 +17,23 @@ const PUBLIC_ACTIONS = ['getDistribution', 'getDistributionAll', 'getDistributio
 const AUTH_MAX_FAIL = 5;        // 봐주는 오답 개수
 const AUTH_LOCK_SEC = 300;      // 잠기는 시간
 const AUTH_WINDOW_SEC = 600;    // 오답을 세는 기간
+// 아이패드 버튼판(tools/ipad-deck) 자산 탭 — 읽기 한 가지(getDeck)만 되는 별도 열쇠(2026-12-20).
+// 열쇠는 집 PC ~/.ipad_deck.json 에만 있고 여기엔 SHA-256 지문만 둔다(43글자 무작위라 지문으로 되찾을 수 없다).
+// 이 열쇠로는 getDeck 말고 아무것도 안 된다 — 앱 열쇠(APP_TOKEN)와 따로다.
+const DECK_KEY_SHA = '33734019b37a17952afa587a2e2db244317091901e8200419fdb9a83f1c5b670';
+function _deckKeyOk(key) {
+  if (!key) return false;
+  const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key), Utilities.Charset.UTF_8);
+  return d.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('') === DECK_KEY_SHA;
+}
+// 버튼판이 앱과 같은 calc.js 로 총평가·계좌별·분배 목표·월별 분배금을 계산할 원자료(금액 계산은 PC 에서).
+function getDeck() {
+  return { accounts: getAccounts(), holdings: getHoldings(), dividends: getDividends(),
+           prices: (getLivePrices() || {}).prices || {}, rate: fetchExchangeRate() };
+}
+
 function _authOk(action, token) {
+  if (action === 'getDeck' && _deckKeyOk(token)) return true;
   if (PUBLIC_ACTIONS.indexOf(action) !== -1) return true;
   const secret = PropertiesService.getScriptProperties().getProperty('APP_TOKEN');
   if (!secret) return true;           // 미설정 시 허용(하위호환)
@@ -142,6 +158,7 @@ function doGet(e) {
       case 'getStockList':    result = getStockList(); break;
       case 'getStockPrice':   result = getStockPrice(e.parameter.ticker, e.parameter.currency); break;
       case 'getLivePrices':   result = getLivePrices(); break;
+      case 'getDeck':         result = getDeck(); break;
       // ⚠️ 유일하게 JSON 이 아닌 응답이다. 아래 공통 처리가 JSON.stringify 로 감싸버리면
       // IMPORTDATA 가 못 읽으므로 **여기서 바로 반환한다.**
       case 'getPricesCsv':
