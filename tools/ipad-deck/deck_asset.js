@@ -47,7 +47,13 @@ process.stdin.on('end', () => {
     return { name: a.name, owner, invest: Math.round(r.invest), value: Math.round(r.value), noPrice: r.noPrice.length };
   }).filter(a => a.invest || a.value);
 
+  // ── 누적 수익률 그래프(앱 loadPlCash + renderPlChart 총합계, '일' 보기) ── full 자료가 있을 때만
+  let pl = null;
+  if (d.plLog && d.plLog.items && d.plLog.items.length) pl = plChart(d, rate, dashPrice, holdings, accounts, divs);
+  if (pl) { pl.head = Math.round(valued + pl.cashCum); delete pl.cashCum; }
+
   process.stdout.write(JSON.stringify({
+    pl,
     year,
     goal: { monthly: Math.round(monthlyAvg), goal: GOAL, pct: monthlyAvg / GOAL * 100, gap: Math.round(GOAL - monthlyAvg),
             dday: remain, timePct: Math.min(Math.max(passed / totalDays * 100, 0), 100) },
@@ -61,3 +67,103 @@ process.stdin.on('end', () => {
     accounts: accs
   }));
 });
+
+
+// 앱 portfolio.html loadPlCash() 를 그대로 옮긴 것(state·window 값만 인자로). 바꿀 땐 앱 쪽과 같이 바꾼다.
+function iso(d) { d = String(d || ''); if (/^\d{4}-\d\d-\d\d/.test(d)) return d.slice(0, 10);
+  const t = new Date(d); return isNaN(t) ? d : t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+
+function plCash(d, er, dashPrice, holdings, accounts, divs) {
+  const START = Calc.SCORECARD_ASOF, LATE = Calc.SCORECARD_LATE_PAID;
+  const hlog = d.holdingLog || {}, sum = d.accSummary || [], extDeps = d.extDeps || [], distM = d.distM || {};
+  const krw = (v, cur, r) => cur === 'USD' ? v * (r || er) : v;
+  const accName = {}; accounts.forEach(a => accName[a.id.toString()] = a.name);
+  const px = {}; Object.entries(dashPrice).forEach(([t, it]) => { const v = parseFloat(it && it.current); if (v) px[t] = v; });
+  const ev = {}; const add = (accId, date, amt, kind) => { const n = accName[String(accId)]; if (n && amt) (ev[n] = ev[n] || []).push({ date, amt, kind }); };
+  const rows = ((hlog && hlog.items) || []).map(r => Object.assign({}, r, { day: iso(r.date) })).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+  const lastOf = {}; rows.forEach((r, i) => lastOf[r.holding_id + '|' + r.day] = i);
+  const at = {}, tkOf = {};
+  rows.filter((r, i) => lastOf[r.holding_id + '|' + r.day] === i).forEach(r => {
+    const p = at[r.holding_id]; at[r.holding_id] = r; tkOf[r.holding_id] = String(r.ticker || '').trim().toUpperCase();
+    if (r.day <= START || r.kind === 'base') return;
+    const pq = p ? +p.quantity : 0, pa = p ? +p.avg_price : 0, q = +r.quantity, a = +r.avg_price;
+    if (q > pq) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), 'buy');
+    else if (q < pq) add(r.account_id, r.day, krw((pq - q) * (px[tkOf[r.holding_id]] || pa), r.currency), 'sell');
+    else if (/^(F|B|D|CASH)-/i.test(tkOf[r.holding_id]) && q * a !== pq * pa) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), q * a > pq * pa ? 'buy' : 'sell');
+  });
+  const dayVal = {};
+  ((d.plLog && d.plLog.items) || []).forEach(it => { const n = it.account_name, dd = iso(it.date), sl = Number(it.slot) || 16;
+    const o = (dayVal[n] = dayVal[n] || {}); if (!o[dd] || sl >= o[dd].sl) o[dd] = { v: +it.value || 0, sl }; });
+  Object.keys(ev).forEach(n => {
+    const byDay = {}; ev[n].forEach(e => { byDay[e.date] = (byDay[e.date] || 0) + e.amt; });
+    const dv = dayVal[n] || {}, ds = Object.keys(dv).sort();
+    const bad = new Set(Object.keys(byDay).filter(dd => {
+      const prev = ds.filter(x => x < dd).pop(), cur = ds.filter(x => x <= dd).pop();
+      if (!prev || !cur || cur === prev) return true;
+      const moved = dv[cur].v - dv[prev].v, trade = -byDay[dd];
+      return !(Math.sign(moved) === Math.sign(trade) && Math.abs(moved) >= 0.4 * Math.abs(trade));
+    }));
+    ev[n] = ev[n].filter(e => !bad.has(e.date));
+  });
+  const lateTk = new Set();
+  Object.values((distM && distM.sources) || {}).forEach(v => (v.items || []).forEach(it => {
+    const t = String((it.sched || {})['기준일'] || '');
+    const x = t.match(/\d{4}[.\-\/]\d{1,2}[.\-\/](\d{1,2})/) || t.match(/\d{1,2}월\s*(\d{1,2})일/) || t.match(/^\d{1,2}\/(\d{1,2})/);
+    if (x && +x[1] > 20) lateTk.add(String(it.ticker || '').trim().toUpperCase());
+  }));
+  const now = new Date(), tdy = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  const hById = {}; holdings.forEach(h => hById[h.id.toString()] = h);
+  divs.forEach(dv => {
+    const amt = parseFloat(dv.amount) || 0; if (!amt) return;
+    const h = hById[String(dv.holding_id)], accId = h ? h.account_id : (at[dv.holding_id] || {}).account_id;
+    const tk = h ? String(h.ticker || '').trim().toUpperCase() : tkOf[dv.holding_id];
+    const y = +dv.year, m = +dv.month, ym = y + '-' + String(m).padStart(2, '0');
+    if (ym < START.slice(0, 7) || ym > tdy.slice(0, 7)) return;
+    if (ym === START.slice(0, 7) && !lateTk.has(tk) && !LATE.has(dv.holding_id + '|' + ym)) return;
+    const end = ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0');
+    add(accId, end < tdy ? end : tdy, krw(amt, dv.currency, parseFloat(dv.rate)), 'div');
+  });
+  // 외부 입금(앱 extDepEvents 와 같은 이름 맞추기)
+  const key = s => String(s || '').replace(/\s/g, ''), accs = accounts.map(a => ({ k: key(a.name), id: a.id.toString() }));
+  const idOf = nm => { const k = key(nm), hit = accs.find(a => a.k === k); if (hit) return hit.id;
+    const pre = accs.filter(a => a.k.startsWith(k)); return pre.length === 1 ? pre[0].id : null; };
+  (Array.isArray(extDeps) ? extDeps : []).map(x => ({ acc: idOf(x.account), date: String(x.date).slice(0, 10), amt: +x.amount || 0 }))
+    .filter(x => x.acc && x.amt && x.date > START).forEach(x => add(x.acc, x.date, x.amt, 'dep'));
+  const info = {};
+  Object.keys(ev).forEach(n => { info[n] = { cum: ev[n].reduce((t, e) => t + e.amt, 0) }; });
+  return { ev, info };
+}
+
+// 앱 renderPlChart 의 총합계(일 보기): 계좌마다 그날 가장 늦은 기록 + 기준일 뒤 현금, 빠진 날은 직전 값으로 잇는다.
+function plChart(d, er, dashPrice, holdings, accounts, divs) {
+  const cash = plCash(d, er, dashPrice, holdings, accounts, divs), items = d.plLog.items;
+  const byAcc = {};
+  items.forEach(it => {
+    const acc = it.account_name || it.account_id, k = iso(it.date), v = parseFloat(it.value) || 0, slot = Number(it.slot) || 16;
+    if (!byAcc[acc]) byAcc[acc] = {};
+    const prev = byAcc[acc][k];
+    if (!prev || k > prev._d || (k === prev._d && slot > prev._slot)) byAcc[acc][k] = { v, _d: k, _slot: slot };
+  });
+  Object.keys(byAcc).forEach(acc => { const es = cash.ev[acc]; if (!es) return;
+    Object.values(byAcc[acc]).forEach(c => { c.v += es.reduce((t, e) => t + (e.date <= c._d ? e.amt : 0), 0); }); });
+  const allKeys = [...new Set(items.map(it => iso(it.date)))].sort()
+    .filter(k => { const g = new Date(k + 'T00:00:00').getDay(); return g !== 0 && g !== 6; });
+  const keys = allKeys.slice(-22);
+  const recent = allKeys.slice(-3), lastAll = allKeys[allKeys.length - 1], span = {};
+  Object.keys(byAcc).forEach(a => { const ks = Object.keys(byAcc[a]).sort();
+    span[a] = { first: ks[0], last: recent.some(k => byAcc[a][k]) ? lastAll : ks[ks.length - 1] }; });
+  const est = [];
+  const pts = keys.map(k => {
+    let s = 0, e = false;
+    for (const a of Object.keys(byAcc)) {
+      if (k < span[a].first || k > span[a].last) continue;
+      let c = byAcc[a][k];
+      if (!c) { const pk = Object.keys(byAcc[a]).filter(x => x < k).sort().pop(); if (!pk) return null; c = byAcc[a][pk]; e = true; }
+      s += c.v;
+    }
+    if (e) est.push(k);
+    return Math.round(s);
+  });
+  let lastSlot = 0; Object.values(byAcc).forEach(m => { if (m[lastAll]) lastSlot = Math.max(lastSlot, m[lastAll]._slot || 16); });
+  return { keys, pts, est, lastSlot, cashCum: Object.values(cash.info).reduce((t, x) => t + x.cum, 0) };
+}

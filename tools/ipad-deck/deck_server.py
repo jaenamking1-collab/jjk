@@ -535,11 +535,11 @@ ASSET = {"data": None, "at": "", "err": ""}
 APP_API = "https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec"
 
 
-def fetch_asset():
+def fetch_asset(full=False):
     key = json.loads(CONF.read_text(encoding="utf-8")).get("assetKey")
     if not key:
         raise RuntimeError("자산 열쇠 없음")
-    raw = urllib.request.urlopen(APP_API + "?action=getDeck&token=" + urllib.parse.quote(key), timeout=180).read()
+    raw = urllib.request.urlopen(APP_API + "?action=getDeck&token=" + urllib.parse.quote(key) + ("&full=1" if full else ""), timeout=180).read()
     if b'"error"' in raw[:60]:
         raise RuntimeError("백엔드 거절")
     r = subprocess.run(["node", str(HERE / "deck_asset.js")], input=raw, capture_output=True, timeout=60,
@@ -550,12 +550,16 @@ def fetch_asset():
 
 
 def asset_loop():
-    first = True
+    first, n = True, 0
     while True:
         h = time.localtime().tm_hour
         if first or 7 <= h:
             try:
-                ASSET["data"] = fetch_asset()
+                new = fetch_asset(full=(n % 4 == 0))      # 누적 수익률 그래프 자료는 한 시간에 한 번(수익로그는 하루 4번만 쌓인다)
+                if not new.get("pl") and ASSET["data"]:
+                    new["pl"] = ASSET["data"].get("pl")
+                ASSET["data"] = new
+                n += 1
                 ASSET["at"], ASSET["err"] = time.strftime("%H:%M"), ""
                 print(time.strftime("%H:%M"), "자산 받음")
             except Exception as e:
@@ -578,6 +582,8 @@ def pc_locked():
             LOCK["on"] = False
     return LOCK["on"]
 
+
+CLIENT = {}   # 아이패드가 알려 준 화면 붙잡기 상태(재생 중인지)
 
 AI = {"claude": None, "gpt": None}
 
@@ -629,6 +635,20 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_range(self, data, ctype):
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        if not m:
+            return self.send(200, data, ctype)
+        s = int(m.group(1) or 0)
+        e = min(int(m.group(2)) if m.group(2) else len(data) - 1, len(data) - 1)
+        self.send_response(206)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (s, e, len(data)))
+        self.send_header("Content-Length", str(e - s + 1))
+        self.end_headers()
+        self.wfile.write(data[s:e + 1])
+
     def do_GET(self):
         ip = ip_address(self.client_address[0])
         if not (ip.is_private or ip.is_loopback):
@@ -642,11 +662,17 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/icons/([a-z0-9]+)\.png$", u.path)        # 버튼 아이콘(이름은 영문·숫자만 — 다른 폴더로 못 빠진다)
         if m and (HERE / "icons" / (m.group(1) + ".png")).is_file():
             return self.send(200, (HERE / "icons" / (m.group(1) + ".png")).read_bytes(), "image/png")
+        if u.path == "/keep.mp4":      # 잠들기 막는 무음 영상. 아이패드 사파리는 '부분 받기(Range)'가 돼야 영상을 튼다
+            return self.send_range((HERE / "keep.mp4").read_bytes(), "video/mp4")
         if not u.path.startswith("/api/"):
             return self.send(404, {"err": "없는 주소"})
         if q.get("k") != PIN:
             return self.send(403, {"err": "pin"})
         if u.path == "/api/state":
+            if "w" in q:
+                if q["w"] != CLIENT.get("w"):
+                    print(time.strftime("%H:%M:%S"), "아이패드 화면 붙잡기:", q["w"])
+                CLIENT["w"], CLIENT["at"] = q["w"], time.strftime("%H:%M:%S")
             vm = psutil.virtual_memory()
             du = psutil.disk_usage("C:\\")
             down, up = net_speed()
@@ -655,7 +681,7 @@ class H(BaseHTTPRequestHandler):
                 "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
-                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(),
+                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(), "client": CLIENT,
                 # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})

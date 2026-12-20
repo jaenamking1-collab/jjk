@@ -146,6 +146,10 @@ svg { display: block; }
 .aleg { float: right; font-size: 11px; color: #8C95A6; }
 .aleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
 .la { background: #FF6132; } .lp { background: #5B3A31; }
+.mt { display: inline-block; height: 22px; line-height: 22px; padding: 0 11px; margin: -3px 6px 0 -4px; border-radius: 11px; color: #8C95A6; font-size: 12px; }
+.mt.on { background: #1B1F26; color: #EEF1F5; font-weight: 600; }
+#m-pl { position: absolute; left: 16px; right: 16px; top: 34px; bottom: 6px; }
+#m-plh b { color: #C4B5FD; font-size: 13px; }
 #m-bars { position: absolute; left: 16px; right: 16px; top: 34px; bottom: 8px; }
 .mbar { float: left; width: 8.333%; height: 100%; position: relative; }
 .mbar .col { position: absolute; left: 22%; right: 22%; bottom: 18px; border-radius: 4px 4px 0 0; background: #5B3A31; }
@@ -239,7 +243,9 @@ svg { display: block; }
       <div class="atime"><span id="g-dday"></span><div class="abar thin"><div id="g-tbar"></div></div></div></div>
     <div class="ac" id="a-total"><div class="at">총 평가 <span class="aat">손익은 받은 분배금 빼고 가격만(앱과 같음)</span></div><div class="abig num" id="t-val">-</div>
       <div class="asub" id="t-pl"></div><div id="t-own"></div></div>
-    <div class="ac" id="a-month"><div class="at">월별 분배금 <span id="m-year"></span><span class="aleg"><i class="la"></i>받음 <i class="lp"></i>예상</span></div><div id="m-bars"></div></div>
+    <div class="ac" id="a-month"><div class="at"><span class="mt" id="mt-pl" data-v="pl">누적 수익률</span><span class="mt" id="mt-div" data-v="div">월별 분배금</span>
+      <span id="m-plh" class="aleg"></span><span id="m-divh" class="aleg"><span id="m-year"></span> <i class="la"></i>받음 <i class="lp"></i>예상</span></div>
+      <div id="m-pl"></div><div id="m-bars"></div></div>
     <div class="ac" id="a-acc"><div class="at">계좌별 자산 <span class="aat" id="a-at"></span></div><div id="a-list"></div></div>
   </div>
 </div>
@@ -412,6 +418,13 @@ function showTab(t) {
   try { localStorage.setItem("decktab", t); } catch (e) {}
   layoutKeys();
 }
+function bindMonthTabs() {
+  var ids = ["mt-pl", "mt-div"], i;
+  for (i = 0; i < ids.length; i++) (function (el) {
+    el.addEventListener("touchend", function (e) { e.preventDefault(); setMonthView(el.getAttribute("data-v")); }, false);
+    el.addEventListener("click", function () { setMonthView(el.getAttribute("data-v")); }, false);
+  })($(ids[i]));
+}
 function buildTabs() {
   var tabs = $("tabs").getElementsByTagName("div"), i;
   for (i = 0; i < tabs.length; i++) (function (el) { tap(el, function () { showTab(el.getAttribute("data-t")); }); })(tabs[i]);
@@ -421,6 +434,56 @@ function buildTabs() {
 }
 
 // 자산 탭
+var monthView = "pl";
+try { monthView = localStorage.getItem("deckmv") || "pl"; } catch (e) {}
+function setMonthView(v) {
+  monthView = v;
+  try { localStorage.setItem("deckmv", v); } catch (e) {}
+  $("mt-pl").className = "mt" + (v === "pl" ? " on" : ""); $("mt-div").className = "mt" + (v === "div" ? " on" : "");
+  $("m-pl").style.display = $("m-plh").style.display = v === "pl" ? "block" : "none";
+  $("m-bars").style.display = $("m-divh").style.display = v === "div" ? "block" : "none";
+  if (v === "pl") $("m-plh").style.display = "inline";
+  if (v === "div") $("m-divh").style.display = "inline";
+}
+// 누적 수익률(앱 대시보드 '계좌별 누적 수익률'의 총합계와 같은 값: 평가액 + 9/28 뒤 받은 분배금·매매 현금, 최근 평일 22일)
+function e3(v) { return (v / 1e8).toFixed(3) + "억"; }
+function drawPl(p, head, plv, plPct) {
+  var box = $("m-pl"), W = box.clientWidth || 600, H = box.clientHeight || 110, L = 4, R = 4, T = 14, B = 16;
+  var i, n = p.pts.length, mn = 1e20, mx = -1e20, imn = 0, imx = 0;
+  for (i = 0; i < n; i++) { if (p.pts[i] === null) continue; if (p.pts[i] < mn) { mn = p.pts[i]; imn = i; } if (p.pts[i] > mx) { mx = p.pts[i]; imx = i; } }
+  var rg = (mx - mn) || 1;
+  function X(j) { return L + j / Math.max(n - 1, 1) * (W - L - R); }
+  function Y(v) { return T + (1 - (v - mn) / rg) * (H - T - B); }
+  var pts = [], area = [], s = '<svg width="' + W + '" height="' + H + '" xmlns="http://www.w3.org/2000/svg">';
+  for (i = 0; i < n; i++) if (p.pts[i] !== null) pts.push(X(i).toFixed(1) + "," + Y(p.pts[i]).toFixed(1));
+  area = [X(0).toFixed(1) + "," + (H - B)].concat(pts, [X(n - 1).toFixed(1) + "," + (H - B)]);
+  s += '<polygon points="' + area.join(" ") + '" fill="#7C3AED" fill-opacity="0.16"/>';
+  s += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linejoin="round"/>';
+  // 달이 바뀌는 자리에 점선, x축엔 날짜
+  for (i = 0; i < n; i++) {
+    var dd = p.keys[i].split("-");
+    if (i > 0 && p.keys[i].slice(0, 7) !== p.keys[i - 1].slice(0, 7))
+      s += '<line x1="' + X(i).toFixed(1) + '" y1="' + T + '" x2="' + X(i).toFixed(1) + '" y2="' + (H - B) + '" stroke="#4A5160" stroke-dasharray="2,3"/>' +
+           '<text x="' + (X(i) + 4).toFixed(1) + '" y="' + (T + 2) + '" font-size="10" fill="#5F6878">' + parseInt(dd[1], 10) + '월</text>';
+    if (i % 3 === 0 || i === n - 1) s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 3) + '" font-size="10" fill="#5F6878" text-anchor="middle">' + parseInt(dd[2], 10) + '</text>';
+  }
+  // 값 글자: 최고·최저·마지막(겹치면 뺀다)
+  var marks = [[n - 1, -8, "#EEF1F5"], [imx, -8, "#8C95A6"], [imn, 15, "#8C95A6"]], used = [];
+  for (i = 0; i < marks.length; i++) {
+    var j = marks[i][0], ok = true, k;
+    for (k = 0; k < used.length; k++) if (Math.abs(X(used[k]) - X(j)) < 62) ok = false;
+    if (!ok || p.pts[j] === null) continue;
+    used.push(j);
+    var anc = j === n - 1 ? "end" : j === 0 ? "start" : "middle";
+    s += '<circle cx="' + X(j).toFixed(1) + '" cy="' + Y(p.pts[j]).toFixed(1) + '" r="' + (j === n - 1 ? 4 : 2.5) + '" fill="' + (j === n - 1 ? "#A78BFA" : "#2A3039") + '" stroke="#A78BFA" stroke-width="1.5"/>' +
+         '<text x="' + X(j).toFixed(1) + '" y="' + (Y(p.pts[j]) + marks[i][1]).toFixed(1) + '" font-size="11" font-weight="600" fill="' + marks[i][2] + '" text-anchor="' + anc + '">' + e3(p.pts[j]) + '</text>';
+  }
+  box.innerHTML = s + "</svg>";
+  var ch = p.pts[n - 1] - p.pts[0];
+  $("m-plh").innerHTML = "<b>" + eok(head) + "</b> · 손익 <span class='" + plc(plv) + "'>" + (plv >= 0 ? "+" : "") + plPct.toFixed(1) + "%</span> · " +
+    parseInt(p.keys[0].slice(5, 7), 10) + "/" + parseInt(p.keys[0].slice(8), 10) + " 대비 <span class='" + plc(ch) + "'>" + (ch >= 0 ? "+" : "") + man(ch) + "</span>" +
+    (p.lastSlot && p.lastSlot < 16 ? " · " + p.lastSlot + "시 값(종가 전)" : "");
+}
 function comma(n) { n = Math.round(n); var s = String(Math.abs(n)), o = ""; while (s.length > 3) { o = "," + s.slice(-3) + o; s = s.slice(0, -3); } return (n < 0 ? "-" : "") + s + o; }
 function eok(v) { var e = Math.floor(v / 1e8), m = Math.round((v - e * 1e8) / 1e4); return (e ? e + "억 " : "") + comma(m) + "만"; }
 function man(v) { return comma(v / 1e4) + "만"; }
@@ -452,6 +515,8 @@ function drawAsset(a, at, err) {
           '</div><div class="m">' + (i + 1) + '월</div></div>';
   }
   $("m-bars").innerHTML = mh;
+  if (a.pl) drawPl(a.pl, a.pl.head, a.stats.pl, a.stats.plPct);
+  setMonthView(a.pl ? monthView : "div");
   $("m-year").innerHTML = "(" + a.year + "년, 만원)";
   var lh = "";
   for (i = 0; i < a.accounts.length; i++) {
@@ -548,19 +613,30 @@ function tick() {
 
 // ── PC 따라 화면 켜고 끄기 ──
 // PC 가 켜져 있고 잠기지 않았으면 아이패드가 잠들지 않게 붙잡고, PC 가 꺼지거나(응답 없음) 잠기면 놓아 준다.
-// 놓으면 아이패드 '자동 잠금' 시간이 지나 화면이 꺼진다(설정 > 일반 > 자동 잠금 = 2분 권장).
-// 붙잡는 방법: iOS 9 사파리는 같은 주소로 이동을 시작했다 바로 멈추면 잠들기 시계가 처음으로 돌아간다(옛 NoSleep 방식).
-// iOS 10 이상·PC 브라우저에선 안 쓴다(필요도 없고, 그쪽에선 페이지가 새로 읽힐 수 있다).
-var OLD_IOS = /OS [5-9]_\d/.test(navigator.userAgent) && /iPad|iPhone/.test(navigator.userAgent);
-var holdT = null, pcActive = true;
-function holdAwake(on) {
-  if (on && !holdT && OLD_IOS) {
-    holdT = setInterval(function () {
-      window.location.href = window.location.href.split("#")[0];
-      setTimeout(function () { if (window.stop) window.stop(); }, 0);
-    }, 15000);
-  } else if (!on && holdT) { clearInterval(holdT); holdT = null; }
+// 놓으면 아이패드 '자동 잠금' 시간이 지나 화면이 꺼진다(설정 > 일반 > 자동 잠금 = 2분).
+// 붙잡는 방법: 소리 없는 10초 영상(keep.mp4)을 반복 재생한다 — 영상이 도는 동안 iOS 는 화면을 끄지 않는다.
+// (처음엔 '주소 이동을 시작했다 멈추기' 방식을 썼는데 홈 화면 웹앱에선 안 먹혀 2분 뒤 꺼졌다, 2026-12-20)
+// 영상은 사람이 한 번 화면을 만져야 처음 틀 수 있다(iOS 규칙). 그 뒤로는 멈췄다 다시 트는 걸 스스로 한다.
+var keepV = null, keepOn = false, pcActive = true;
+function keepVideo() {
+  if (keepV) return keepV;
+  keepV = document.createElement("video");
+  keepV.setAttribute("playsinline", ""); keepV.setAttribute("webkit-playsinline", "");
+  keepV.loop = true; keepV.src = "keep.mp4";
+  keepV.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;opacity:0.01;z-index:-1";
+  keepV.addEventListener("ended", function () { keepV.currentTime = 0; if (keepOn) keepV.play(); }, false);
+  document.body.appendChild(keepV);
+  return keepV;
 }
+function holdAwake(on) {
+  keepOn = on;
+  var v = keepVideo();
+  if (on) { if (v.paused) { try { v.play(); } catch (e) {} } }
+  else if (!v.paused) v.pause();
+}
+function keepState() { return !keepV ? "none" : !keepOn ? "off" : keepV.paused ? "wait" : "play"; }
+document.addEventListener("touchend", function () { if (keepOn) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
+document.addEventListener("click", function () { if (keepOn) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
 function setActive(on, why) {
   holdAwake(on);
   if (on === pcActive) return;
@@ -572,7 +648,7 @@ function setActive(on, why) {
 // 살아 있나 표시: 응답이 10초 넘게 없으면 주황 경고로 바꾼다
 function poll() {
   if (!pin) return askPin();
-  api("/api/state", function (s, d) {
+  api("/api/state?w=" + keepState(), function (s, d) {
     if (s === 200 && d) { lastOk = new Date().getTime(); render(d); setActive(!d.locked, "PC가 잠겨 있어요"); }
     else if (s === 403) return askPin();
     if (new Date().getTime() - lastOk > 60000) setActive(false, "PC가 꺼져 있어요");
@@ -630,7 +706,7 @@ window.addEventListener("resize", layoutKeys, false);
 buildKeys(APPS, "p-apps");
 buildKeys(SYS, "p-sys");
 buildBar();
-buildTabs();
+buildTabs(); bindMonthTabs();
 buildPad();
 $("claude-ic").innerHTML = svg("star", "#fff", 2.6);
 setInterval(tick, 1000); tick();
