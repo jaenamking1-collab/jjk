@@ -1,6 +1,7 @@
 // 버튼판 자산 계산(deck_asset.js 출력)을 금액 없이 점검한다 — Actions 로그는 공개라 배수·% 만 찍는다(2026-12-20).
 //   월별 분배금 12칸 ÷ 중앙값, 누적 수익률 그래프에서 앞뒤 날보다 5% 넘게 튀는 날
 let raw = '';
+process.stdin.setEncoding('utf8');   // 조각(64KB)마다 따로 풀면 경계에 걸린 한글이 깨진다 — 2026-12-20 '은경 미래에셋 ISA' 줄이 딴 계좌가 돼 그날 그래프가 튐
 process.stdin.on('data', c => raw += c);
 process.stdin.on('end', () => {
   const a = JSON.parse(raw), med = xs => { const s = xs.filter(v => v > 0).sort((p, q) => p - q); return s[Math.floor(s.length / 2)] || 1; };

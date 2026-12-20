@@ -6,6 +6,7 @@
 const Calc = require('../../calc.js');
 
 let raw = '';
+process.stdin.setEncoding('utf8');   // 조각(64KB)마다 따로 풀면 경계에 걸린 한글이 깨진다 — 2026-12-20 '은경 미래에셋 ISA' 줄이 딴 계좌가 돼 그날 그래프가 튐
 process.stdin.on('data', c => raw += c);
 process.stdin.on('end', () => {
   const d = JSON.parse(raw);
