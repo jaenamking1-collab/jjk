@@ -62,10 +62,10 @@ svg { display: block; }
 
 /* ── 오른쪽: 탭 + 내용 ── */
 #main { left: 336px; top: 18px; right: 18px; height: 612px; padding: 14px; }
-#tabs { position: relative; height: 48px; padding: 5px; border-radius: 24px; background: #1B1F26; width: 330px;
+#tabs { position: relative; height: 48px; padding: 5px; border-radius: 24px; background: #1B1F26; width: 420px;
         -webkit-box-shadow: inset 3px 3px 7px rgba(0,0,0,0.45), inset -3px -3px 7px rgba(255,255,255,0.025);
         box-shadow: inset 3px 3px 7px rgba(0,0,0,0.45), inset -3px -3px 7px rgba(255,255,255,0.025); }
-.tab { float: left; width: 33.333%; height: 38px; line-height: 38px; border-radius: 19px; text-align: center; font-size: 15px; color: #8C95A6;
+.tab { float: left; width: 25%; height: 38px; line-height: 38px; border-radius: 19px; text-align: center; font-size: 15px; color: #8C95A6;
        -webkit-transition: background .2s, color .2s; }
 .tab.on { background: #FF6132; color: #1D2129; font-weight: 600; }
 #link { position: absolute; right: 22px; top: 22px; font-size: 12px; line-height: 16px; color: #8C95A6; text-align: right; }
@@ -122,6 +122,45 @@ svg { display: block; }
 .fl-down { -webkit-animation: fd 1s steps(1) infinite; animation: fd 1s steps(1) infinite; }
 @-webkit-keyframes fu { 50% { background: rgba(255,59,71,.28); } } @keyframes fu { 50% { background: rgba(255,59,71,.28); } }
 @-webkit-keyframes fd { 50% { background: rgba(61,155,255,.28); } } @keyframes fd { 50% { background: rgba(61,155,255,.28); } }
+/* 자산 탭 — 앱 대시보드·포트폴리오 탭과 같은 숫자(같은 calc.js) */
+.ac { position: absolute; border-radius: 18px; background: #2A3039; padding: 12px 16px; overflow: hidden;
+      -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38);
+      box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38); }
+#a-goal { left: 0; top: 0; width: 49%; height: 172px; }
+#a-total { right: 10px; top: 0; width: 48%; height: 172px; }
+#a-month { left: 0; right: 10px; top: 184px; height: 150px; }
+#a-acc { left: 0; right: 10px; top: 344px; bottom: 6px; }
+.at { font-size: 12px; color: #8C95A6; height: 18px; }
+.aat { float: right; color: #5F6878; font-size: 11px; }
+.abig { font-size: 30px; line-height: 38px; color: #EEF1F5; letter-spacing: -.5px; }
+.abig small { font-size: 15px; color: #8C95A6; margin-left: 3px; }
+.asub { font-size: 12px; color: #8C95A6; line-height: 18px; white-space: nowrap; overflow: hidden; }
+.abar { height: 8px; border-radius: 4px; background: #1B1F26; margin: 6px 0 4px; overflow: hidden; }
+.abar div { height: 8px; border-radius: 4px; background: #FF6132; width: 0; }
+.abar.thin { height: 4px; margin: 0; } .abar.thin div { height: 4px; background: #5AA8FF; }
+.atime { position: absolute; left: 16px; right: 16px; bottom: 10px; font-size: 11px; color: #5F6878; }
+.atime span { display: block; margin-bottom: 4px; }
+#t-own { position: absolute; left: 16px; right: 16px; bottom: 10px; }
+.own { float: left; width: 50%; font-size: 12px; color: #8C95A6; line-height: 18px; }
+.own b { display: block; font-size: 16px; color: #DDE2EA; font-weight: 600; }
+.aleg { float: right; font-size: 11px; color: #8C95A6; }
+.aleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.la { background: #FF6132; } .lp { background: #5B3A31; }
+#m-bars { position: absolute; left: 16px; right: 16px; top: 34px; bottom: 8px; }
+.mbar { float: left; width: 8.333%; height: 100%; position: relative; }
+.mbar .col { position: absolute; left: 22%; right: 22%; bottom: 18px; border-radius: 4px 4px 0 0; background: #5B3A31; }
+.mbar .col div { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px 4px 0 0; background: #FF6132; }
+.mbar .v { position: absolute; left: -4px; right: -4px; text-align: center; font-size: 10px; color: #8C95A6; }
+.mbar .m { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 11px; color: #5F6878; }
+.mbar.now .m { color: #FF6132; font-weight: 700; }
+#a-list { position: absolute; left: 16px; right: 16px; top: 34px; bottom: 8px; }
+.arow { float: left; width: 50%; height: 30px; line-height: 30px; border-bottom: 1px solid #323843; padding-right: 14px; position: relative; font-size: 13px; color: #DDE2EA; }
+.arow:nth-child(2n) { padding: 0 0 0 14px; }
+.arow .av { position: absolute; right: 74px; font-family: Menlo, Consolas, monospace; font-size: 13px; }
+.arow:nth-child(2n) .av { right: 60px; }
+.arow .ap { position: absolute; right: 14px; width: 58px; text-align: right; font-family: Menlo, Consolas, monospace; font-size: 12px; }
+.arow:nth-child(2n) .ap { right: 0; }
+
 #stat { position: absolute; right: 14px; bottom: -2px; font-size: 11px; color: #5F6878; }
 
 /* ── 아랫줄: 음악 + 바로 가는 사이트 ── */
@@ -149,6 +188,9 @@ svg { display: block; }
 }
 
 /* 비밀번호 판 */
+#sleep { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 50; }
+#sleepin { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: #3A404A; font-size: 14px; line-height: 24px; }
+#sleepwhy { color: #5F6878; font-size: 18px; }
 #pin { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #1D2129; text-align: center; z-index: 9; }
 #pin h1 { margin-top: 70px; font-size: 22px; font-weight: normal; }
 #pin p { margin-top: 8px; font-size: 14px; color: #8C95A6; }
@@ -186,11 +228,20 @@ svg { display: block; }
 <div class="card" id="idxc"></div>
 
 <div class="card" id="main">
-  <div id="tabs"><div class="tab" data-t="apps">바로가기</div><div class="tab" data-t="sys">시스템</div><div class="tab" data-t="stock">주식</div></div>
+  <div id="tabs"><div class="tab" data-t="apps">바로가기</div><div class="tab" data-t="sys">시스템</div><div class="tab" data-t="stock">주식</div><div class="tab" data-t="asset">자산</div></div>
   <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><br><span id="linkt"></span></div>
   <div class="page" id="p-apps"></div>
   <div class="page" id="p-sys"></div>
   <div class="page" id="p-stock"><div id="stocks"></div><div id="stat"></div></div>
+  <div class="page" id="p-asset">
+    <div class="ac" id="a-goal"><div class="at">월 분배금 목표</div><div class="abig num" id="g-now">-</div>
+      <div class="asub" id="g-sub"></div><div class="abar"><div id="g-bar"></div></div><div class="asub" id="g-gap"></div>
+      <div class="atime"><span id="g-dday"></span><div class="abar thin"><div id="g-tbar"></div></div></div></div>
+    <div class="ac" id="a-total"><div class="at">총 평가 <span class="aat">손익은 받은 분배금 빼고 가격만(앱과 같음)</span></div><div class="abig num" id="t-val">-</div>
+      <div class="asub" id="t-pl"></div><div id="t-own"></div></div>
+    <div class="ac" id="a-month"><div class="at">월별 분배금 <span id="m-year"></span><span class="aleg"><i class="la"></i>받음 <i class="lp"></i>예상</span></div><div id="m-bars"></div></div>
+    <div class="ac" id="a-acc"><div class="at">계좌별 자산 <span class="aat" id="a-at"></span></div><div id="a-list"></div></div>
+  </div>
 </div>
 
 <div class="card" id="bar">
@@ -202,6 +253,7 @@ svg { display: block; }
   <div class="ln" data-r="notice"><div class="li" style="background:#7C5CFF"></div>분배금 공지</div>
 </div>
 
+<div id="sleep"><div id="sleepin"><div id="sleepwhy"></div>곧 화면이 꺼집니다 · PC를 켜면 다시 살아나요</div></div>
 <div id="pin">
   <h1>비밀번호 4자리</h1>
   <p>PC의 버튼판 창에 적힌 숫자입니다. 한 번만 넣으면 됩니다.</p>
@@ -356,6 +408,7 @@ function showTab(t) {
   $("p-apps").className = "page" + (t === "apps" ? " on" : "");
   $("p-sys").className = "page" + (t === "sys" ? " on" : "");
   $("p-stock").className = "page" + (t === "stock" ? " on" : "");
+  $("p-asset").className = "page" + (t === "asset" ? " on" : "");
   try { localStorage.setItem("decktab", t); } catch (e) {}
   layoutKeys();
 }
@@ -365,6 +418,49 @@ function buildTabs() {
   var t = "apps";
   try { t = localStorage.getItem("decktab") || "apps"; } catch (e) {}
   showTab(t);
+}
+
+// 자산 탭
+function comma(n) { n = Math.round(n); var s = String(Math.abs(n)), o = ""; while (s.length > 3) { o = "," + s.slice(-3) + o; s = s.slice(0, -3); } return (n < 0 ? "-" : "") + s + o; }
+function eok(v) { var e = Math.floor(v / 1e8), m = Math.round((v - e * 1e8) / 1e4); return (e ? e + "억 " : "") + comma(m) + "만"; }
+function man(v) { return comma(v / 1e4) + "만"; }
+function plc(v) { return v > 0 ? "tk-up" : v < 0 ? "tk-down" : "tk-dim"; }
+function drawAsset(a, at, err) {
+  var g = a.goal, s = a.stats, i, h = "";
+  $("g-now").innerHTML = "월 " + comma(g.monthly) + "<small>원</small>";
+  $("g-sub").innerHTML = "목표 " + comma(g.goal) + " 중 <b style='color:#FF6132'>" + g.pct.toFixed(1) + "%</b>";
+  $("g-bar").style.width = Math.min(100, g.pct) + "%";
+  $("g-gap").innerHTML = g.gap > 0 ? "목표까지 월 " + comma(g.gap) + " 부족" : "목표 달성 (+" + comma(-g.gap) + ")";
+  $("g-dday").innerHTML = "2029.2.28까지 D-" + comma(g.dday) + " · 기간 " + g.timePct.toFixed(1) + "% 지남";
+  $("g-tbar").style.width = g.timePct + "%";
+  var tv = a.total.value, tpl = tv - a.total.invest;
+  $("t-val").innerHTML = eok(tv);
+  $("t-pl").innerHTML = "원금 " + eok(a.total.invest) + " · <span class='" + plc(tpl) + "'>" + (tpl >= 0 ? "+" : "") + eok(tpl) +
+                        " (" + (tpl >= 0 ? "+" : "") + (a.total.invest ? tpl / a.total.invest * 100 : 0).toFixed(1) + "%)</span>";
+  for (i = 0; i < a.owners.length; i++) {
+    var o = a.owners[i], op = o.value - o.invest;
+    h += '<div class="own">' + o.name + ' <span class="' + plc(op) + '">' + (op >= 0 ? "+" : "") + (o.invest ? op / o.invest * 100 : 0).toFixed(1) + '%</span><b>' + eok(o.value) + '</b></div>';
+  }
+  $("t-own").innerHTML = h;
+  // 월별 분배금: 예상(연한 막대) 안에 받은 몫(진한 막대)
+  var max = 1, mh = "", nowM = new Date().getMonth();
+  for (i = 0; i < 12; i++) max = Math.max(max, a.month.proj[i], a.month.actual[i]);
+  for (i = 0; i < 12; i++) {
+    var p = a.month.proj[i], r = a.month.actual[i], top = Math.max(p, r), H = 76;
+    mh += '<div class="mbar' + (i === nowM ? ' now' : '') + '"><div class="col" style="height:' + Math.round(top / max * H) + 'px"><div style="height:' +
+          Math.round(r / max * H) + 'px"></div></div><div class="v" style="bottom:' + (Math.round(top / max * H) + 21) + 'px">' + (top ? Math.round(top / 1e4) : "") +
+          '</div><div class="m">' + (i + 1) + '월</div></div>';
+  }
+  $("m-bars").innerHTML = mh;
+  $("m-year").innerHTML = "(" + a.year + "년, 만원)";
+  var lh = "";
+  for (i = 0; i < a.accounts.length; i++) {
+    var c = a.accounts[i], cp = c.value - c.invest;
+    lh += '<div class="arow">' + c.name + '<span class="av">' + man(c.value) + '</span><span class="ap ' + plc(cp) + '">' +
+          (cp >= 0 ? "+" : "") + (c.invest ? cp / c.invest * 100 : 0).toFixed(1) + '%</span></div>';
+  }
+  $("a-list").innerHTML = lh;
+  $("a-at").innerHTML = err ? "갱신 실패 · " + at + " 값" : at + " 기준 · 15분마다";
 }
 
 // AI 사용량: 막대 + 초기화 시각
@@ -401,6 +497,7 @@ function render(d) {
   offset = d.now - new Date().getTime();
   if (d.ver) { if (!window.deckVer) window.deckVer = d.ver; else if (d.ver !== window.deckVer) { location.reload(); return; } }
   if (d.ai) { aiRow("claude", d.ai.claude); aiRow("gpt", d.ai.gpt); }
+  if (d.asset && d.asset.data) drawAsset(d.asset.data, d.asset.at, d.asset.err);
   setAwake(d.awake);
   var w = d.weather;
   if (w) {
@@ -449,12 +546,36 @@ function tick() {
   if (lastOk) $("linkt").innerHTML = "마지막 응답 " + Math.round((new Date().getTime() - lastOk) / 1000) + "초 전";
 }
 
+// ── PC 따라 화면 켜고 끄기 ──
+// PC 가 켜져 있고 잠기지 않았으면 아이패드가 잠들지 않게 붙잡고, PC 가 꺼지거나(응답 없음) 잠기면 놓아 준다.
+// 놓으면 아이패드 '자동 잠금' 시간이 지나 화면이 꺼진다(설정 > 일반 > 자동 잠금 = 2분 권장).
+// 붙잡는 방법: iOS 9 사파리는 같은 주소로 이동을 시작했다 바로 멈추면 잠들기 시계가 처음으로 돌아간다(옛 NoSleep 방식).
+// iOS 10 이상·PC 브라우저에선 안 쓴다(필요도 없고, 그쪽에선 페이지가 새로 읽힐 수 있다).
+var OLD_IOS = /OS [5-9]_\d/.test(navigator.userAgent) && /iPad|iPhone/.test(navigator.userAgent);
+var holdT = null, pcActive = true;
+function holdAwake(on) {
+  if (on && !holdT && OLD_IOS) {
+    holdT = setInterval(function () {
+      window.location.href = window.location.href.split("#")[0];
+      setTimeout(function () { if (window.stop) window.stop(); }, 0);
+    }, 15000);
+  } else if (!on && holdT) { clearInterval(holdT); holdT = null; }
+}
+function setActive(on, why) {
+  holdAwake(on);
+  if (on === pcActive) return;
+  pcActive = on;
+  $("sleep").style.display = on ? "none" : "block";
+  $("sleepwhy").innerHTML = why || "";
+}
+
 // 살아 있나 표시: 응답이 10초 넘게 없으면 주황 경고로 바꾼다
 function poll() {
   if (!pin) return askPin();
   api("/api/state", function (s, d) {
-    if (s === 200 && d) { lastOk = new Date().getTime(); render(d); }
+    if (s === 200 && d) { lastOk = new Date().getTime(); render(d); setActive(!d.locked, "PC가 잠겨 있어요"); }
     else if (s === 403) return askPin();
+    if (new Date().getTime() - lastOk > 60000) setActive(false, "PC가 꺼져 있어요");
     if (new Date().getTime() - lastOk > 10000) {
       $("link").className = "off";
       $("linktext").innerHTML = "PC 연결 끊김";

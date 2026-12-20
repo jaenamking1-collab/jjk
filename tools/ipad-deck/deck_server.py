@@ -528,6 +528,57 @@ def try_close(bid):
     return bool(mine)
 
 
+# ── 자산 탭(15분마다, 07~24시) ── 백엔드 getDeck(버튼판 전용 열쇠, ~/.ipad_deck.json 'assetKey')으로 원자료를 받아
+# 앱과 같은 calc.js(deck_asset.js)로 계산한다. 금액은 화면으로만 가고 로그엔 안 남긴다.
+# 한 번에 백엔드 외부요청 약 16건(시세) → 하루 약 1,100건(한도 2만). ~/claude-memory/jjk-quota-budget.md 에 적어 둠.
+ASSET = {"data": None, "at": "", "err": ""}
+APP_API = "https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec"
+
+
+def fetch_asset():
+    key = json.loads(CONF.read_text(encoding="utf-8")).get("assetKey")
+    if not key:
+        raise RuntimeError("자산 열쇠 없음")
+    raw = urllib.request.urlopen(APP_API + "?action=getDeck&token=" + urllib.parse.quote(key), timeout=180).read()
+    if b'"error"' in raw[:60]:
+        raise RuntimeError("백엔드 거절")
+    r = subprocess.run(["node", str(HERE / "deck_asset.js")], input=raw, capture_output=True, timeout=60,
+                       creationflags=0x08000000)       # 창 안 띄움
+    if r.returncode:
+        raise RuntimeError("계산 실패: " + r.stderr.decode("utf-8", "ignore")[:200])
+    return json.loads(r.stdout)
+
+
+def asset_loop():
+    first = True
+    while True:
+        h = time.localtime().tm_hour
+        if first or 7 <= h:
+            try:
+                ASSET["data"] = fetch_asset()
+                ASSET["at"], ASSET["err"] = time.strftime("%H:%M"), ""
+                print(time.strftime("%H:%M"), "자산 받음")
+            except Exception as e:
+                ASSET["err"] = str(e)[:120]
+                print("자산 실패:", ASSET["err"])
+            first = False
+        time.sleep(900)
+
+
+# ── PC 가 잠겼나(잠금 화면이 떠 있으면 LogonUI.exe 가 돈다) ── 잠기면 아이패드도 화면을 끈다.
+LOCK = {"t": 0, "on": False}
+
+
+def pc_locked():
+    if time.time() - LOCK["t"] > 5:
+        LOCK["t"] = time.time()
+        try:
+            LOCK["on"] = any((p.info["name"] or "").lower() == "logonui.exe" for p in psutil.process_iter(["name"]))
+        except Exception:
+            LOCK["on"] = False
+    return LOCK["on"]
+
+
 AI = {"claude": None, "gpt": None}
 
 
@@ -604,7 +655,7 @@ class H(BaseHTTPRequestHandler):
                 "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
-                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI,
+                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(),
                 # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
@@ -661,6 +712,7 @@ if __name__ == "__main__":
     threading.Thread(target=data_loop, daemon=True).start()
     threading.Thread(target=awake_loop, daemon=True).start()
     threading.Thread(target=ai_loop, daemon=True).start()
+    threading.Thread(target=asset_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
     print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
