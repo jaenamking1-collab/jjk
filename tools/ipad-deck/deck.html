@@ -72,8 +72,8 @@ svg { display: block; }
        -webkit-transition: background .2s, color .2s; }
 .tab.on { background: #FF6132; color: #1D2129; font-weight: 600; }
 #link { position: absolute; right: 22px; top: 22px; font-size: 12px; line-height: 16px; color: #8C95A6; text-align: right; }
-#batt { margin-left: 10px; color: #C9CFD9; }
-#batt i { display: inline-block; width: 22px; height: 11px; border: 1.5px solid #8C95A6; border-radius: 3px; vertical-align: -1px; margin-right: 5px; position: relative; padding: 1px; }
+#batt { margin-left: 8px; color: #8C95A6; }
+#batt i { display: inline-block; width: 18px; height: 9px; border: 1.5px solid #8C95A6; border-radius: 3px; vertical-align: -1px; margin-right: 5px; position: relative; padding: 1px; }
 #batt i b { display: block; height: 100%; border-radius: 1px; background: #6EDC8C; }
 #batt.low { color: #FF5C66; } #batt.low i b { background: #FF5C66; } #batt.low i { border-color: #FF5C66; }
 #batt.chg i b { background: #FFD166; }
@@ -241,7 +241,7 @@ svg { display: block; }
 
 <div class="card" id="main">
   <div id="tabs"><div class="tab" data-t="apps">바로가기</div><div class="tab" data-t="sys">시스템</div><div class="tab" data-t="stock">주식</div><div class="tab" data-t="asset">자산</div></div>
-  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><span id="batt"></span><br><span id="linkt"></span></div>
+  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><br><span id="linkt"></span><span id="batt"></span></div>
   <div class="page" id="p-apps"></div>
   <div class="page" id="p-sys"></div>
   <div class="page" id="p-stock"><div id="stocks"></div><div id="stat"></div></div>
@@ -614,8 +614,7 @@ function render(d) {
   // 아이패드 배터리 수명(충전 %는 아이패드 위쪽 표시줄에 이미 있다 — 2026-12-20 사용자)
   var bt = d.batt, be = $("batt");
   if (bt && bt.health) {
-    be.className = bt.health < 80 ? "low" : "";
-    be.innerHTML = '<i><b style="width:' + bt.health + '%"></b></i>배터리 수명 ' + bt.health + "% · 충전 " + bt.cycles + "회";
+    be.innerHTML = '<i><b style="width:' + bt.health + '%"></b></i>수명 ' + bt.health + "%";
   } else be.innerHTML = "";
   if (d.asset && d.asset.data) drawAsset(d.asset.data, d.asset.at, d.asset.err);
   setAwake(d.awake);
@@ -665,7 +664,7 @@ function tick() {
   var t = new Date(new Date().getTime() + offset);
   $("time").innerHTML = pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + "<small>" + pad2(t.getSeconds()) + "</small>";
   if (lastOk) $("date").innerHTML = (t.getMonth() + 1) + "월 " + t.getDate() + "일 " + DAYS[t.getDay()] + "요일";
-  if (lastOk) $("linkt").innerHTML = "마지막 응답 " + Math.round((new Date().getTime() - lastOk) / 1000) + "초 전";
+  if (lastOk) $("linkt").innerHTML = "응답 " + Math.round((new Date().getTime() - lastOk) / 1000) + "초 전";
 }
 
 // ── PC 따라 화면 켜고 끄기 ──
