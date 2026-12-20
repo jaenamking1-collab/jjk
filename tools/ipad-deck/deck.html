@@ -47,8 +47,8 @@ svg { display: block; }
 #net span { color: #EEF1F5; margin-right: 12px; }
 
 /* ── 왼쪽: 주요 지수 ── */
-#idxc { left: 18px; top: 466px; width: 300px; height: 164px; padding: 12px 20px; }
-.ix { height: 35px; line-height: 35px; border-bottom: 1px solid #2E343E; font-size: 14px; }
+#idxc { left: 18px; top: 466px; width: 300px; height: 164px; padding: 8px 20px; }
+.ix { height: 29.6px; line-height: 29px; border-bottom: 1px solid #2E343E; font-size: 14px; }
 .ix:last-child { border-bottom: 0; }
 .ix b { float: left; font-weight: normal; color: #8C95A6; width: 74px; }
 .ix .p { float: left; }
@@ -91,13 +91,13 @@ svg { display: block; }
 .key.lit .lab { color: #FF6132; }
 
 /* 주식 카드 */
-.st { float: left; width: 20%; height: 25%; padding: 0 9px 10px 0; }
+.st { float: left; width: 16.666%; height: 25%; padding: 0 9px 10px 0; }
 .stc { height: 100%; border-radius: 18px; background: #2A3039; padding: 11px 12px; overflow: hidden;
        -webkit-box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38);
        box-shadow: -3px -3px 8px rgba(255,255,255,0.03), 4px 4px 10px rgba(0,0,0,0.38); }
 .stc .br { font-size: 10px; color: #FF6132; height: 13px; line-height: 13px; letter-spacing: .5px; }
 .stc .nm { font-size: 13px; line-height: 16px; height: 32px; overflow: hidden; color: #DDE2EA; word-break: break-all; }
-.stc .pr { font-size: 19px; line-height: 24px; margin-top: 8px; letter-spacing: -.5px; }
+.stc .pr { font-size: 17px; line-height: 24px; margin-top: 8px; letter-spacing: -.5px; }
 .stc .pc { font-size: 13px; line-height: 16px; }
 #stat { position: absolute; right: 14px; bottom: -2px; font-size: 11px; color: #5F6878; }
 
@@ -377,11 +377,11 @@ function render(d) {
     $("wxsky").innerHTML = w.sky + "<span>" + w.place + " · 체감 " + w.feel + "°</span>";
     $("wxmore").innerHTML = "최저 " + w.lo + "° · 최고 " + w.hi + "°" + (w.dust ? " · 미세먼지<span class='pill l" + w.dustLv + "'>" + w.dust + "</span>" : "");
   }
-  var m = d.market || [], h = "", ix = "", i, want = { "코스피": 1, "나스닥": 1, "S&P500": 1, "환율": 1 };
+  var m = d.market || [], h = "", ix = "", i, want = { "코스피": 1, "코스피200": 1, "나스닥": 1, "S&P500": 1, "환율": 1 };
   for (i = 0; i < m.length; i++) {
     var q = m[i], c = sign(q.pct);
     if (want[q.name]) ix += '<div class="ix"><b>' + q.name + '</b><span class="p num">' + q.price + '</span><span class="c num ' + c + '">' + pctText(q.pct) + '</span></div>';
-    if (i < 20) h += '<div class="st"><div class="stc"><div class="br">' + (q.brand || "&nbsp;") + '</div><div class="nm">' + q.name +
+    if (i < 24) h += '<div class="st"><div class="stc"><div class="br">' + (q.brand || "&nbsp;") + '</div><div class="nm">' + q.name +
                      '</div><div class="pr num">' + q.price + '</div><div class="pc num ' + c + '">' + pctText(q.pct) + '</div></div></div>';
   }
   $("idxc").innerHTML = ix;

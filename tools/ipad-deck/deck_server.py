@@ -141,11 +141,14 @@ def tickers():
         else:
             sym, _, name = line.partition("=")
         out.append((sym, name.split("@")[0].strip()))
+    if not any(s == "^KS200" for s, _ in out):   # 코스피200 은 버튼판에만 더한다(시세 위젯 목록은 그대로)
+        i = next((n + 1 for n, (s, _) in enumerate(out) if s == "^KS11"), 0)
+        out.insert(i, ("^KS200", "코스피200"))
     return out
 
 
 def kind(sym):
-    if sym in ("^KS11", "^KQ11"):
+    if sym in ("^KS11", "^KQ11", "^KS200"):
         return "index"
     if sym.endswith("-KRW"):
         return "coin"
@@ -157,7 +160,7 @@ def kind(sym):
 def fetch_market():
     ts = tickers()
     got = {}
-    for sym, idx in (("^KS11", "KOSPI"), ("^KQ11", "KOSDAQ")):
+    for sym, idx in (("^KS11", "KOSPI"), ("^KQ11", "KOSDAQ"), ("^KS200", "KPI200")):
         if any(s == sym for s, _ in ts):
             try:
                 d = get_json(NAVER.format("index", idx))["datas"][0]
