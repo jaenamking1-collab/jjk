@@ -8652,6 +8652,12 @@ function _diagPlTotal(arg) {
     days = i0 < 0 ? days : all.slice(Math.max(0, i0 - 1), i1 + 2);
     const lastOf = {}; all.forEach(d => lastOf[d.slice(0, 7)] = d);
     const ms = Object.keys(lastOf).sort(), sum = d => Object.values(by[d]).reduce((t, x) => t + x.v, 0), b0 = sum(lastOf[ms[0]]) || 1;
+    // 같은 날·계좌·슬롯에 줄이 여럿이면 앱(renderPlChart)은 **첫 줄**, 위 by 는 마지막 줄을 쓴다 — 차이를 찍는다
+    const seen = {};
+    rows.forEach((r, i) => { const d = _logDay(r[0]); if (!d || d.slice(0, 7) !== ym) return; const sl = (r[3] === '' || r[3] == null) ? 16 : +r[3];
+      const k = d + '|' + r[1] + '|' + sl; (seen[k] = seen[k] || []).push({ v: +r[2] || 0, row: i + 2, raw: typeof r[0] === 'string' ? '글자' : 'Date' }); });
+    Object.keys(seen).filter(k => seen[k].length > 1).forEach(k => { const a = seen[k];
+      console.log('⚠ 겹친 줄 ' + k + ' ×' + a.length + ' · 첫 줄÷마지막 줄 ' + (a[0].v / (a[a.length - 1].v || 1) * 100).toFixed(1) + '% · 행 ' + a.map(x => x.row + '(' + x.raw + ')').join(',')); });
     console.log('월 보기(달 마지막 기록일 합계 ÷ ' + ms[0] + ' %): ' + ms.map(m => m.slice(2) + '(' + lastOf[m].slice(8) + '일) ' + (sum(lastOf[m]) / b0 * 100).toFixed(0)).join(' · '));
   }
   const accs = [...new Set(days.flatMap(d => Object.keys(by[d])))];
