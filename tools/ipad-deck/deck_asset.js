@@ -165,5 +165,7 @@ function plChart(d, er, dashPrice, holdings, accounts, divs) {
     return Math.round(s);
   });
   let lastSlot = 0; Object.values(byAcc).forEach(m => { if (m[lastAll]) lastSlot = Math.max(lastSlot, m[lastAll]._slot || 16); });
-  return { keys, pts, est, lastSlot, cashCum: Object.values(cash.info).reduce((t, x) => t + x.cum, 0) };
+  // 점검용(deck-check.yml, DECK_DEBUG=1 일 때만): 날짜·종류별 현금 합 — 화면엔 안 쓴다
+  const dbg = process.env.DECK_DEBUG ? (() => { const o = {}; Object.values(cash.ev).forEach(es => es.forEach(e => { const k = e.date + '|' + e.kind; o[k] = (o[k] || 0) + e.amt; })); return o; })() : undefined;
+  return { keys, pts, est, lastSlot, cashCum: Object.values(cash.info).reduce((t, x) => t + x.cum, 0), dbg };
 }

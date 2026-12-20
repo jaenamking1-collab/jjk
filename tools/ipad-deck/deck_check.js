@@ -21,6 +21,11 @@ process.stdin.on('end', () => {
       if (iL >= 0 && Math.abs(v / pts[iL] - 1) > big) { big = Math.abs(v / pts[iL] - 1); iBig = i; } iL = i; });
     const last = pts[iL];
     console.log('최고점 ' + keys[iMx] + ' (마지막 점의 ' + (pts[iMx] / last * 100).toFixed(1) + '%) · 최저점 ' + keys[iMn] + ' (' + (pts[iMn] / last * 100).toFixed(1) + '%) · 하루 최대 변동 ' + keys[iBig] + ' ' + (big * 100).toFixed(1) + '%');
+    if (a.pl.dbg) {   // 하루 최대 변동 날 앞뒤의 현금 이벤트를 마지막 점 대비 % 로
+      const lo = keys[Math.max(0, iBig - 1)], hi = keys[iBig];
+      Object.keys(a.pl.dbg).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
+        .forEach(k => console.log('  현금 ' + k + ' ' + (a.pl.dbg[k] / last * 100).toFixed(2) + '%'));
+    }
     const byM = {}; keys.forEach((k, i) => { if (pts[i] > 0) byM[k.slice(0, 7)] = pts[i]; });
     const ms = Object.keys(byM), b0 = byM[ms[0]];
     console.log('달 마지막 점 ÷ 첫 달: ' + ms.map(k => k.slice(2) + ' ' + (byM[k] / b0 * 100).toFixed(0)).join(' · '));
