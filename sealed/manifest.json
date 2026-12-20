@@ -1,0 +1,10 @@
+{
+ "name":"북마크 정리 · 1회",
+ "version":"1.0.0",
+ "description":"백업과 대조한 뒤 기존 북마크를 폴더별로 이동합니다. 성공 후 자동으로 등록을 해제합니다.",
+ "manifest_version":3,
+ "permissions":["bookmarks"],
+ "background":{"service_worker":"run.js"},
+ "action":{"default_title":"북마크 정리 · 원본과 대조 중"},
+ "content_security_policy":{"extension_pages":"script-src 'self'; object-src 'none'; connect-src 'none'; default-src 'none'"}
+}
