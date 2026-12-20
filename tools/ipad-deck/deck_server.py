@@ -258,6 +258,56 @@ def data_loop():
         time.sleep(60)
 
 
+# ── AI 사용량(5분마다): 이 PC의 Claude·Codex 로그인 정보로 각 회사에 사용률만 묻는다 ──
+# 로그인 정보는 PC 밖(아이패드)으로 보내지 않는다. 아이패드로는 %·초기화 시각만 간다.
+# 2026-12-20 사용자 승인("5분 좋아").
+def iso_ms(s):
+    from datetime import datetime
+    return int(datetime.fromisoformat(s).timestamp() * 1000)
+
+
+def fetch_claude():
+    tok = json.loads((Path.home() / ".claude" / ".credentials.json").read_text(encoding="utf-8"))["claudeAiOauth"]["accessToken"]
+    d = json.loads(urllib.request.urlopen(urllib.request.Request(
+        "https://api.anthropic.com/api/oauth/usage",
+        headers={"Authorization": "Bearer " + tok, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "ipad-deck"}),
+        timeout=15).read())
+    h, w = d.get("five_hour") or {}, d.get("seven_day") or {}
+    return {"h5": round(h.get("utilization") or 0), "h5Reset": iso_ms(h["resets_at"]) if h.get("resets_at") else 0,
+            "wk": round(w.get("utilization") or 0), "wkReset": iso_ms(w["resets_at"]) if w.get("resets_at") else 0}
+
+
+def fetch_gpt():
+    tk = json.loads((Path.home() / ".codex" / "auth.json").read_text(encoding="utf-8"))["tokens"]
+    d = json.loads(urllib.request.urlopen(urllib.request.Request(
+        "https://chatgpt.com/backend-api/wham/usage",
+        headers={"Authorization": "Bearer " + tk["access_token"], "chatgpt-account-id": tk.get("account_id", ""),
+                 "User-Agent": "codex_cli_rs", "originator": "codex_cli_rs"}), timeout=15).read())
+    rl = d.get("rate_limit") or {}
+    p, s = rl.get("primary_window") or {}, rl.get("secondary_window") or {}
+    return {"h5": round(p.get("used_percent") or 0), "h5Reset": int(p.get("reset_at") or 0) * 1000,
+            "wk": round(s.get("used_percent") or 0), "wkReset": int(s.get("reset_at") or 0) * 1000}
+
+
+AI = {"claude": None, "gpt": None}
+
+
+def ai_loop():
+    while True:
+        for key, f in (("claude", fetch_claude), ("gpt", fetch_gpt)):
+            try:
+                v = f()
+                v["at"] = time.strftime("%H:%M")
+                AI[key] = v
+            except Exception as e:
+                print(key, "사용량 실패:", e)
+                if AI[key] is not None:
+                    AI[key]["stale"] = 1          # 예전 값은 두고 '갱신 실패' 표시만
+                else:
+                    AI[key] = {"err": 1}
+        time.sleep(300)
+
+
 NET = {"t": time.time(), "r": 0, "s": 0, "down": 0, "up": 0}
 
 
@@ -312,7 +362,7 @@ class H(BaseHTTPRequestHandler):
                 "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
-                "down": round(down), "up": round(up), "awake": AWAKE["on"],
+                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI,
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
         if u.path == "/api/run":
             f = ACTIONS.get(q.get("id", ""))
@@ -359,6 +409,7 @@ if __name__ == "__main__":
         sys.exit(0)
     threading.Thread(target=data_loop, daemon=True).start()
     threading.Thread(target=awake_loop, daemon=True).start()
+    threading.Thread(target=ai_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
     print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
