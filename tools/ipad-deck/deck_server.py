@@ -193,13 +193,17 @@ def lan_ip():
 
 
 if __name__ == "__main__":
+    if sys.stdout is None:   # PC 켤 때 창 없이(pythonw) 뜨면 출력할 곳이 없다 → 기록 파일로
+        sys.stdout = sys.stderr = open(Path.home() / ".ipad_deck.log", "a", encoding="utf-8", buffering=1)
     psutil.cpu_percent()
     threading.Thread(target=quote_loop, daemon=True).start()
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     except OSError:
-        print("이미 켜져 있습니다(같은 포트 사용 중). 이 창은 닫아도 됩니다.")
-        time.sleep(5)
+        print("버튼판은 이미 켜져 있습니다(PC 켤 때 저절로 뜸). 이 창은 닫아도 됩니다.")
+        print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
+        print(" 비밀번호:  %s" % PIN)
+        time.sleep(30)
         sys.exit(0)
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
