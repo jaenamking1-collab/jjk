@@ -72,6 +72,11 @@ svg { display: block; }
        -webkit-transition: background .2s, color .2s; }
 .tab.on { background: #FF6132; color: #1D2129; font-weight: 600; }
 #link { position: absolute; right: 22px; top: 22px; font-size: 12px; line-height: 16px; color: #8C95A6; text-align: right; }
+#batt { margin-left: 10px; color: #C9CFD9; }
+#batt i { display: inline-block; width: 22px; height: 11px; border: 1.5px solid #8C95A6; border-radius: 3px; vertical-align: -1px; margin-right: 5px; position: relative; padding: 1px; }
+#batt i b { display: block; height: 100%; border-radius: 1px; background: #6EDC8C; }
+#batt.low { color: #FF5C66; } #batt.low i b { background: #FF5C66; } #batt.low i { border-color: #FF5C66; }
+#batt.chg i b { background: #FFD166; }
 #link .led { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: #3A404B; vertical-align: 1px; }
 #link.on .led { background: #6EDC8C; -webkit-box-shadow: 0 0 8px rgba(110,220,140,0.8); box-shadow: 0 0 8px rgba(110,220,140,0.8); }
 #link.off, #link.off span { color: #FF6132; }
@@ -236,7 +241,7 @@ svg { display: block; }
 
 <div class="card" id="main">
   <div id="tabs"><div class="tab" data-t="apps">바로가기</div><div class="tab" data-t="sys">시스템</div><div class="tab" data-t="stock">주식</div><div class="tab" data-t="asset">자산</div></div>
-  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><br><span id="linkt"></span></div>
+  <div id="link"><span class="led"></span><span id="linktext">PC 찾는 중</span><span id="batt"></span><br><span id="linkt"></span></div>
   <div class="page" id="p-apps"></div>
   <div class="page" id="p-sys"></div>
   <div class="page" id="p-stock"><div id="stocks"></div><div id="stat"></div></div>
@@ -601,6 +606,14 @@ function render(d) {
   offset = d.now - new Date().getTime();
   if (d.ver) { if (!window.deckVer) window.deckVer = d.ver; else if (d.ver !== window.deckVer) { location.reload(); return; } }
   if (d.ai) { aiRow("claude", d.ai.claude); aiRow("gpt", d.ai.gpt); }
+  // 아이패드 배터리(USB로 PC 에 꽂혀 있을 때만 읽힌다)
+  var bt = d.batt, be = $("batt");
+  if (bt && bt.pct !== null && bt.pct !== undefined) {
+    be.className = bt.pct <= 15 && !bt.charging ? "low" : bt.charging ? "chg" : "";
+    be.innerHTML = '<i><b style="width:' + Math.max(4, bt.pct) + '%"></b></i>' + bt.pct + "%" +
+      (bt.full ? " 완충" : bt.charging ? " 충전 중" : bt.plugged ? " 연결됨·충전 안 됨" : "") +
+      (bt.rate !== null && bt.rate !== undefined ? " (" + (bt.rate >= 0 ? "+" : "") + bt.rate + "%/시간)" : "");
+  } else be.innerHTML = "";
   if (d.asset && d.asset.data) drawAsset(d.asset.data, d.asset.at, d.asset.err);
   setAwake(d.awake);
   var w = d.weather;
