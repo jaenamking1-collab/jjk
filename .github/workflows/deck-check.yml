@@ -1,0 +1,20 @@
+name: deck-check
+# 아이패드 버튼판 자산 탭 계산(deck_asset.js)을 실제 getDeck 자료로 돌려 금액 없이 점검한다(2026-12-20 7월 튐 조사).
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: getDeck → deck_asset.js → 점검
+        env:
+          TOKEN: ${{ secrets.APP_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE='https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec'
+          curl -sL --max-time 300 -G --data-urlencode action=getDeck --data-urlencode full=1 --data-urlencode "token=$TOKEN" "$BASE" -o /tmp/deck.json
+          echo "받은 크기 $(wc -c < /tmp/deck.json) bytes"
+          TZ=Asia/Seoul node tools/ipad-deck/deck_asset.js < /tmp/deck.json > /tmp/out.json
+          node tools/ipad-deck/deck_check.js < /tmp/out.json
+          rm -f /tmp/deck.json /tmp/out.json
