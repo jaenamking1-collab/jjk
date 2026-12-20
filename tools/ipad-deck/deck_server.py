@@ -622,8 +622,16 @@ def battery_loop():
             r = subprocess.run([str(BATT_CLI), "lockdown", "get", "com.apple.mobile.battery"], capture_output=True,
                                timeout=40, creationflags=0x08000000)
             d = json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
+            how = "USB"
+            if "BatteryCurrentCapacity" not in d and CLIENT.get("ip"):
+                # USB 가 아니면 와이파이로(아이패드가 버튼판을 띄우고 있는 동안만 깨어 있다). 한 번 USB 로 'wifi-connections on' 이 필요.
+                r = subprocess.run([str(BATT_CLI.with_name("python.exe")), str(HERE / "batt_tcp.py"), CLIENT["ip"]],
+                                   capture_output=True, timeout=40, creationflags=0x08000000)
+                out = r.stdout.decode("utf-8", "ignore").strip().splitlines()
+                d = json.loads(out[-1]) if out else {}
+                how = "와이파이"
             if "BatteryCurrentCapacity" not in d:
-                raise RuntimeError("USB 연결 없음")
+                raise RuntimeError("아이패드 응답 없음")
             now = time.time()
             BATT_HIST.append((now, d["BatteryCurrentCapacity"]))
             while BATT_HIST and now - BATT_HIST[0][0] > 3600:
@@ -631,7 +639,7 @@ def battery_loop():
             old = next((h for h in BATT_HIST if now - h[0] >= 1500), None)
             BATT.update(pct=d["BatteryCurrentCapacity"], charging=bool(d.get("BatteryIsCharging")),
                         plugged=bool(d.get("ExternalConnected")), full=bool(d.get("FullyCharged")),
-                        at=time.strftime("%H:%M"), err="",
+                        at=time.strftime("%H:%M"), err="", how=how,
                         rate=round((d["BatteryCurrentCapacity"] - old[1]) / ((now - old[0]) / 3600)) if old else None)
         except Exception as e:
             BATT.update(pct=None, err=str(e)[:60])
@@ -728,6 +736,8 @@ class H(BaseHTTPRequestHandler):
                 if q["w"] != CLIENT.get("w"):
                     print(time.strftime("%H:%M:%S"), "아이패드 화면 붙잡기:", q["w"])
                 CLIENT["w"], CLIENT["at"] = q["w"], time.strftime("%H:%M:%S")
+                if not ip.is_loopback:
+                    CLIENT["ip"] = self.client_address[0]   # 와이파이로 배터리 물을 주소
             vm = psutil.virtual_memory()
             du = psutil.disk_usage("C:\\")
             down, up = net_speed()
