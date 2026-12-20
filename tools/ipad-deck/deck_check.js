@@ -21,6 +21,7 @@ process.stdin.on('end', () => {
       if (iL >= 0 && Math.abs(v / pts[iL] - 1) > big) { big = Math.abs(v / pts[iL] - 1); iBig = i; } iL = i; });
     const last = pts[iL];
     console.log('최고점 ' + keys[iMx] + ' (마지막 점의 ' + (pts[iMx] / last * 100).toFixed(1) + '%) · 최저점 ' + keys[iMn] + ' (' + (pts[iMn] / last * 100).toFixed(1) + '%) · 하루 최대 변동 ' + keys[iBig] + ' ' + (big * 100).toFixed(1) + '%');
+    console.log('  그 앞뒤: ' + keys.slice(Math.max(0, iBig - 4), iBig + 4).map((k, j) => { const v = pts[Math.max(0, iBig - 4) + j]; return k.slice(5) + ' ' + (v > 0 ? (v / last * 100).toFixed(1) : '빈칸') + (es.has(k) ? '(이음)' : ''); }).join(' · '));
     if (a.pl.dbg) {   // 하루 최대 변동 날 앞뒤의 현금 이벤트를 마지막 점 대비 % 로
       const lo = keys[Math.max(0, iBig - 1)], hi = keys[iBig];
       Object.keys(a.pl.dbg).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
