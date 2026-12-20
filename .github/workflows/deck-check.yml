@@ -2,6 +2,11 @@ name: deck-check
 # 아이패드 버튼판 자산 탭 계산(deck_asset.js)을 실제 getDeck 자료로 돌려 금액 없이 점검한다(2026-12-20 7월 튐 조사).
 on:
   workflow_dispatch:
+    inputs:
+      win:
+        description: '날짜별로 볼 구간(예: 2026-09-08:2026-09-30) — 비우면 요약만'
+        required: false
+        default: ''
   schedule:
     - cron: '23 8 * * *'   # 매일 17:23 KST(종가 스냅샷 뒤). 튀는 날이 있으면 텔레그램·카톡
 jobs:
@@ -12,6 +17,7 @@ jobs:
       - name: getDeck → deck_asset.js → 점검
         env:
           TOKEN: ${{ secrets.APP_TOKEN }}
+          WIN: ${{ github.event.inputs.win }}
         run: |
           set -euo pipefail
           BASE='https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec'

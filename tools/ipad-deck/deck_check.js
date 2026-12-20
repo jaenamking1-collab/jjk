@@ -33,6 +33,12 @@ process.stdin.on('end', () => {
       Object.keys(D.cash).filter(k => { const d = k.split('|')[0]; return d > lo && d <= hi; }).sort()
         .forEach(k => console.log('  현금합 ' + k + ' ' + (D.cash[k] / last * 100).toFixed(2) + '%'));
     }
+    if (process.env.WIN) {   // 구간 지정(예: WIN=2026-09-08:2026-09-30) — 날짜별 점과 계좌별 값(마지막 점 대비 %)
+      const [w0, w1] = process.env.WIN.split(':'), D = a.pl.dbg || {};
+      keys.forEach((k, i) => { if (k < w0 || k > w1) return;
+        const ac = D.acc ? Object.keys(D.acc).filter(n => D.acc[n][k] != null).map(n => n.replace(/^(재남|은경) /, '$1').slice(0, 9) + ' ' + (D.acc[n][k] / last * 100).toFixed(1)).join(' ') : '';
+        console.log('  ' + k + ' ' + (pts[i] > 0 ? (pts[i] / last * 100).toFixed(1) : '빈칸') + (es.has(k) ? '(이음)' : '') + ' | ' + ac); });
+    }
     const byM = {}; keys.forEach((k, i) => { if (pts[i] > 0) byM[k.slice(0, 7)] = pts[i]; });
     const ms = Object.keys(byM), b0 = byM[ms[0]];
     console.log('달 마지막 점 ÷ 첫 달: ' + ms.map(k => k.slice(2) + ' ' + (byM[k] / b0 * 100).toFixed(0)).join(' · '));
