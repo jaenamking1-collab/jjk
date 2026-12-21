@@ -20,7 +20,10 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;j
 #cho span.gap{width:18px;background:none;border:0}
 #cho span.sym{width:auto;min-width:24px;background:none;border:0}
 #cho span.open{background:#f5c542;color:#12162b;border-color:#f5c542;transform:rotateY(360deg)}
-#answer{font-size:clamp(26px,4vw,44px);font-weight:800;min-height:1.3em;color:#f5c542}
+#answer{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+#answer button{border:3px solid #3a4685;background:#1f2647;color:#fff;font-size:clamp(22px,3.2vw,34px);font-weight:800;padding:12px 26px;border-radius:14px;transition:background .25s}
+#answer button.right{background:#2e7dff;border-color:#2e7dff}
+#answer button.wrong{background:#ff4d5e;border-color:#ff4d5e}
 .players{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px}
 .p{background:#1f2647;border:3px solid transparent;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .p.turn{border-color:#f5c542}
@@ -127,7 +130,11 @@ function next(){
   $('#cnt').textContent=done+' / '+MOVIES.length;
   $('#tag').textContent=(turn+1)+'번 차례 · '+(type==='poster'?'포스터 보고 제목 맞히기':'초성 보고 제목 맞히기');
   $('#p0').classList.toggle('turn',turn===0);$('#p1').classList.toggle('turn',turn===1);
-  $('#answer').textContent='';
+  // 포스터 문제: 보기 2개(정답 + 같은 쪽(한국/외국) 다른 영화 하나)
+  let o;do{o=(idx<25?0:25)+(Math.random()*25|0)}while(o===idx);
+  $('#answer').innerHTML=type==='poster'?shuffle([cur,MOVIES[o]]).map(t=>'<button>'+t+'</button>').join(''):'';
+  $('#answer').querySelectorAll('button').forEach(b=>b.onclick=()=>{ // 누르면 정답 공개 + 차례인 사람에게 O/X
+    if($('#answer .right'))return;reveal();if(b.textContent!==cur)b.classList.add('wrong');mark(turn,b.textContent===cur?'o':'x')});
   const img=$('#poster');
   img.style.display=type==='poster'?'':'none';
   if(type==='poster')img.src='movie/'+String(idx).padStart(2,'0')+'.jpg';
@@ -142,16 +149,18 @@ function next(){
     return '<span data-c="'+ch+'">'+CHO[(c-0xAC00)/588|0]+'</span>';
   }).join(''):'';
 }
+function reveal(){$('#answer').querySelectorAll('button').forEach(b=>b.textContent===cur&&b.classList.add('right'))}
 $('#show').onclick=()=>{
   if(type==='cho')document.querySelectorAll('#cho span[data-c]').forEach((s,i)=>setTimeout(()=>{s.textContent=s.dataset.c;s.classList.add('open')},i*90));
-  else $('#answer').textContent=cur;
+  else reveal();
 };
 $('#next').onclick=next;
-document.querySelectorAll('.ph button').forEach(b=>b.onclick=()=>{
-  const m=document.createElement('i');m.className=b.dataset.r;m.textContent=b.dataset.r==='o'?'O':'X';
+function mark(p,r){
+  const m=document.createElement('i');m.className=r;m.textContent=r==='o'?'O':'X';
   m.onclick=()=>m.remove(); // 잘못 누른 표시는 눌러서 지움
-  $('#p'+b.dataset.p+' .marks').appendChild(m);
-});
+  $('#p'+p+' .marks').appendChild(m);
+}
+document.querySelectorAll('.ph button').forEach(b=>b.onclick=()=>mark(b.dataset.p,b.dataset.r));
 $('#mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;
   document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b===e.target));turn=1-turn;done--;deck.push(idx);next()};
 $('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
