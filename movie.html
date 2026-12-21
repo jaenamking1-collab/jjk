@@ -119,6 +119,7 @@ const MOVIES=[
 "테넷",
 "아바타: 불과 재"
 ];
+const FAKE=["서울의 겨울","파장","범죄의 도시2","범죄의 도시4","한산: 바다의 전쟁","명량: 최후의 바다","밀항","헌터","탈출: 소말리아","남산의 사람들","반도의 밤","다만 죄에서 구하소서","콘크리트 디스토피아","부엉이","로또: 1등의 행방","공조2: 글로벌","의사","탈출","범죄의 도시3","블라디보스토크","승무원","구조대","좀비아빠","킬러맨","시민영희","탑건: 아이스맨","아바타: 바다의 길","스파이더맨: 파 프롬 홈","엘레멘트","마음속 친구들 2","아인슈타인","사막의 행성","더 라스트 슬램덩크","스즈메의 문지기","귀멸의 칼날: 환상열차편","닥터 스트레인지: 무한한 멀티버스","미션 임파서블: 파이널 카운트","찰리","마우이 2","오즈","슈퍼 루이지 브라더스","켄","데드풀과 엑스맨","쥬라기 월드: 레볼루션","귀멸의 칼날: 최종결전편","주토피아: 리턴즈","미키 7","하트","리버스","아바타: 바람과 숲"]; // 포스터 보기용 그럴듯한 오답, MOVIES 와 같은 순서
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const $=s=>document.querySelector(s);
 let mode='mix',deck=[],cur=null,idx=0,type='poster',turn=1,done=0;
@@ -130,9 +131,8 @@ function next(){
   $('#cnt').textContent=done+' / '+MOVIES.length;
   $('#tag').textContent=(turn+1)+'번 차례 · '+(type==='poster'?'포스터 보고 제목 맞히기':'초성 보고 제목 맞히기');
   $('#p0').classList.toggle('turn',turn===0);$('#p1').classList.toggle('turn',turn===1);
-  // 포스터 문제: 보기 2개(정답 + 같은 쪽(한국/외국) 다른 영화 하나)
-  let o;do{o=(idx<25?0:25)+(Math.random()*25|0)}while(o===idx);
-  $('#answer').innerHTML=type==='poster'?shuffle([cur,MOVIES[o]]).map(t=>'<button>'+t+'</button>').join(''):'';
+  // 포스터 문제: 보기 2개(정답 + 그럴듯한 가짜 제목)
+  $('#answer').innerHTML=type==='poster'?shuffle([cur,FAKE[idx]]).map(t=>'<button>'+t+'</button>').join(''):'';
   $('#answer').querySelectorAll('button').forEach(b=>b.onclick=()=>{ // 누르면 정답 공개 + 차례인 사람에게 O/X
     if($('#answer .right'))return;reveal();if(b.textContent!==cur)b.classList.add('wrong');mark(turn,b.textContent===cur?'o':'x')});
   const img=$('#poster');
