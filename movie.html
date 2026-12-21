@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<title>영화 제목 맞히기</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:#12162b;color:#fff;font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;display:flex;flex-direction:column;user-select:none}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px}
+.mode{display:flex;background:#1f2647;border-radius:12px;padding:4px}
+.mode button{border:0;background:none;color:#aab4e8;font-size:17px;padding:8px 16px;border-radius:9px;font-weight:700}
+.mode button.on{background:#f5c542;color:#12162b}
+#cnt{margin-left:auto;color:#f5c542;font-weight:700;font-size:17px}
+#fs{border:0;background:#1f2647;color:#aab4e8;font-size:15px;padding:8px 12px;border-radius:9px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:6px 14px}
+#poster{max-height:100%;max-width:100%;min-height:0;flex:1;object-fit:contain;border-radius:10px;box-shadow:0 10px 40px #0008}
+#tag{font-size:18px;color:#f5c542;font-weight:700}
+#cho{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#cho span{width:clamp(48px,8vw,84px);height:clamp(58px,10vw,100px);display:flex;align-items:center;justify-content:center;background:#1f2647;border:3px solid #3a4685;border-radius:12px;font-size:clamp(28px,5vw,56px);font-weight:800;transition:transform .3s,background .3s}
+#cho span.gap{width:18px;background:none;border:0}
+#cho span.sym{width:auto;min-width:24px;background:none;border:0}
+#cho span.open{background:#f5c542;color:#12162b;border-color:#f5c542;transform:rotateY(360deg)}
+#answer{font-size:clamp(26px,4vw,44px);font-weight:800;min-height:1.3em;color:#f5c542}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px}
+.p{background:#1f2647;border:3px solid transparent;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.p.turn{border-color:#f5c542}
+.ph{display:flex;align-items:center;gap:8px}
+.ph b{font-size:20px;flex:1}
+.ph button{border:0;width:58px;height:48px;border-radius:10px;font-size:28px;font-weight:900;color:#fff}
+.ok{background:#2e7dff}.no{background:#ff4d5e}
+.marks{display:flex;flex-wrap:wrap;gap:4px;min-height:30px;font-size:24px;font-weight:900}
+.marks i{font-style:normal;width:30px;text-align:center}
+.marks .o{color:#5aa2ff}.marks .x{color:#ff6b78}
+footer{display:flex;gap:10px;padding:12px 14px 16px}
+footer button{flex:1;border:0;border-radius:14px;font-size:24px;font-weight:800;padding:16px}
+#show{background:#f5c542;color:#12162b}
+#next{background:#3a4685;color:#fff}
+</style></head><body>
+<header>
+  <div class="mode" id="mode"><button data-m="mix" class="on">섞기</button><button data-m="poster">포스터</button><button data-m="cho">초성</button></div>
+  <span id="cnt"></span><button id="fs">전체화면</button>
+</header>
+<main>
+  <div id="tag"></div>
+  <img id="poster" alt="">
+  <div id="cho"></div>
+  <div id="answer"></div>
+</main>
+<div class="players">
+  <div class="p" id="p0"><div class="ph"><b>1번</b><button class="ok" data-p="0" data-r="o">O</button><button class="no" data-p="0" data-r="x">X</button></div><div class="marks"></div></div>
+  <div class="p" id="p1"><div class="ph"><b>2번</b><button class="ok" data-p="1" data-r="o">O</button><button class="no" data-p="1" data-r="x">X</button></div><div class="marks"></div></div>
+</div>
+<footer><button id="show">정답</button><button id="next">다음 문제 ▶</button></footer>
+<script>
+const MOVIES=[
+["서울의 봄","ko/7/76/%EC%84%9C%EC%9A%B8%EC%9D%98_%EB%B4%84_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["파묘","ko/4/40/%ED%8C%8C%EB%AC%98.jpg"],
+["범죄도시2","ko/b/b9/%EB%B2%94%EC%A3%84%EB%8F%84%EC%8B%9C_2_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["범죄도시4","ko/6/6a/%EB%B2%94%EC%A3%84%EB%8F%84%EC%8B%9C4_%EB%A9%94%EC%9D%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["한산: 용의 출현","ko/3/3e/%ED%95%9C%EC%82%B0_%EC%9A%A9%EC%9D%98_%EC%B6%9C%ED%98%84_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["노량: 죽음의 바다","en/f/f1/Noryang_%28film%29.jpg"],
+["밀수","en/3/33/Smugglers_%282023_film%29.jpg"],
+["헌트","en/5/50/Hunt_%282022_film%29.jpg"],
+["모가디슈","ko/9/92/%EC%98%81%ED%99%94_%EB%AA%A8%EA%B0%80%EB%94%94%EC%8A%88.jpg"],
+["남산의 부장들","en/0/0b/The_Man_Standing_Next_movie_poster%2C_Jan_2020.jpg"],
+["반도","ko/4/49/%EB%B0%98%EB%8F%84_%28%EC%98%81%ED%99%94%29_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["다만 악에서 구하소서","ko/a/a4/%EB%8B%A4%EB%A7%8C_%EC%95%85%EC%97%90%EC%84%9C_%EA%B5%AC%ED%95%98%EC%86%8C%EC%84%9C.jpg"],
+["콘크리트 유토피아","en/a/ac/Concrete_Utopia.jpeg"],
+["올빼미","ko/a/a1/%EC%98%AC%EB%B9%BC%EB%AF%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["육사오","en/f/f2/6-45_%28film%29.jpg"],
+["공조2: 인터내셔날","ko/2/2c/%EA%B3%B5%EC%A1%B0_2_%EC%9D%B8%ED%84%B0%EB%82%B4%EC%85%94%EB%82%A0_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["영웅","ko/a/ae/%EC%98%81%EC%9B%85_%ED%8F%AC%EC%8A%A4%ED%84%B0_%282022%EB%85%84%29.jpg"],
+["탈주","en/d/d7/Escape_2024_south_korean_film.jpg"],
+["범죄도시3","en/b/b1/The_Roundup_No_Way_Out.png"],
+["하얼빈","en/0/04/Harbin_movie.jpg"],
+["파일럿","en/4/4b/Pilot_%28movie%29.jpg"],
+["소방관","en/2/25/Firefighters_%28film%29.jpg"],
+["좀비딸","en/6/6a/My_Daughter_Is_a_Zombie_film_poster.jpg"],
+["히트맨","en/3/30/Hitman_Agent_Jun.jpg"],
+["시민덕희","en/a/a5/CitizenofaKind.webp"],
+["탑건: 매버릭","ko/a/a4/%ED%83%91%EA%B1%B4_%EB%A7%A4%EB%B2%84%EB%A6%AD_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["아바타: 물의 길","ko/8/81/%EC%95%84%EB%B0%94%ED%83%80_%EB%AC%BC%EC%9D%98_%EA%B8%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["스파이더맨: 노 웨이 홈","ko/9/99/Spiderman_No_Way_Home_poster.jpg"],
+["엘리멘탈","ko/9/9d/%EC%97%98%EB%A6%AC%EB%A9%98%ED%83%88_%ED%95%9C%EA%B5%AD_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["인사이드 아웃 2","ko/0/02/%EC%9D%B8%EC%82%AC%EC%9D%B4%EB%93%9C_%EC%95%84%EC%9B%83_2_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["오펜하이머","ko/7/75/%EC%98%A4%ED%8E%9C%ED%95%98%EC%9D%B4%EB%A8%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["듄","ko/2/2f/%EB%93%84_2021.jpg"],
+["더 퍼스트 슬램덩크","ko/c/ce/%EB%8D%94_%ED%8D%BC%EC%8A%A4%ED%8A%B8_%EC%8A%AC%EB%9E%A8%EB%8D%A9%ED%81%AC_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["스즈메의 문단속","ko/f/f3/%EC%8A%A4%EC%A6%88%EB%A9%94%EC%9D%98_%EB%AC%B8%EB%8B%A8%EC%86%8D.jpg"],
+["귀멸의 칼날: 무한열차편","en/2/21/Kimetsu_no_Yaiba_Mugen_Ressha_Hen_Poster.jpg"],
+["닥터 스트레인지: 대혼돈의 멀티버스","ko/2/2c/%EB%8B%A5%ED%84%B0_%EC%8A%A4%ED%8A%B8%EB%A0%88%EC%9D%B8%EC%A7%80_%EB%8C%80%ED%98%BC%EB%8F%88%EC%9D%98_%EB%A9%80%ED%8B%B0%EB%B2%84%EC%8A%A4_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpeg"],
+["미션 임파서블: 데드 레코닝","ko/2/2a/%EB%AF%B8%EC%85%98_%EC%9E%84%ED%8C%8C%EC%84%9C%EB%B8%94_%EB%8D%B0%EB%93%9C_%EB%A0%88%EC%BD%94%EB%8B%9D_PART_ONE_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["웡카","ko/7/7d/%EC%9B%A1%EC%B9%B4_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["모아나 2","ko/f/fd/%EB%AA%A8%EC%95%84%EB%82%98_2_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["위키드","ko/9/9b/%EC%9C%84%ED%82%A4%EB%93%9C%282024%29%EC%9D%98_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["슈퍼 마리오 브라더스","ko/6/6c/%EC%8A%88%ED%8D%BC_%EB%A7%88%EB%A6%AC%EC%98%A4_%EB%B8%8C%EB%9D%BC%EB%8D%94%EC%8A%A4_%EC%98%81%ED%99%94_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["바비","ko/0/05/%EB%B0%94%EB%B9%842023_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["데드풀과 울버린","en/4/4c/Deadpool_%26_Wolverine_poster.jpg"],
+["쥬라기 월드: 도미니언","ko/b/bc/%EC%A5%AC%EB%9D%BC%EA%B8%B0_%EC%9B%94%EB%93%9C_%EB%8F%84%EB%AF%B8%EB%8B%88%EC%96%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["귀멸의 칼날: 무한성편","en/a/ae/Kimetsu_No_Yaiba_Mugen_Jyo-hen_theatrical_poster.jpg"],
+["주토피아 2","ko/9/9f/%EC%A3%BC%ED%86%A0%ED%94%BC%EC%95%84_2_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["미키 17","en/2/2d/Mickey_17_film_poster.png"],
+["소울","ko/4/40/%EC%86%8C%EC%9A%B8_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["테넷","ko/7/79/%ED%85%8C%EB%84%B7_%ED%8F%AC%EC%8A%A4%ED%84%B0.jpg"],
+["아바타: 불과 재","en/9/95/Avatar_Fire_and_Ash_poster.jpeg"]
+];
+const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const $=s=>document.querySelector(s);
+let mode='mix',deck=[],cur=null,type='poster',turn=1,done=0;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function next(){
+  if(!deck.length){deck=shuffle(MOVIES.map((_,i)=>i));done=0}
+  cur=MOVIES[deck.pop()];done++;turn=1-turn;
+  type=mode==='mix'?(Math.random()<.5?'poster':'cho'):mode;
+  $('#cnt').textContent=done+' / '+MOVIES.length;
+  $('#tag').textContent=(turn+1)+'번 차례 · '+(type==='poster'?'포스터 보고 제목 맞히기':'초성 보고 제목 맞히기');
+  $('#p0').classList.toggle('turn',turn===0);$('#p1').classList.toggle('turn',turn===1);
+  $('#answer').textContent='';
+  const img=$('#poster');
+  img.style.display=type==='poster'?'':'none';
+  if(type==='poster')img.src='https://upload.wikimedia.org/wikipedia/'+cur[1];
+  $('#cho').innerHTML=type==='cho'?[...cur[0]].map(ch=>{
+    const c=ch.charCodeAt(0);
+    if(ch===' ')return '<span class="gap"></span>';
+    if(c<0xAC00||c>0xD7A3)return '<span class="sym" data-c="'+ch+'">'+ch+'</span>';
+    return '<span data-c="'+ch+'">'+CHO[(c-0xAC00)/588|0]+'</span>';
+  }).join(''):'';
+}
+$('#show').onclick=()=>{
+  if(type==='cho')document.querySelectorAll('#cho span[data-c]').forEach((s,i)=>setTimeout(()=>{s.textContent=s.dataset.c;s.classList.add('open')},i*90));
+  else $('#answer').textContent=cur[0];
+};
+$('#next').onclick=next;
+document.querySelectorAll('.ph button').forEach(b=>b.onclick=()=>{
+  const m=document.createElement('i');m.className=b.dataset.r;m.textContent=b.dataset.r==='o'?'O':'X';
+  m.onclick=()=>m.remove(); // 잘못 누른 표시는 눌러서 지움
+  $('#p'+b.dataset.p+' .marks').appendChild(m);
+});
+$('#mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b===e.target));turn=1-turn;done--;deck.push(MOVIES.indexOf(cur));next()};
+$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+next();
+</script></body></html>
