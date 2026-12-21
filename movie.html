@@ -122,14 +122,16 @@ const MOVIES=[
 const FAKE=["서울의 겨울","파장","범죄의 도시2","범죄의 도시4","한산: 바다의 전쟁","명량: 최후의 바다","밀항","헌터","탈출: 소말리아","남산의 사람들","반도의 밤","다만 죄에서 구하소서","콘크리트 디스토피아","부엉이","로또: 1등의 행방","공조2: 글로벌","의사","탈출","범죄의 도시3","블라디보스토크","승무원","구조대","좀비아빠","킬러맨","시민영희","탑건: 아이스맨","아바타: 바다의 길","스파이더맨: 파 프롬 홈","엘레멘트","마음속 친구들 2","아인슈타인","사막의 행성","더 라스트 슬램덩크","스즈메의 문지기","귀멸의 칼날: 환상열차편","닥터 스트레인지: 무한한 멀티버스","미션 임파서블: 파이널 카운트","찰리","마우이 2","오즈","슈퍼 루이지 브라더스","켄","데드풀과 엑스맨","쥬라기 월드: 레볼루션","귀멸의 칼날: 최종결전편","주토피아: 리턴즈","미키 7","하트","리버스","아바타: 바람과 숲"]; // 포스터 보기용 그럴듯한 오답, MOVIES 와 같은 순서
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const $=s=>document.querySelector(s);
-let mode='mix',deck=[],cur=null,idx=0,type='poster',turn=1,done=0;
+let lastTurn=1,mode='mix',deck=[],cur=null,idx=0,type='poster',turn=1,done=0;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function next(){
   if(!deck.length){deck=shuffle(MOVIES.map((_,i)=>i));done=0}
-  idx=deck.pop();cur=MOVIES[idx];done++;turn=1-turn;
+  idx=deck.pop();cur=MOVIES[idx];done++;lastTurn=turn;
   type=mode==='mix'?(Math.random()<.5?'poster':'cho'):mode;
   $('#cnt').textContent=done+' / '+MOVIES.length;
-  $('#tag').textContent=(turn+1)+'번 차례 · '+(type==='poster'?'포스터 보고 제목 맞히기':'초성 보고 제목 맞히기');
+  if(type==='poster')turn=1-turn; // 초성 문제는 차례 없음(1번·2번 칸 숨김)
+  $('#tag').textContent=type==='poster'?(turn+1)+'번 차례 · 포스터 보고 제목 맞히기':'초성 보고 제목 맞히기';
+  $('.players').style.display=type==='poster'?'':'none';
   $('#p0').classList.toggle('turn',turn===0);$('#p1').classList.toggle('turn',turn===1);
   // 포스터 문제: 보기 2개(정답 + 그럴듯한 가짜 제목)
   $('#answer').innerHTML=type==='poster'?shuffle([cur,FAKE[idx]]).map(t=>'<button>'+t+'</button>').join(''):'';
@@ -162,7 +164,7 @@ function mark(p,r){
 }
 document.querySelectorAll('.ph button').forEach(b=>b.onclick=()=>mark(b.dataset.p,b.dataset.r));
 $('#mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;
-  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b===e.target));turn=1-turn;done--;deck.push(idx);next()};
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b===e.target));turn=lastTurn;done--;deck.push(idx);next()};
 $('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 next();
 </script></body></html>
