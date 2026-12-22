@@ -2971,9 +2971,14 @@ function _riseFillNotice(items) {
     return past[cyc + '|' + std];
   };
   items.forEach(it => {
-    const m = ((it.sched['기준일'] || '').match(/(\d{1,2})월/) || [])[1];
+    const ttl = it._ttl || '';
+    delete it._ttl;
+    const [, m, d0] = (it.sched['기준일'] || '').match(/(\d{1,2})월\s*(\d{1,2})일/) || [];
     if (!m || it.sched['공시일']) { delete it._post; return; }
-    const re = new RegExp('(^|\\D)' + m + '월\\s*' + (it.cycle === '월말' ? '말' : '중'));
+    // 회차는 둘(월중·월말)뿐이지만 공지는 '초'가 따로 있다(9·12월, 둘 다 기준일 9일 — 중순은 13~15일). '월중'이면 다 '중' 공지로 찾다가
+    // 12/9 '중순' 공지 날짜가 월초 5종목에 붙어 새 공지 알림이 잘못 나갔다(2026-12-10). 블로그 글 제목으로, 없으면(SEIBRO) 기준일 10일 이하로 가른다.
+    const part = it.cycle === '월말' ? '말' : (ttl ? /월\s*초/.test(ttl) : Number(d0) <= 10) ? '초' : '중';
+    const re = new RegExp('(^|\\D)' + m + '월\\s*' + part);
     // KB 공지만 쓴다 — 블로그 글 날짜는 공시일이 아닐 수 있다(9월 말 글은 지급 뒤 10/2 에 올라왔다).
     const n = ln.find(x => re.test(x.title || '') && /분배/.test(x.title || '') && !/blog\.naver/.test(x.url || ''));
     const d = n && String(n.date || '').match(/\d{4}\.(\d{2})\.(\d{2})/);
@@ -3007,7 +3012,7 @@ function _riseBlogItems() {
     const cyc = Number(p.std.slice(6, 8)) <= 20 ? '월중' : '월말';
     if (seen[cyc]) continue;
     seen[cyc] = 1;
-    p.items.forEach(it => out.push(Object.assign(it, { cycle: cyc, sched: Object.assign({}, p.sched), _std: p.std, _post: posts[i].post })));
+    p.items.forEach(it => out.push(Object.assign(it, { cycle: cyc, sched: Object.assign({}, p.sched), _std: p.std, _post: posts[i].post, _ttl: posts[i].title })));
   }
   return { items: out, why };
 }
