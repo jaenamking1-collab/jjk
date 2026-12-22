@@ -135,11 +135,17 @@ ACTIONS = {
 }
 
 
+def year_path(p, year=None):
+    """'{year}' 는 누를 때의 올해. 새해 폴더가 아직 없으면 있는 가장 가까운 지난해 폴더."""
+    p, y = os.path.normpath(os.path.expanduser(p)), year or time.localtime().tm_year
+    tries = [p.replace("{year}", str(y - i)) for i in range(5)]
+    return next((t for t in tries if os.path.exists(t)), tries[0])
+
+
 def runner(run):
     if isinstance(run, list):
         return lambda: start(*run)
-    path = run if "://" in run else os.path.normpath(os.path.expanduser(run))
-    return lambda: os.startfile(path)
+    return lambda: os.startfile(run if "://" in run else year_path(run))
 
 
 for b in (SITE or {}).get("apps", []) + (SITE or {}).get("sys", []):
