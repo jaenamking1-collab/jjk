@@ -675,6 +675,9 @@ function distPlanner(allData, parseDay) {
     // 여기서 막지 않으면 월중 '예정'을 지어낸다. 데이터가 통째로 없을 때는 예전처럼 기본값으로 만든다.
     if (!l && lag[name] && Object.keys(lag[name]).length) return null;
     let n = l ? l.n : (name === 'SOL' ? 1 : 2);
+    // TIGER 는 2026년 12월말 분배부터 지급일이 하루 빨라진다(12/18 공지: 기준일+2 → +1영업일). 그 전 회차에서 배운 N 은 쓰지 않는다.
+    const tigerNew = new Date(2026, 11, 30);
+    if (name === 'TIGER' && base >= tigerNew && !(l && l.at >= tigerNew)) n = 1;
     const pay = new Date(base); while (n > 0) { pay.setDate(pay.getDate() + 1); if (!off(pay)) n--; }
     if (pay < today) return null;
     return { '분배락일': fmt(ex), '기준일': fmt(base), '지급일': fmt(pay) };
@@ -1039,7 +1042,7 @@ function renderMasterCalendar(allData){
 // 이 분류는 사건 공지가 카드 슬롯이나 폴백으로 새어 들어오는 걸 막는 용도이고,
 // 실제 표시는 오른쪽 📌 공지사항(distIssueNotices)이 맡는다.
 // '사전 안내'는 금액 없는 일정 예고라 회차 공지로 세면 안 된다(2026-11-24 TIGER 채권형 11월말 사전 안내 → 점검이 '공지는 있는데 종목 없음'으로 오판).
-const NOTICE_EVENT_RE = /변경|정정|중단|해지|청산|상장폐지|합병|분할|병합|조정|전환|투자유의|괴리|사전\s*안내/;
+const NOTICE_EVENT_RE = /변경|정정|중단|해지|청산|상장폐지|합병|분할|병합|조정|전환|투자유의|괴리|앞당|늦춰|늦추|미뤄|사전\s*안내/;
 // 그중에서도 **회차 자체가 옮겨가는** 공지. 제목에 '월말/월중'이 들어 있어 아래 회차 판정에
 // 먼저 걸려 정기 공지로 오인된다(2026-09-02 TIGER 미국S&P500타겟데일리커버드콜 지급기준일
 // 월말→월중 15일). 단순 '(정정)'된 정기 공지는 '변경'이 없어 여기 안 걸리므로 회차 슬롯을 지킨다.
@@ -1280,7 +1283,7 @@ const esc = s => String(s || '').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const NOTICE_COLOR = { kodex:'#2563eb', tiger:'#f97316', ace:'#059669', plus:'#7c3aed', rise:'#dc2626', sol:'#0891b2', hanaro:'#65a30d', kiwoom:'#db2777' };
 // ⚠️ 이 집합은 NOTICE_EVENT_RE 의 **상위집합**이어야 한다. 그래야 왼쪽 카드에서 빠진 공지가
 // 반드시 여기 뜬다 — 둘이 어긋나면 '왼쪽에도 없고 오른쪽에도 없는' 공지가 생긴다(2026-09-04).
-const DIST_ISSUE_RE = /특별|임시|추가분배|결산|상장폐지|해지|청산|합병|분할|병합|정정|변경|중단|조정|전환|투자유의|괴리/;
+const DIST_ISSUE_RE = /^(?!.*(?:이벤트|경품|퀴즈|당첨|수혜)).*(?:특별\s*(?:분배|배당)|임시|추가\s*분배|결산|상장폐지|해지|청산|합병|분할|병합|정정|변경|중단|조정|전환|투자유의|괴리|앞당|늦춰|늦추|미뤄)/;
 function distIssueNotices(items, now){
   const t = now || Date.now();
   return (items || [])
@@ -1294,7 +1297,7 @@ function distIssueNotices(items, now){
 }
 // 🏢 운용사별 일정 패널 아래 '공지사항' 게시판. 좌측 공지 패널이 이미 받아둔 _noticeData를
 // 그대로 쓴다(새 데이터 소스 0). 정기 월중·월말 회차는 위 표·좌측 패널에 이미 있으니 빼고,
-// 특별분배·정정·상장폐지 같은 **비정기 건만** 6개사를 합쳐 최근 30일 최대 5건, 최신순.
+// 특별분배·정정·상장폐지 같은 **비정기 건만** 6개사를 합쳐 최근 30일 최대 8건, 최신순.
 // 비어 있어도 틀은 남긴다 — 안 그리면 자리가 있는지조차 화면에서 확인이 안 된다.
 // 공지내용 변경(최근 24시간) — 앱의 📌 공지사항과 같은 '변경' 줄. 페이지당 한 번만 받는다.
 // portfolio.html 은 토큰으로 알림로그를 읽고, 여기는 공개 액션 getNoticeChanges(공지변경만, 24시간)를 쓴다.
@@ -1317,11 +1320,13 @@ function renderNoticeBoard() {
   // 공지 **본문** 속 변경 안내도 같은 30일 동안 띄운다 — 제목만 봐서는 놓친다(2026-11-30: PLUS 11월 공지 그림 띠의
   // '200커버드콜액티브 12월부터 지급기준일 매월 15일'). 서버가 공지일부터 30일 지난 건 빼서 보낸다. 앱(portfolio.html)과 같은 코드.
   const chgShort = t => String(t || '').replace(/^(.*?)\s*(?:분배금\s*)?(?:지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기)\s*변경\s*→\s*/, '$1: ')
-    .replace(/(\d{4})년\s*/, '').replace(/\s*변경됩니다\.?$/, ' 변경');
-  (_bodyChanges || []).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
+    .replace(/(\d{4})년\s*(?=\d)/, '').replace(/\s*변경됩니다\.?$/, ' 변경');
+  // 제목 줄로 이미 뜬 공지(같은 원문)는 본문 문장을 또 띄우지 않는다. 제목 줄이 30일로 빠진 뒤 적용 달까지는 본문 줄이 남는다.
+  const shown = new Set(rows.map(r => r.url));
+  (_bodyChanges || []).filter(c => !shown.has(c.url)).forEach(c => rows.push({ title: chgShort(c.text), date: c.date, url: c.url, src: c.src,
     name: ((NOTICE_SOURCES.find(s => s.id === c.src) || {}).name) || String(c.src || '').toUpperCase() }));
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  const top = rows.slice(0, 5);
+  const top = rows.slice(0, 8);
   // 옆의 운용사별 일정 표와 같은 테두리·각진 모서리로 맞춘다(2px 바깥선 + 1px 행 구분선).
   const line = (badge, color, text, date, url, last) => `
     <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px${last ? '' : ';border-bottom:1px solid #64748b'}">
