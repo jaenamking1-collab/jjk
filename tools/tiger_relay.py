@@ -62,7 +62,7 @@ def fetch_list():
         if not t:
             continue
         title = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', t.group(1))).strip()
-        if '분배' not in title:
+        if not re.search(r'분배|특별\s*배당', title):   # 서버 NOTICE_KEEP_RE 와 짝
             continue
         k = re.search(r"'(\d+)'", b)
         d = re.search(r'class="item-date"[^>]*>([\s\S]*?)</', b)
@@ -128,7 +128,7 @@ def body_text(html, title):
 def fetch_dist(notices):
     """목록 위쪽 분배금 공지 본문을 열어 회차(기준일의 '일' 20 이하=월중)별로 담는다. 최신순."""
     out = []
-    for n in [x for x in notices if '분배금' in x['title']][:6]:
+    for n in [x for x in notices if re.search(r'분배|특별\s*배당', x['title'])][:6]:
         key = (re.search(r'detailsKey=(\d+)', n['url']) or [None, None])[1]
         if not key:
             continue
@@ -142,7 +142,9 @@ def fetch_dist(notices):
                 log('본문 표 못 읽음 → 엑사원에 맡김: ' + n['title'])
             continue
         cyc = '월중' if int(sched['기준일'].split('/')[1]) <= 20 else '월말'
-        out.append({'key': key, 'title': n['title'], 'date': n['date'], 'cycle': cyc, 'sched': sched, 'items': items})
+        out.append({'key': key, 'title': n['title'], 'date': n['date'], 'cycle': cyc, 'sched': sched, 'items': items,
+                    # 표를 뺀 글만 — 회차 공지 본문에 섞인 '지급일 변경·특별분배' 안내를 서버(_noteChange)가 찾는다
+                    'text': '\n'.join(l for l in body_text(html, n['title']).split('\n') if '|' not in l)[:3000]})
     return out
 
 
@@ -261,6 +263,10 @@ def relay_rise():
     H = {'User-Agent': 'Mozilla/5.0'}
     get = lambda u, h=H: urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=30).read()
     lst = get('https://kbam.co.kr/support/notice/category/1', dict(H, RSC='1'))
+    try:   # 일반 공지 게시판도 붙인다 — 분배 정책 변경·특별분배 안내가 분배금 게시판 밖에 올라올 수 있다(제목에 '분배'가 있는 것만 서버가 쓴다)
+        lst += b'\n' + get('https://kbam.co.kr/support/notice/category/2', dict(H, RSC='1'))
+    except Exception as e:
+        log('RISE 일반 공지 목록 실패: %s' % e)
     rows = re.findall(r'"id":(\d+),"category":\{"id":\d+,"name":"[^"]*"\},"title":"([^"]*)"[^{]*?"created_at":"(\d{4}-\d{2}-\d{2})', lst.decode('utf-8', 'ignore'))
     if not rows:
         log('RISE 목록 0건 — 올리지 않음')

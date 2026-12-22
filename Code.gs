@@ -958,7 +958,8 @@ function getEtfNotices(source) {
   const NOTICE_MAX = 20;
   // '분배금'만 남기면 **'분배 지급주기 변경 안내'처럼 회차가 통째로 바뀌는 공지가 통째로 걸러진다.**
   // 정작 제일 중요한 공지인데 앱 어디에도 안 나왔다 → '분배'로 넓힌다(분배금·분배주기·분배 지급 …).
-  const NOTICE_KEEP_RE = /분배/;
+  // '특별배당'은 분배라는 말 없이 올라오기도 한다(TIGER 2026-11-16 '…리츠 특별배당금 관련 안내') — 안내·공지 글만 남긴다.
+  const NOTICE_KEEP_RE = /분배|특별\s*배당.*(안내|공지|지급)/;
   const cache = CacheService.getScriptCache();
   // ⚠️ **캐시 키를 올리지 마라.** 올리는 순간 6개사 캐시가 통째로 무효가 되고, 앱을 열 때마다
   // 서버측 스크랩 4건(kodex·ace·rise·sol)이 새로 돌면서 Apps Script 실행 줄에 서서
@@ -1049,14 +1050,16 @@ function getEtfNotices(source) {
       }
     }
     if (!items.length && source === 'tiger') {
-      // 미래에셋이 구글 서버를 막는 동안 PC 가 받아 올린 목록(tools/tiger_relay.py)을 쓴다. 캐시·마지막 성공분엔
-      // 넣지 않는다 — 차단이 풀리면 바로 직접 읽은 목록이 이기게.
+      // 미래에셋이 구글 서버를 막는 동안 PC 가 받아 올린 목록(tools/tiger_relay.py)을 쓴다. 
+      // 직접 읽기가 되살아나면 그 목록이 캐시·마지막 성공분을 덮는다.
       const rl = _tigerRelay();
       // 2026-11-05: 30분만 캐시에 넣는다 — 안 넣으면 묶음(getEtfNoticesAll)과 공개 예비본이 '마지막 성공분'(10/13)을
-      // 내보내 10/28 공지가 첫 화면·예비본에서 빠졌다. 마지막 성공분엔 여전히 안 넣는다(차단이 풀리면 직접 읽은 목록이 이기게).
+      // 내보내 10/28 공지가 첫 화면·예비본에서 빠졌다.
+      // 2026-12-22: 그 30분이 지나면 공지창 밖(13~22일)엔 다시 채울 실행이 없어 묶음이 또 10/13 목록으로 돌아갔다 → 마지막 성공분에도 넣는다.
       if (rl) {
         const res = { success: true, items: rl.items, relay: true, savedAt: rl.savedAt, error: '0건' + diag };
         try { cache.put(cacheKey, JSON.stringify(res), 1800); } catch(e) {}
+        _saveLastNotices(source, rl.items);
         return res;
       }
     }
@@ -1911,7 +1914,7 @@ function _noticeVsData() {
   DIST_SOURCE_IDS.forEach(s => {
     let nts = []; try { nts = (JSON.parse(cache.get('notices_v2_' + s) || '{}').items) || []; } catch (e) {}
     // '안내_종목명' 꼴(ACE 국고채 3년 분기 공지, 3·6·9·12월 5~7일)은 파서가 일부러 빼는 단발 공지 — 대조에서도 뺀다(2026-12-08 오알림).
-    const n = nts.filter(x => /분배금/.test(x.title || '') && !/전환|변경|정정|상장폐지|안내_/.test(x.title || ''))
+    const n = nts.filter(x => /분배금/.test(x.title || '') && !/전환|변경|정정|상장폐지|안내_|앞당|늦춰|늦추|미뤄|(특별|추가|임시)\s*분배/.test(x.title || ''))
                  .map(x => ({ d: ymd(x.date), t: x.title })).filter(x => x.d && today - x.d <= 3 * 864e5)
                  .sort((a, b) => b.d - a.d)[0];
     const key = 'NVD_' + s;
@@ -3007,7 +3010,7 @@ function _riseBlogItems() {
   let why = posts.length ? '' : '블로그 분배금 글 0건';
   for (let i = 0; i < posts.length && i < 4; i++) {
     if (seen['월중'] && seen['월말']) break;
-    const p = _riseParsePost(posts[i].logNo);
+    const p = _riseParsePost(posts[i].logNo, posts[i].post.replace(/(\d{4})(\d{2})(\d{2})/, '$1.$2.$3'));
     if (!p || !p.items.length || !p.std) { console.log('RISE 블로그 글 파싱 0건 — 표기 변경 의심: ' + posts[i].title); if (!why) why = '블로그 글 파싱 0건: ' + posts[i].title; continue; }
     const cyc = Number(p.std.slice(6, 8)) <= 20 ? '월중' : '월말';
     if (seen[cyc]) continue;
@@ -3033,7 +3036,7 @@ function _riseBlogNotices() {
   } catch (e) { return []; }
 }
 
-function _riseParsePost(logNo) {
+function _riseParsePost(logNo, date) {
   const res = UrlFetchApp.fetch('https://blog.naver.com/PostView.naver?blogId=riseetf&logNo=' + logNo + '&redirect=Dlog&widgetTypeCall=true',
     { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (res.getResponseCode() !== 200) return null;
@@ -3043,7 +3046,7 @@ function _riseParsePost(logNo) {
   const txt = html.slice(bi, bi + 300000).replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[\s\u200b]+/g, ' ');
-  _noteChange('rise', txt.slice(0, 20000), 'https://blog.naver.com/riseetf/' + logNo);
+  _noteChange('rise', txt.slice(0, 20000), 'https://blog.naver.com/riseetf/' + logNo, date);
   const ymd = re => { const m = txt.match(re); return m ? m[1] + ('0' + m[2]).slice(-2) + ('0' + m[3]).slice(-2) : ''; };
   const std = ymd(/지급\s*기준일\s*:?\s*(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   const pay = ymd(/지급\s*예정일\s*:?\s*(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
@@ -3154,6 +3157,9 @@ function _tigerRelayPc() {
       if (r.getResponseCode() !== 200) return null;
       raw = r.getContentText('UTF-8');
       cache.put('tigerRelay', raw, 1800);
+      // 직접 읽기(fetchDist_tiger)가 막힌 동안엔 본문 속 변경·특별분배 안내를 여기서만 볼 수 있다(2026-12-22: 12/18 '하루 앞당겨' 공지를 놓쳤다).
+      (JSON.parse(raw).dist || []).forEach(n => _noteChange('tiger', String(n.text || '').replace(n.title, '').replace(n.date, ''),
+        'https://investments.miraeasset.com/tigeretf/ko/customer/notice/view.do?detailsKey=' + n.key, n.date));
     } catch(e) { return null; }
   }
   try {
@@ -3169,6 +3175,7 @@ function _tigerRelayPc() {
     _TIGER_NEED_AI = [];
     v.dist = (v.dist || []).map(n => {
       if (!n.needAI) return n;
+      if (/앞당|늦춰|늦추|미뤄|전환|변경|특별\s*배당/.test(n.title || '')) return null;   // 회차 공지가 아니다 — 본문의 예시 일정을 AI 가 회차로 읽지 않게
       const s = _propGetBig('EXA_TIGER_' + n.key);
       if (s) { try { return Object.assign({ key: n.key, title: n.title, date: n.date }, JSON.parse(s)); } catch (e) {} }
       _TIGER_NEED_AI.push(n);
@@ -3542,7 +3549,7 @@ const SOL_TICKER = {
 
 // 블로그 분배금 공지 1건 파싱 → {sched, items:[{name,amount,rate}]}
 // 본문이 HTML 표(텍스트)라 OCR 불필요. 일정·종목별 분배금·분배율이 전부 여기 들어있다.
-function _solParsePost(logNo) {
+function _solParsePost(logNo, date) {
   const url = 'https://blog.naver.com/PostView.naver?blogId=soletf&logNo=' + logNo + '&redirect=Dlog&widgetTypeCall=true';
   const res = UrlFetchApp.fetch(url, { muteHttpExceptions:true, headers:{'User-Agent':'Mozilla/5.0'} });
   if (res.getResponseCode() !== 200) return null;
@@ -3552,7 +3559,7 @@ function _solParsePost(logNo) {
   const txt = html.slice(bi).replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[\s​]+/g, ' ');
-  _noteChange('sol', txt.slice(0, 20000), 'https://blog.naver.com/soletf/' + logNo);
+  _noteChange('sol', txt.slice(0, 20000), 'https://blog.naver.com/soletf/' + logNo, date);
   // ⑦ 2026-12-09: 한 글에 **중순·월말 두 회차**를 같이 올렸다('12월 중순 분배금 지급 안내' … '12월 말 분배금 지급 안내').
   //    통째로 파싱하면 첫 표만 보고 끝 행이 다음 제목에 막혀 0건 → 회차 제목으로 잘라 구간마다 파싱한다.
   //    반환은 항상 배열(보통 1개, 합본 글이면 2개).
@@ -3643,7 +3650,7 @@ function fetchDist_sol() {
     // 최신 4건까지만 보고, 두 회차가 다 차면 즉시 멈춘다. 보통 2건이면 끝난다.
     for (let i = 0; i < notices.length && i < 4; i++) {
       if (found['월중'] && found['월말']) break;
-      const parts = (_solParsePost(notices[i].logNo) || []).filter(p => p.items.length);
+      const parts = (_solParsePost(notices[i].logNo, String(notices[i].date || '').slice(0, 10).replace(/-/g, '.')) || []).filter(p => p.items.length);
       // 0건 글을 조용히 넘기면 **한 달 전 글**이 그 회차 자리를 차지한다(2026-09-28: 9월말 글 0건 → 8월말 글이 월말로 쓰였다).
       if (!parts.length) { console.log('SOL 분배 글 파싱 0건 — 표기 변경 의심: ' + notices[i].title); if (!warn) warn = 'SOL 블로그 글 본문 파싱 0건: ' + notices[i].title; continue; }
       parts.forEach(p => {
@@ -3699,14 +3706,24 @@ function _stageFb(src, siteErr, r, via) {
 // ── 공지 본문 속 '변경 안내' 30일 보관 → 📌 공지사항에 띄운다(getEtfNoticesAll.changes) ──
 // 2026-11-30 사용자: "공지에 변경된 내용이 생기면 공지에 한달간 띄워야지". PLUS 11월 공지 그림 맨 위 띠
 // '[안내] PLUS 200커버드콜액티브 분배금 지급기준일 변경 → 12월부터 매월 15일'을 제목만 보는 화면이 놓쳤다.
-// 문장 단위로 '기준일·지급일·주기' + '변경됩니다/변경 안내/…로 변경' 을 찾는다. '변경될 수 있습니다' 같은 상투 문구는 뺀다.
+// 문장 단위로 찾는다(_chgSents): ① 기준일·지급일·주기·정책 + 변경/앞당겨/늦춰/전환 ② '월중 분배 전환' ③ 특별·추가·임시 분배, ETF 분배재원이 되는 특별배당.
+// '변경될 수 있습니다' 같은 상투 문구, 이벤트·보유 주식의 특별배당 소식은 뺀다(2026-12-22 넓힘). 시험 node tools/test_note_change.js
 // date = 공지일(yyyy.MM.dd, 모르면 처음 본 날). 공지일에서 30일이 지나면 응답에서 빠지고 31일 뒤 지운다.
+function _chgSents(text) {
+  const MOVE = /변경\s*(됩니다|되었습니다|되며|됨|합니다|안내)|로\s*변경|앞당[겨깁]|늦춰|늦춥|늦어집|미뤄|미룹|전환/;
+  return String(text || '').replace(/\s+/g, ' ').replace(/다\s+\./g, '다.').split(/(?<=다\.)\s*|(?=\[안내\])/)
+    .map(s => s.replace(/^\[안내\]\s*/, '').replace(/\s*→\s*/g, ' → ').trim())
+    .filter(s => {
+      if (s.length < 10 || s.length > 220 || /(변경|변동|지급|실시|전환|달라)(될|질|할|되지\s*않을|하지\s*않을)\s*수|이벤트|경품|퀴즈|당첨|수혜|기대/.test(s)) return false;
+      if (/기준일|지급일|(분배|지급)\s*주기|분배\s*정책/.test(s) && MOVE.test(s)) return true;
+      if (/(월초|월중|월말|월|분기)\s*(분배|배당)금?(으로|로)?\s*(전환|변경)/.test(s)) return true;
+      if (!/지급|실시|안내|예정/.test(s)) return false;
+      return /(특별|추가|임시)\s*분배/.test(s) || (/특별\s*배당/.test(s) && /ETF/.test(s) && /분배/.test(s));
+    });
+}
 function _noteChange(src, text, url, date) {
   try {
-    const sents = String(text || '').replace(/\s+/g, ' ').split(/(?<=다\.)\s*|(?=\[안내\])/)
-      .map(s => s.replace(/^\[안내\]\s*/, '').replace(/\s*→\s*/g, ' → ').trim())
-      .filter(s => s.length >= 10 && s.length <= 220 && /지급\s*기준일|기준일|지급일|분배\s*주기|지급\s*주기/.test(s)
-        && /변경\s*(됩니다|되었습니다|합니다|안내)|로\s*변경/.test(s) && !/변경될\s*수/.test(s));
+    const sents = _chgSents(text);
     if (!sents.length) return;
     const p = PropertiesService.getScriptProperties();
     let list = []; try { list = JSON.parse(p.getProperty('noticeChg') || '[]'); } catch (e) {}
@@ -3727,9 +3744,10 @@ function _chgUntil(c) {
   if (!m) return 0;
   const y = +m[1], mon = +m[2];
   let until = new Date(y, mon - 1, +m[3]).getTime() + 30 * 864e5;
-  const f = String(c.text || '').match(/(\d{1,2})\s*월\s*부터/);
-  const em = f ? +f[1] : 0;
-  if (em >= 1 && em <= 12) until = Math.max(until, new Date(em < mon ? y + 1 : y, em, 1).getTime());   // 그 달 다음 달 1일 0시
+  const f = String(c.text || '').match(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:말|중순|초)?\s*(?:분배금?|지급분|분)?\s*부터/);
+  const fy = String(c.text || '').match(/(\d{4})\s*년\s*부터/);          // '2027년부터' = 1월부터(2026-12-18 TIGER)
+  const em = f ? +f[2] : fy ? 1 : 0, ey = f ? +f[1] : fy ? +fy[1] : 0;
+  if (em >= 1 && em <= 12) until = Math.max(until, new Date(ey || (em < mon ? y + 1 : y), em, 1).getTime());   // 그 달 다음 달 1일 0시
   return until;
 }
 function _noticeChanges() {
@@ -3763,7 +3781,7 @@ function _rowCells(tr) {
 // 위의 달력 그림은 장식이라 OCR 이 필요 없다. 2026-10 기준 분배금 공지 14건이 전부 '월 말'이다(월중 없음).
 const HANARO_BASE = 'https://www.hanaroetf.com';
 function _hanaroNotices() {
-  const html = UrlFetchApp.fetch(HANARO_BASE + '/customer/notice-list-ajax?currentPage=1&pageListSize=10&searchWord=' + encodeURIComponent('분배금'),
+  const html = UrlFetchApp.fetch(HANARO_BASE + '/customer/notice-list-ajax?currentPage=1&pageListSize=10&searchWord=' + encodeURIComponent('분배'),   // '분배금'으로 찾으면 '분배 정책 변경 안내'가 빠진다
     { headers: { 'User-Agent': 'Mozilla/5.0' }, muteHttpExceptions: true }).getContentText('UTF-8');
   const out = [];
   const re = /href="\/customer\/notice\/([0-9a-f]+)[^"]*"[\s\S]*?<strong>([\s\S]*?)<\/strong>[\s\S]*?<span>([\d-]+)<\/span>/g;
