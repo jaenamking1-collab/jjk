@@ -35,6 +35,16 @@ SITES = {  # 사이트 주소(아이콘은 페이지의 apple-touch-icon → 큰
     "asset": "https://www.gstatic.com/images/branding/product/2x/sheets_2020q4_96dp.png",
 }
 
+import sys  # noqa: E402
+if len(sys.argv) > 1:   # python make_icons.py <PC별 버튼 목록.json> → 그 옆 icons/ 에 그 PC 버튼만
+    import json
+    site = Path(sys.argv[1])
+    OUT = site.parent / "icons"
+    have = {p.stem for p in Path(__file__).with_name("icons").glob("*.png")}
+    btn = [b for b in json.loads(site.read_text(encoding="utf-8"))["apps"] if b["icon"] == "@" and b["id"] not in have]
+    APPS = {b["id"]: str(Path(b.get("exe") or b["run"]).expanduser()) for b in btn if "site" not in b}
+    SITES, UWP = {b["id"]: b["site"] for b in btn if "site" in b}, {}
+
 # ── 셸 아이콘(IShellItemImageFactory) ──
 class GUID(ctypes.Structure):
     _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort), ("d", ctypes.c_ubyte * 8)]

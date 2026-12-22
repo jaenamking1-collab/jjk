@@ -58,7 +58,11 @@ def load_pin():
 
 PIN = load_pin()
 # 학교 PC: ~/.ipad_deck.json 에 "host": "127.0.0.1" → 학교망에는 안 열고, USB(adb reverse)로 꽂은 태블릿만 붙는다.
-HOST = json.loads(CONF.read_text(encoding="utf-8")).get("host", "0.0.0.0")
+CFG = json.loads(CONF.read_text(encoding="utf-8"))
+HOST = CFG.get("host", "0.0.0.0")
+# PC별 버튼 목록(없으면 deck.html 의 집 버튼 그대로). 학교 폴더 이름이 들어 있어 비공개 claude-memory 에 둔다.
+SITE_FILE = Path(CFG["site"]).expanduser() if CFG.get("site") else None
+SITE = json.loads(SITE_FILE.read_text(encoding="utf-8")) if SITE_FILE else None
 
 # ── 버튼이 하는 일 ─────────────────────────────────────────
 user32 = ctypes.windll.user32
@@ -129,6 +133,18 @@ ACTIONS = {
     "awake": toggle_awake,
     "lock": lambda: user32.LockWorkStation(),
 }
+
+
+def runner(run):
+    if isinstance(run, list):
+        return lambda: start(*run)
+    path = run if "://" in run else os.path.normpath(os.path.expanduser(run))
+    return lambda: os.startfile(path)
+
+
+for b in (SITE or {}).get("apps", []) + (SITE or {}).get("sys", []):
+    if "run" in b:
+        ACTIONS[b["id"]] = runner(b["run"])
 MEDIA = {"prev": (0xB1, 1), "play": (0xB3, 1), "next": (0xB0, 1),
          "voldown": (0xAE, 2), "volup": (0xAF, 2), "mute": (0xAD, 1)}   # 소리 한 번 = 2% x 2
 
@@ -199,6 +215,40 @@ def target_of(t):
     return sorted(goals), sorted(floors)
 
 
+COIN = {}   # 코인 → 마지막으로 받은 값(학교망은 빗썸이 됐다 안 됐다 한다)
+
+
+def fetch_coins(coins):
+    """노치(quotes.rs)와 같은 순서: 빗썸 → 업비트 → 마지막 값(10분까지)."""
+    rest = []
+    for c in coins:
+        try:
+            d = get_json("https://api.bithumb.com/public/ticker/%s_KRW" % c.split("-")[0])["data"]
+            p, prev = float(d["closing_price"]), float(d["prev_closing_price"])
+            COIN[c] = (p, (p - prev) / prev * 100 if prev else 0.0, time.time())
+        except Exception:
+            rest.append(c)
+    if rest:
+        try:
+            for d in get_json(UPBIT + ",".join("KRW-" + c.split("-")[0] for c in rest)):
+                COIN[d["market"][4:] + "-KRW"] = (d["trade_price"], d["signed_change_rate"] * 100, time.time())
+        except Exception as e:
+            print("코인 실패:", ", ".join(rest), e)
+    return {c: ("", COIN[c][0], COIN[c][1], 0 if COIN[c][0] >= 100 else 1)
+            for c in coins if c in COIN and time.time() - COIN[c][2] < 600}
+
+
+def daily(coin):
+    """최근 30일 일봉 종가 {날짜: 값}. 업비트가 막힌 망에선 빗썸."""
+    s = coin.split("-")[0]
+    try:
+        return {d["candle_date_time_kst"][:10]: d["trade_price"] for d in
+                get_json("https://api.upbit.com/v1/candles/days?count=30&market=KRW-" + s)}
+    except Exception:
+        rows = get_json("https://api.bithumb.com/public/candlestick/%s_KRW/24h" % s)["data"][-30:]
+        return {time.strftime("%Y-%m-%d", time.localtime(r[0] / 1000)): float(r[2]) for r in rows}
+
+
 BAND = {}   # 비율 줄 → (최근 30일 최저, 최고, 받은 시각)
 
 
@@ -207,9 +257,7 @@ def ratio_band(a, b):
     key = a + "/" + b
     if key in BAND and time.time() - BAND[key][2] < 3600:
         return BAND[key]
-    c = lambda s: {d["candle_date_time_kst"][:10]: d["trade_price"] for d in
-                   get_json("https://api.upbit.com/v1/candles/days?count=30&market=KRW-" + s.split("-")[0])}
-    ca, cb = c(a), c(b)
+    ca, cb = daily(a), daily(b)
     r = [ca[d] / cb[d] for d in ca if d in cb and cb[d]]
     BAND[key] = (min(r), max(r), time.time())
     return BAND[key]
@@ -245,12 +293,7 @@ def fetch_market():
             print("국내 종목 실패:", e)
     coins = sorted({x for s, _, _ in ts if s != "---" for x in s.split("/") if kind(x) == "coin"})
     if coins:
-        try:
-            for d in get_json(UPBIT + ",".join("KRW-" + c.split("-")[0] for c in coins)):
-                p = d["trade_price"]
-                got[d["market"][4:] + "-KRW"] = ("", p, d["signed_change_rate"] * 100, 0 if p >= 100 else 1)
-        except Exception as e:
-            print("코인 실패:", e)
+        got.update(fetch_coins(coins))
     yh = [s for s, _, _ in ts if kind(s) == "yahoo"]
     if yh:
         try:
@@ -673,6 +716,44 @@ def battery_loop():
         time.sleep(60)
 
 
+# ── USB로 꽂은 안드로이드 태블릿(학교 레노버) ── adb reverse 로 태블릿의 localhost:8765 를 이 PC로 잇고 버튼판을 띄운다.
+# 태블릿만(ro.build.characteristics) — USB 디버깅을 켠 휴대폰을 꽂아도 건드리지 않는다.
+def find_adb():
+    import shutil
+    hits = sorted((Path.home() / "AppData/Local/Microsoft/WinGet/Packages").glob("Google.PlatformTools_*/platform-tools/adb.exe"))
+    return str(hits[-1]) if hits else shutil.which("adb")
+
+
+def usb_loop():
+    adb = find_adb()
+    if not adb:
+        return print("adb 없음 — USB 태블릿 연결 끔")
+
+    def run(*a):
+        return subprocess.run([adb] + list(a), capture_output=True, timeout=20,
+                              creationflags=0x08000000).stdout.decode("utf-8", "ignore").strip()
+    seen = {}
+    while True:
+        try:
+            now = dict(ln.split("\t")[:2] for ln in run("devices").splitlines()[1:] if "\t" in ln)
+            for sn, st in now.items():
+                if seen.get(sn) == st:
+                    continue
+                if st != "device":
+                    print(time.strftime("%H:%M:%S"), "USB 태블릿:", "태블릿 화면에서 '허용'을 눌러 주세요" if st == "unauthorized" else st)
+                elif "tablet" in run("-s", sn, "shell", "getprop ro.build.characteristics"):
+                    run("-s", sn, "reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
+                    if "tcp:%d" % PORT not in run("-s", sn, "reverse", "--list"):
+                        continue                                  # 못 이었으면 다음 바퀴에 다시
+                    run("-s", sn, "shell", "am start -a android.intent.action.VIEW -d 'http://localhost:%d/#%s'" % (PORT, PIN))
+                    print(time.strftime("%H:%M:%S"), "USB 태블릿 연결·버튼판 띄움")
+                seen[sn] = st
+            seen = {k: v for k, v in seen.items() if k in now}
+        except Exception as e:
+            print("USB 태블릿 실패:", str(e)[:100])
+        time.sleep(5)
+
+
 CLIENT = {}   # 아이패드가 알려 준 화면 붙잡기 상태(재생 중인지)
 
 AI = {"claude": None, "gpt": None}
@@ -746,12 +827,16 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path in ("/", "/index.html"):
-            return self.send(200, (HERE / "deck.html").read_bytes(), "text/html; charset=utf-8")
+            page = (HERE / "deck.html").read_text(encoding="utf-8")
+            if SITE:
+                page = page.replace("var SITE = null;", "var SITE = %s;" % json.dumps(SITE, ensure_ascii=False).replace("</", "<\\/"))
+            return self.send(200, page, "text/html; charset=utf-8")
         if u.path == "/icon.png":
             return self.send(200, (HERE / "icon.png").read_bytes(), "image/png")
         m = re.match(r"^/icons/([a-z0-9]+)\.png$", u.path)        # 버튼 아이콘(이름은 영문·숫자만 — 다른 폴더로 못 빠진다)
-        if m and (HERE / "icons" / (m.group(1) + ".png")).is_file():
-            return self.send(200, (HERE / "icons" / (m.group(1) + ".png")).read_bytes(), "image/png")
+        for d in ([HERE / "icons"] + ([SITE_FILE.parent / "icons"] if SITE else [])) if m else []:
+            if (d / (m.group(1) + ".png")).is_file():
+                return self.send(200, (d / (m.group(1) + ".png")).read_bytes(), "image/png")
         if u.path == "/keep.mp4":      # 잠들기 막는 무음 영상. 아이패드 사파리는 '부분 받기(Range)'가 돼야 영상을 튼다
             return self.send_range((HERE / "keep.mp4").read_bytes(), "video/mp4")
         if not u.path.startswith("/api/"):
@@ -832,8 +917,11 @@ if __name__ == "__main__":
     threading.Thread(target=data_loop, daemon=True).start()
     threading.Thread(target=awake_loop, daemon=True).start()
     threading.Thread(target=ai_loop, daemon=True).start()
-    threading.Thread(target=asset_loop, daemon=True).start()
-    threading.Thread(target=battery_loop, daemon=True).start()
+    if SITE:                       # 학교: 자산·아이패드 배터리는 안 받고, USB 태블릿을 잇는다
+        threading.Thread(target=usb_loop, daemon=True).start()
+    else:
+        threading.Thread(target=asset_loop, daemon=True).start()
+        threading.Thread(target=battery_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")

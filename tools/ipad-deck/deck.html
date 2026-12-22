@@ -327,8 +327,21 @@ var SYS = [
   ["monitor", "모니터 끄기", "moon", "#5B4FD6"], ["awake", "잠자기 방지", "cup", "#F59E0B"], ["claude", "Claude", "@"], ["lock", "PC 잠그기", "lock", "#EF4444"]
 ];
 
+// PC별 버튼(학교 등): 서버가 이 줄을 그 PC 목록으로 바꿔 보낸다. null 이면 위의 집 버튼 그대로
+var SITE = null;
+function siteKeys(list) {
+  var out = [], i;
+  for (i = 0; i < list.length; i++) out.push([list[i].id, list[i].label, list[i].icon, list[i].color]);
+  return out;
+}
+if (SITE) { APPS = siteKeys(SITE.apps); SYS = siteKeys(SITE.sys); }
+
 var pin = "";
 try { pin = localStorage.getItem("deckpin") || ""; } catch (e) {}
+if (/^#\d{4}$/.test(location.hash)) {   // USB 로 꽂으면 PC 가 비밀번호까지 붙여 열어 준다
+  pin = location.hash.substr(1);
+  try { localStorage.setItem("deckpin", pin); } catch (e) {}
+}
 var lastOk = 0, offset = 0, awakeKey = null;
 
 function $(id) { return document.getElementById(id); }
@@ -435,6 +448,11 @@ function buildTabs() {
   for (i = 0; i < tabs.length; i++) (function (el) { tap(el, function () { showTab(el.getAttribute("data-t")); }); })(tabs[i]);
   var t = "apps";
   try { t = localStorage.getItem("decktab") || "apps"; } catch (e) {}
+  if (SITE) {
+    var has = "," + SITE.tabs.join(",") + ",";
+    for (i = 0; i < tabs.length; i++) if (has.indexOf("," + tabs[i].getAttribute("data-t") + ",") < 0) tabs[i].style.display = "none";
+    if (has.indexOf("," + t + ",") < 0) t = "apps";
+  }
   showTab(t);
 }
 
