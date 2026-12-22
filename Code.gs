@@ -79,7 +79,7 @@ function _unauthorized() {
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
   '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike'
 ];
 
 function runMaint(name, arg) {
@@ -299,6 +299,12 @@ function getCostBasis(year) {
     if (r[1] < y) state[r[0]] = v;              // 작년까지의 마지막 값 = 올해 1월 시작값
     else if (r[1] === y) changes.push({ id: r[0], month: r[2], v: v });
   }
+  // 거래내역 복원은 2026-08 까지다. 그 뒤는 앱 보유변동(9/8~)으로 잇는다 — 없으면 9월부터 8월 수량이 그대로 이월돼 분모가 틀렸다(2026-12-22).
+  getHoldingLog().items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).forEach(function(r) {
+    const v = { qty: r.quantity, cost: r.quantity * r.avg_price, cur: r.currency }, ry = +r.date.slice(0, 4);
+    if (ry < y) state[r.holding_id] = v;
+    else if (ry === y) changes.push({ id: r.holding_id, month: +r.date.slice(5, 7), v: v });
+  });
   const out = {};
   for (let m = 1; m <= 12; m++) {
     changes.forEach(function(c) { if (c.month === m) state[c.id] = c.v; });
@@ -5501,6 +5507,7 @@ function markInputCells() {
     try { fillMissingDivCycles(); } catch (e) { console.log('배당주기 채우기 실패 — ' + e); }
     try { hideSoldDivRows(); } catch (e) { console.log('판 종목 숨김 실패 — ' + e); }
     try { _syncDivRates(); } catch (e) { console.log('받은 달 환율 갱신 실패 — ' + e); }
+  try { syncDivYield(); } catch (e) { console.log('배당률 갱신 실패 — ' + e); }
     try { _divSheetVsApp(true); } catch (e) { console.log('시트↔앱 분배금 대조 실패 — ' + e); }
   try { _divAmountCheck(true); } catch (e) { console.log('분배금 입력 검사 실패 — ' + e); }
     try { refreshKodexTax(); } catch (e) { console.log('KODEX 세율 자동 실패 — ' + e); } return; }
@@ -5526,6 +5533,7 @@ function markInputCells() {
   try { fillMissingDivCycles(); } catch (e) { console.log('배당주기 채우기 실패 — ' + e); }
   try { hideSoldDivRows(); } catch (e) { console.log('판 종목 숨김 실패 — ' + e); }
   try { _syncDivRates(); } catch (e) { console.log('받은 달 환율 갱신 실패 — ' + e); }
+  try { syncDivYield(); } catch (e) { console.log('배당률 갱신 실패 — ' + e); }
   try { _divSheetVsApp(true); } catch (e) { console.log('시트↔앱 분배금 대조 실패 — ' + e); }
   try { _divAmountCheck(true); } catch (e) { console.log('분배금 입력 검사 실패 — ' + e); }
   try { refreshKodexTax(); } catch (e) { console.log('KODEX 세율 자동 실패 — ' + e); }
@@ -10429,6 +10437,102 @@ function _syncDivRates() {
     }
   }
   console.log('받은 달 환율(4행) 갱신 · 달러 줄 합계 수식 ' + n + '개 바꿈');
+}
+
+// ── 분배금 탭 T(실배당률)·U(연배당률) + '수량스냅' (2026-12-22) ──────────────────
+// 예전엔 시트 onEdit 가 '주식상황' 같은 **행 번호**의 수량을 수량스냅에 적었다. 두 탭은 줄 순서가 달라 남의 종목 수량이 쌓였고
+// (JEPQ 1.87% 로 표시, 실제 약 10%), 줄이 끼면 스냅·수식 행이 또 어긋났다. 그래서 매일 앱 기록으로 스냅을 통째로 다시 만든다.
+//   수량스냅 = 분배금 탭과 같은 행·열. 월 칸 = 그 분배를 받은 수량, 합계 열 = 분배 받은 달들의 평균 원금(원화, 앱 getDividends 화면과 같은 정의)
+//   수량: 분배락 전 보유변동 → 없으면(9/8 전) 원금월별. 세금 없는 계좌는 '분배금 ÷ 좌당 분배금'이 정수로 떨어지면 그 값(앱 입력이 늦은 날 보정)
+//   T = 올해 합계 ÷ 평균 원금 · U = 마지막 분배금 ÷ 그때 수량 × 연 횟수 ÷ 지금 주가(주배당은 다 받은 지난달)
+// 수식은 ROW()/COLUMN() 으로 자기 줄을 찾으므로 줄·연도 블록이 끼어도 안 어긋난다. 새 종목 줄엔 수식이 자동으로 들어간다.
+// arg='dry' 면 아무것도 안 바꾸고 세기만. 로그는 공개라 금액·수량을 안 찍는다.
+function syncDivYield(arg) {
+  const dry = arg === 'dry', tz = 'Asia/Seoul', now = new Date();
+  const ss = SpreadsheetApp.openById(ASSET_SHEET_ID), dv = ss.getSheetByName('분배금'), st = ss.getSheetByName('주식상황');
+  const snap = ss.getSheetByName('수량스냅');
+  const v = dv.getDataRange().getValues(), sv = st.getDataRange().getValues(), last = v.length;
+  const eF = dv.getRange(1, 5, last, 1).getFormulas(), er = parseFloat(v[0][1]) || 0;
+  const A1 = (r, c) => dv.getRange(r, c).getA1Notation(), L = c => A1(1, c).replace(/\d+$/, '');
+  if (!dry && !ss.getSheetByName('_백업_배당률')) {           // 처음 한 번: 바꾸기 전 T·U 수식·값과 스냅을 숨긴 탭에 남긴다
+    const g = dv.getRange(1, 20, last, 2), f = g.getFormulas(), x = g.getDisplayValues();
+    ss.insertSheet('_백업_배당률').hideSheet().getRange(1, 1, last, 5).setNumberFormat('@')
+      .setValues(f.map((r, i) => [String(i + 1), r[0], x[i][0], r[1], x[i][1]]));
+    snap.copyTo(ss).setName('_백업_수량스냅').hideSheet();
+  }
+  const accId = {}; getAccounts().forEach(a => accId[a.name] = String(a.id));
+  const ids = {}; getHoldings().forEach(h => { const k = h.account_id + '|' + _dsTick(h.ticker); (ids[k] = ids[k] || []).push(String(h.id)); });
+  const log = {}; getHoldingLog().items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+    .forEach(r => (log[r.holding_id] = log[r.holding_id] || []).push({ day: r.date.slice(0, 10), q: r.quantity }));
+  const before = (id, day) => { let q = null; (log[id] || []).forEach(r => { if (r.day < day) q = r.q; }); return q; };
+  const cy = +Utilities.formatDate(now, tz, 'yyyy'), rounds = {};
+  for (let m = 1; m <= 12; m++) Object.values((getDistributionMonth(m) || {}).sources || {}).forEach(s => (s.items || []).forEach(it => {
+    const b = _mdOfSched(it.sched['기준일']), x = _mdOfSched(it.sched['분배락일']) || b, per = parseFloat(String(it.amount || '').replace(/,/g, ''));
+    if (b && per > 0) (rounds[_dsTick(it.ticker) + '|' + m] = rounds[_dsTick(it.ticker) + '|' + m] || []).push({ mid: b.d <= 20, per, ex: x });
+  }));
+  const p2 = n => ('0' + n).slice(-2);
+  const rows = []; let label = '';
+  for (let i = 4; i < last; i++) { if (_dsNorm(v[i][0])) label = _dsNorm(v[i][0]); const t = _dsTick(v[i][1]); if (t && label) rows.push({ i, label, t }); }
+  let cells = 0, noQty = 0, setF = 0; const bad = [];
+  for (let c0 = 0; c0 < v[0].length; c0++) {
+    const lab = /^(\d{4})년$/.exec(String(v[0][c0] || '').replace(/\s/g, '')); if (!lab || +lab[1] < 2026) continue;   // 2025 이전 블록은 T·U 구성이 다르다
+    const y = +lab[1], cost = getCostBasis(y), out = [];
+    for (let i = 4; i < last; i++) out.push(Array(13).fill(''));
+    rows.forEach(({ i, label, t }) => {
+      const hid = ids[accId[DIV_SHEET_ACC[label]] + '|' + t] || [], cyc = String(v[i][3] || '').trim(), usd = _dsUsd(t);
+      const taxed = /일반|은경 키움/.test(label);
+      const m0 = /주식상황'?!\$?[A-Z]+\$?(\d+)/.exec(eF[i][0]), sr = m0 ? +m0[1] : 0;
+      const held = sr && sv[sr - 1] && _dsTick(sv[sr - 1][1]) === t && +sv[sr - 1][3] > 0;
+      if (sr && !held && y === cy && !/^(CASH|0)/.test(t) && sv[sr - 1] && _dsTick(sv[sr - 1][1]) !== t) bad.push((i + 1) + '행 ' + t + ' 평가액이 다른 종목을 봄');
+      const nowCost = held ? (+sv[sr - 1][3]) * (usd ? (+sv[sr - 1][5] || 0) * er : (+sv[sr - 1][4] || 0)) : 0;
+      let sum = 0, n = 0, any = false;
+      for (let m = 1; m <= 12; m++) {
+        const amt = parseFloat(v[i][c0 + m - 1]) || 0; if (!(amt > 0)) continue;
+        any = true; cells++;
+        const rs = y === cy ? rounds[t + '|' + m] || [] : [], r = rs.find(x => x.mid === (cyc === '월중')) || rs[0];
+        const ex = r ? y + '-' + p2(r.ex.m) + '-' + p2(r.ex.d) : y + '-' + p2(m) + '-' + (usd ? '05' : cyc === '월중' ? '13' : '28');   // 달러 종목은 월초 배당락
+        const cm = y === 2026 ? Math.min(m, 8) : m;
+        let q = null;
+        hid.forEach(id => { if (!q) q = before(id, ex); });
+        hid.forEach(id => { if (!q && cost[id + '_' + cm]) q = +cost[id + '_' + cm].qty; });
+        if (r && !taxed) { const x = amt / r.per; if (x >= 1 && Math.abs(x - Math.round(x)) < 0.02) q = Math.round(x); }
+        if (q) out[i - 4][m - 1] = q; else noQty++;
+        const cb = hid.map(id => cost[id + '_' + m]).find(x => x && x.cost > 0);
+        const c = cb ? cb.cost * (cb.cur === 'USD' ? (parseFloat(v[3][c0 + m - 1]) || er) : 1) : nowCost;
+        if (c > 0) { sum += c; n++; }
+      }
+      if (n) out[i - 4][12] = sum / n; else if (any && nowCost) out[i - 4][12] = nowCost;
+      if (!held) return;                                       // 판 종목 줄은 수식을 안 건드린다
+      const R = i + 1, g = L(c0 + 1) + R + ':' + L(c0 + 12) + R, S = L(c0 + 13) + R, r4 = L(c0 + 1) + '$4:' + L(c0 + 12) + '$4';
+      const fT = "=IFERROR(IF(N(" + S + ")>0," + S + "/INDEX('수량스냅'!$1:$1000,ROW(),COLUMN()-1),\"\"),\"\")";
+      const fU = "=IFERROR(LET(k,MATCH(9^99," + g + ")-IF(AND(TRIM($D" + R + ")=\"주배당\",MATCH(9^99," + g + ")>1),1,0),snp,INDEX('수량스냅'!$1:$1000,ROW(),COLUMN()-15+k),"
+        + "nq,'주식상황'!$D" + sr + ",cur,IF(REGEXMATCH(TO_TEXT($B" + R + "),\"^[0-9]|^F-\"),1,$B$1),"
+        + "frq,SWITCH(TRIM($D" + R + "),\"월중\",12,\"월말\",12,\"월배당\",12,\"주배당\",12,\"분기배당\",4,\"반기배당\",2,0),"
+        + "IF(OR(frq=0,$E" + R + "=0),\"\",INDEX(" + g + ",k)/IF(N(snp)>0,snp,nq)*nq*frq*cur/$E" + R + ")),\"\")";
+      const cT = c0 + 14, old = dv.getRange(R, c0 + 13, 1, 3).getFormulas()[0];
+      if (!old[0] && any) { setF++; if (!dry) dv.getRange(R, c0 + 13).setFormula(usd ? '=ARRAYFORMULA(SUMPRODUCT(' + g + ',IF(' + r4 + '>0,' + r4 + ',$B$1)))' : '=SUM(' + g + ')'); }
+      if (old[1].indexOf('COLUMN()-1)') < 0 || old[2].indexOf('COLUMN()-15') < 0) {
+        setF += 2; if (!dry) dv.getRange(R, cT, 1, 2).setFormulas([[fT, fU]]).setNumberFormat('0.00%');
+      }
+    });
+    if (dry) continue;
+    if (snap.getMaxColumns() < c0 + 13) snap.insertColumnsAfter(snap.getMaxColumns(), c0 + 13 - snap.getMaxColumns());
+    snap.getRange(5, c0 + 1, out.length, 13).setValues(out);
+    SpreadsheetApp.flush();
+    const stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
+    dv.getRange(3, c0 + 14).setNote('올해 분배금 합 ÷ 분배 받은 달들의 평균 원금\n마지막 계산 ' + stamp + ' (매일 08:30 자동 — 이틀 넘게 옛 날짜면 멈춘 것)');
+    dv.getRange(3, c0 + 15).setNote('마지막 분배금 ÷ 그때 수량 × 연 횟수 ÷ 지금 주가\n마지막 계산 ' + stamp);
+    // 감시: 화면에 보이는 값으로 — 올해 분배금이 있는 보유 종목인데 T 가 비었거나, 올해 값이 상식 밖(연 100% 초과)
+    if (y === cy) { const tu = dv.getRange(5, c0 + 13, out.length, 3).getValues();
+      rows.forEach(({ i, t }) => { const [s, a, u] = tu[i - 4]; if (!eF[i][0] || /#REF/.test(eF[i][0]) || !(s > 0)) return;
+        if (!(a > 0) || a > 1 || u > 1) bad.push((i + 1) + '행 ' + t + (a > 0 ? ' 값이 이상함' : ' 실배당률 빈 칸')); }); }
+  }
+  console.log((dry ? '(dry) ' : '') + '배당률: 분배금 칸 ' + cells + ' · 수량 모름 ' + noQty + ' · 수식 ' + setF + '개 ' + (dry ? '바뀔 예정' : '바꿈') + ' · 이상 ' + bad.length + (bad.length ? ' — ' + bad.join(', ') : ''));
+  const pr = PropertiesService.getScriptProperties(), sig = bad.join(';');
+  if (!dry && sig !== (pr.getProperty('DIVYIELD_SIG') || '')) {
+    pr.setProperty('DIVYIELD_SIG', sig);
+    if (bad.length) sendKakaoMemo('[배당률] 자산 시트 확인 필요 ' + bad.length + '곳: ' + bad.slice(0, 3).join(', '));
+  }
 }
 
 // 지난 연도 블록의 빈 칸을 앱 기록으로 채운다(2026-10-19). 되살린 판 종목 줄엔 올해 금액만 넣어 2025 칸이 비어 있었다.

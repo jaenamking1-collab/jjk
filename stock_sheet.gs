@@ -82,6 +82,16 @@ const CFG = {
   divSheet: '분배금', qtySheet: '주식상황', snapSheet: '수량스냅',
   qtyCol: 4, firstDivCol: 7, lastDivCol: 18, firstRow: 5
 };
+// 수량은 '주식상황' 같은 행 번호가 아니라 **평가액(E열) 수식이 가리키는 줄**에서 읽는다(2026-12-22).
+//   예전: qtySh.getRange(r, 4) → 두 탭 줄 순서가 달라 JEPQ 칸에 남의 종목 수량이 적혔다.
+//   계좌 이름은 두 탭이 다르게 적혀 있어(은경 미래에셋 ISA ↔ 은경 ISA) 못 쓴다. 티커가 같은지 한 번 더 확인한다.
+// 매일 08:30 Code.gs syncDivYield 가 앱 기록으로 스냅 전체를 다시 만든다 — 여기는 입력 직후 바로 맞게 보이게 하는 용도.
+function _tick(t) { t = String(t == null ? '' : t).replace(/^'/, '').trim().toUpperCase(); return /^\d{1,5}$/.test(t) ? ('000000' + t).slice(-6) : t; }
+function _qtyOfDivRow(sh, qtySh, r) {
+  const m = /주식상황'?!\$?[A-Z]+\$?(\d+)/.exec(sh.getRange(r, 5).getFormula());
+  if (!m || _tick(qtySh.getRange(+m[1], 2).getValue()) !== _tick(sh.getRange(r, 2).getValue())) return '';
+  return qtySh.getRange(+m[1], CFG.qtyCol).getValue();
+}
 function onEdit(e) {
   const sh = e.range.getSheet();
   if (sh.getName() !== CFG.divSheet) return;
@@ -94,7 +104,7 @@ function onEdit(e) {
   for (let i = 0; i < nR; i++) {
     const r = r0 + i;
     if (r < CFG.firstRow) continue;
-    const qty = qtySh.getRange(r, CFG.qtyCol).getValue();
+    const qty = _qtyOfDivRow(sh, qtySh, r);
     if (qty === '' || isNaN(qty)) continue;
     for (let j = 0; j < nC; j++) {
       const c = c0 + j;
