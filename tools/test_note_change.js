@@ -55,4 +55,15 @@ assert.ok(!keep.test('삼성전자 특별배당 수혜주는?'));
   assert.deepStrictEqual([plan('TIGER', 12, '월말')['기준일'], plan('TIGER', 12, '월말')['지급일'], plan('TIGER', 1, '월중')['지급일'], plan('TIGER', 1, '월말')['지급일']], ['12월 30일', '1월 4일', '1월 18일', '2월 1일'], f);
   assert.strictEqual(plan('RISE', 12, '월말')['지급일'], '1월 5일');
 });
-console.log('OK — 변경·특별분배 안내 본문·마감·제목·TIGER 예정일 통과');
+// ── ⑥ TIGER 목록: 미래에셋이 막힌 채 30분 캐시가 비어도 묶음 응답이 옛 목록(10/13)으로 돌아가지 않는다(2026-12-22) ──
+{
+  const cache = {}, prop = { lastN_tiger: JSON.stringify({ items: [{ title: '옛 목록', date: '2026.10.13' }], savedAt: '2026-10-27 17:27' }) };
+  const env = { CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, getAll: ks => Object.fromEntries(ks.filter(k => cache[k]).map(k => [k, cache[k]])) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => prop[k] || null, setProperty: (k, v) => { prop[k] = v; } }) },
+    UrlFetchApp: { fetch: () => ({ getContentText: () => '<html>차단</html>', getResponseCode: () => 403 }) }, Utilities: { formatDate: () => '2026-12-22 16:26' },
+    _tigerRelay: () => ({ items: [{ title: show[0], date: '2026.12.18', url: 'u' }], savedAt: '2026-12-22 16:26' }), DIST_SOURCE_IDS: ['tiger'], _LASTN_MAX: 12, _noticeChanges: () => [] };
+  const f = new Function(...Object.keys(env), ['getEtfNotices', '_saveLastNotices', '_readLastNotices', 'getEtfNoticesAll'].map(n => fn(gs, n)).join('') + '\nreturn { getEtfNotices, getEtfNoticesAll };')(...Object.values(env));
+  f.getEtfNotices('tiger'); delete cache.notices_v2_tiger;
+  assert.strictEqual(f.getEtfNoticesAll().sources.tiger.items[0].date, '2026.12.18');
+}
+console.log('OK — 변경·특별분배 안내 본문·마감·제목·TIGER 예정일·목록 유지 통과');
