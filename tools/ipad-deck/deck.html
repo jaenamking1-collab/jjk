@@ -782,6 +782,14 @@ function buildPad() {
   }
 }
 
+// 안드로이드 태블릿(학교): 화면을 만지면 주소창·아래 단추 없이 꽉 채운다(브라우저 규칙상 손이 닿아야 된다)
+if (SITE) document.addEventListener("touchend", function () {
+  var el = document.documentElement;
+  if (!el.requestFullscreen || document.fullscreenElement) return;
+  var p = el.requestFullscreen();
+  if (p && p["catch"]) p["catch"](function () {});
+}, true);
+
 // 화면을 끌어도 고무줄처럼 늘어나지 않게(웹페이지 티가 나지 않게)
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, false);
 window.addEventListener("orientationchange", function () { setTimeout(layoutKeys, 300); }, false);

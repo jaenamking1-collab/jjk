@@ -758,7 +758,8 @@ def usb_loop():
                     run("-s", sn, "reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
                     if "tcp:%d" % PORT not in run("-s", sn, "reverse", "--list"):
                         continue                                  # 못 이었으면 다음 바퀴에 다시
-                    run("-s", sn, "shell", "am start -a android.intent.action.VIEW -d 'http://localhost:%d/#%s'" % (PORT, PIN))
+                    run("-s", sn, "shell", "am start --windowingMode 1 -a android.intent.action.VIEW -d 'http://localhost:%d/#%s' "
+                        "--es com.android.browser.application_id jjk.deck com.android.chrome" % (PORT, PIN))   # 큰 창으로, 같은 탭 다시 쓰기
                     print(time.strftime("%H:%M:%S"), "USB 태블릿 연결·버튼판 띄움")
                 seen[sn] = st
             seen = {k: v for k, v in seen.items() if k in now}
