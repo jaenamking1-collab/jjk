@@ -59,6 +59,7 @@ svg { display: block; }
 #idxc { left: 18px; top: 466px; width: 300px; height: 164px; padding: 8px 20px; }
 .ix { height: 29.6px; line-height: 29px; border-bottom: 1px solid #2E343E; font-size: 14px; }
 .ix:last-child { border-bottom: 0; }
+#idxc.six .ix { height: 24.6px; line-height: 24px; }
 .ix b { float: left; font-weight: normal; color: #8C95A6; width: 74px; }
 .ix .p { float: left; }
 .ix .c { float: right; font-size: 13px; }
@@ -651,6 +652,14 @@ function render(d) {
     if (q.sep) continue;
     if (want[q.name]) ix += '<div class="ix"><b>' + q.name + '</b><span class="p num">' + q.price + '</span><span class="c num ' + c + '">' + pctText(q.pct) + '</span></div>';
   }
+  // 저녁 18시~다음날 9시엔 미국 쪽(환율·나스닥·S&P500·JEPQ·SPYI·AGNC) — 2026-12-22 사용자
+  var hr = new Date(new Date().getTime() + offset).getHours(), nt = d.night || [];
+  if ((hr >= 18 || hr < 9) && nt.length) {
+    ix = "";
+    for (i = 0; i < nt.length; i++)
+      ix += '<div class="ix"><b>' + nt[i].name + '</b><span class="p num">' + nt[i].price + '</span><span class="c num ' + sign(nt[i].pct) + '">' + pctText(nt[i].pct) + '</span></div>';
+    $("idxc").className = "card six";
+  } else $("idxc").className = "card";
   // 시세앱처럼 묶음(---) 단위로 나눠 두 줄 칸에 균형 있게 담는다
   var groups = [[]], g, half = 0, cols = ["", ""], col = 0, cnt = 0;
   for (i = 0; i < m.length; i++) { if (m[i].sep) groups.push([]); else { groups[groups.length - 1].push(m[i]); half++; } }

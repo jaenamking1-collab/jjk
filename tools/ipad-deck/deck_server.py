@@ -173,7 +173,9 @@ def cut(name):
     return name
 
 
-DATA = {"market": [], "marketAt": "", "weather": None}
+DATA = {"market": [], "marketAt": "", "weather": None, "night": []}
+# 저녁(18시~다음날 9시) 첫 화면 지수 칸 — 미국 쪽(2026-12-22 사용자). 시세 탭 목록과 따로 받는다.
+NIGHT = [("USDKRW=X", "환율"), ("^IXIC", "나스닥"), ("^GSPC", "S&P500"), ("JEPQ", "JEPQ"), ("SPYI", "SPYI"), ("AGNC", "AGNC")]
 
 
 def get_json(url):
@@ -301,6 +303,7 @@ def fetch_market():
     if coins:
         got.update(fetch_coins(coins))
     yh = [s for s, _, _ in ts if kind(s) == "yahoo"]
+    yh += [s for s, _ in NIGHT if s not in yh]
     if yh:
         try:
             for r in get_json(SPARK + urllib.parse.quote(",".join(yh)))["spark"]["result"]:
@@ -371,6 +374,10 @@ def fetch_market():
     if rows:
         DATA["market"] = rows
         DATA["marketAt"] = time.strftime("%H:%M")
+    night = [{"name": n, "price": ("{:,.%df}" % got[s][3]).format(got[s][1]), "pct": round(got[s][2], 2)}
+             for s, n in NIGHT if s in got]
+    if night:
+        DATA["night"] = night
 
 
 SKY = [((0,), "맑음", "sun"), ((1, 2), "구름 조금", "partly"), ((3,), "흐림", "cloud"),
@@ -867,7 +874,7 @@ class H(BaseHTTPRequestHandler):
                 "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(), "client": CLIENT, "batt": BATT,
                 # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
-                "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"]})
+                "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"], "night": DATA["night"]})
         if u.path == "/api/run":
             f = ACTIONS.get(q.get("id", ""))
             if not f:
