@@ -25,7 +25,13 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 CONF = Path.home() / ".ipad_deck.json"          # 비밀번호는 저장소 밖(공개 저장소)
 TICKER_CONF = Path.home() / "claude-memory" / "ticker" / "ticker_config.json"   # 시세 위젯과 같은 종목 목록
-HNC = Path(r"C:\Program Files (x86)\HNC\Office 2022\HOffice120\Bin")
+def first(*paths):
+    """PC마다 설치 위치가 다르다 — 실제로 있는 첫 번째(집, 학교 순서)."""
+    return next((p for p in map(Path, paths) if p.exists()), Path(paths[0]))
+
+
+HNC = first(r"C:\Program Files (x86)\HNC\Office 2022\HOffice120\Bin", r"C:\Program Files (x86)\HNC\Office 2024\HOffice130\Bin")
+STEAM = first(r"F:\steam\Steam.exe", r"C:\Program Files (x86)\Steam\steam.exe")
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 KAKAO = Path(r"C:\Program Files (x86)\Kakao\KakaoTalk\KakaoTalk.exe")
 WEATHER_AT = (37.738, 127.034, "의정부")
@@ -51,6 +57,8 @@ def load_pin():
 
 
 PIN = load_pin()
+# 학교 PC: ~/.ipad_deck.json 에 "host": "127.0.0.1" → 학교망에는 안 열고, USB(adb reverse)로 꽂은 태블릿만 붙는다.
+HOST = json.loads(CONF.read_text(encoding="utf-8")).get("host", "0.0.0.0")
 
 # ── 버튼이 하는 일 ─────────────────────────────────────────
 user32 = ctypes.windll.user32
@@ -107,7 +115,7 @@ ACTIONS = {
     "therich": lambda: open_url("therich"),
     "asset": lambda: open_url("asset"),
     "gpt": lambda: start("explorer.exe", r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"),   # 시작 메뉴 이름 'ChatGPT'
-    "steam": lambda: start(r"F:\steam\Steam.exe"),
+    "steam": lambda: start(str(STEAM)),
     "epic": lambda: start(str(Path.home() / "AppData/Local/Epic Games/Launcher/EpicGamesLauncher.exe")),
     # 시스템
     "desktop": lambda: press(0x5B, 0x44),                 # 윈도우+D
@@ -798,6 +806,8 @@ class H(BaseHTTPRequestHandler):
 
 
 def lan_ip():
+    if HOST != "0.0.0.0":
+        return HOST
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
@@ -812,7 +822,7 @@ if __name__ == "__main__":
     psutil.cpu_percent()
     net_speed()
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+        srv = ThreadingHTTPServer((HOST, PORT), H)
     except OSError:
         print("버튼판은 이미 켜져 있습니다(PC 켤 때 저절로 뜸). 이 창은 닫아도 됩니다.")
         print(" 아이패드 사파리 주소:  http://%s:%d" % (lan_ip(), PORT))
