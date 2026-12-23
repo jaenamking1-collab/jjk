@@ -100,8 +100,12 @@ const NOTE_H: f32 = 54.0; // 적는 동안 칸 아래로 나오는 알림 물방
 /// 날짜·시각 칸에서 옆 칸으로(d = +1 오른쪽, -1 왼쪽). 종일이면 월·일만 있다. 끝이면 None.
 fn seg_step(i: usize, d: i32, min: i32) -> Option<usize> {
     let last = if min < 0 { 1 } else { 4 };
-    let j = i as i32 + d;
-    (0..=last as i32).contains(&j).then_some(j as usize)
+    // 화면 순서는 년(5) → 월 → 일 → 오전오후 → 시 → 분
+    let j = if i == 5 { -1 } else { i as i32 } + d;
+    if j == -1 {
+        return Some(5);
+    }
+    (0..=last).contains(&j).then_some(j as usize)
 }
 
 struct Ent {
@@ -114,8 +118,9 @@ struct Ent {
     focused: bool,
     closing: bool,
     caret: Instant,
-    seg: Option<usize>, // 고른 날짜·시각 칸(0 월 1 일 2 오전오후 3 시 4 분). None 이면 글자 칸
+    seg: Option<usize>, // 고른 날짜·시각 칸(5 년 0 월 1 일 2 오전오후 3 시 4 분). None 이면 글자 칸
     buf: String,        // 그 칸에 친 숫자
+    base: i64,          // 그 칸에 숫자를 치기 시작할 때의 날(1 을 치고 2 를 더 쳐도 해가 두 번 넘어가지 않게)
     parked: bool,       // 다른 창으로 가서 접어 둔 상태(적던 내용은 남는다)
     cur: usize,         // 글자 칸 커서(글자 수 기준)
     school: bool,       // '학교일정' 단추: 켜면 보라색 학교 일정으로 넣는다
@@ -3088,13 +3093,15 @@ impl App {
             return self.ent_focus();
         }
         let (today, now) = gcal::today();
-        let day = self.cal_sel;
+        // 한 주 줄 모양은 달을 넘기지 않으니 고른 날 그대로
+        let day = if self.cal_big || self.cfg.cv != 0 { entry::open_day(self.cal_sel, today, self.cal_month) } else { self.cal_sel };
+        self.cal_sel = day;
         let min = if day == today { ((now / 60 + 1) * 60).min(23 * 60) } else { 540 };
         // 처음 고르는 캘린더: 계정의 기본 캘린더(아이디가 메일 주소), 없으면 쓸 수 있는 첫 캘린더
         let cals = &self.caln.cals;
         let cal = cals.iter().position(|c| c.writable && self.caln.accounts.iter().any(|a| *a == c.id)).or_else(|| cals.iter().position(|c| c.writable)).unwrap_or(0);
         self.hf = None; // ponytail: 물방울 칸은 한 번에 하나 — 적던 숙소 칸은 버린다
-        self.ent = Some(Ent { text: String::new(), comp: String::new(), day, min, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, cur: 0, school: false, edit: None });
+        self.ent = Some(Ent { text: String::new(), comp: String::new(), day, min, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), base: 0, parked: false, cur: 0, school: false, edit: None });
         self.drop.target = 1.0;
         self.ent_focus();
     }
@@ -3104,7 +3111,7 @@ impl App {
         let cal = self.caln.cals.iter().position(|c| c.account == ev.src.acct && c.id == ev.src.cal).unwrap_or(usize::MAX);
         self.hf = None;
         let text = ev.title.clone();
-        self.ent = Some(Ent { cur: text.chars().count(), text, comp: String::new(), day: ev.day, min: ev.start, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), parked: false, school: ev.color == gcal::SCHOOL, edit: Some(ev) });
+        self.ent = Some(Ent { cur: text.chars().count(), text, comp: String::new(), day: ev.day, min: ev.start, cals: vec![cal], prev: GetForegroundWindow(), focused: false, closing: false, caret: Instant::now(), seg: None, buf: String::new(), base: 0, parked: false, school: ev.color == gcal::SCHOOL, edit: Some(ev) });
         self.drop.target = 1.0;
         self.ent_focus();
     }
@@ -3321,7 +3328,11 @@ impl App {
             // 날짜·시각 칸을 고른 동안: 숫자는 그 칸에, 다 치면 다음 칸으로. 다른 글자를 치면 제목 칸으로 돌아간다.
             match char::from_u32(c) {
                 Some(ch) if ch.is_ascii_digit() => {
-                    let (d, m, next) = entry::digit(e.day, e.min, i, &mut e.buf, ch);
+                    if e.buf.is_empty() {
+                        e.base = e.day;
+                    }
+                    let (d, m, next) = entry::digit(if i == 0 { e.base } else { e.day }, e.min, i, &mut e.buf, ch);
+                    let d = if i == 0 && d != e.base && e.edit.is_none() { entry::ahead(d, gcal::today().0) } else { d };
                     (e.day, e.min) = (d, m);
                     if next {
                         // 일 다음은 오전/오후를 건너뛰고 시로(오전/오후는 숫자로 못 친다). 분까지 치면 제목 칸으로.
@@ -4829,8 +4840,8 @@ impl App {
         let y2 = top + 52.0;
         // 날짜·시각: 칸마다 눌러 고르고 숫자를 치거나, 휠·↑↓로 바꾼다
         {
-            let (_, m, d) = gcal::ymd(e.day);
-            let mut parts: Vec<(String, Option<usize>)> = vec![(m.to_string(), Some(0)), ("월".into(), None), (d.to_string(), Some(1)), (format!("일 ({})", gcal::WEEK[gcal::weekday(e.day)]), None)];
+            let (y, m, d) = gcal::ymd(e.day);
+            let mut parts: Vec<(String, Option<usize>)> = vec![(y.to_string(), Some(5)), ("년".into(), None), (m.to_string(), Some(0)), ("월".into(), None), (d.to_string(), Some(1)), (format!("일 ({})", gcal::WEEK[gcal::weekday(e.day)]), None)];
             if e.min < 0 {
                 parts.push(("종일".into(), None));
             } else {
@@ -5319,7 +5330,7 @@ impl App {
                 if let Some(e) = self.ent.as_mut() {
                     // 종일 단추: 누르면 종일, 한 번 더 누르면 오전 9시로
                     (e.day, e.min) = if i == 0 && e.min < 0 { (e.day, 540) } else { entry::pick_time(e.day, e.min, i) };
-                    if e.min < 0 && e.seg.is_some_and(|s| s >= 2) {
+                    if e.min < 0 && e.seg.is_some_and(|s| (2..=4).contains(&s)) {
                         e.seg = None;
                     }
                 }
@@ -5929,6 +5940,9 @@ unsafe fn run() -> Result<()> {
         // 시험용: 달력 쪽에 일정 칸을 연 채로 띄운다. "seg" 면 시 칸을 고른 채로, "note" 면 알림도 하나 띄운다.
         app.hover = true;
         app.page = 3;
+        if v.contains("far") {
+            app.cal_month = 8; // 시험용: 달력을 여덟 달 넘겨 둔 채 연다
+        }
         app.ent_open();
         if let Some(e) = app.ent.as_mut() {
             e.insert("치과 예약");
