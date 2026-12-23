@@ -800,10 +800,16 @@ if (SITE) document.addEventListener("touchend", function () {
 // 화면을 끌어도 고무줄처럼 늘어나지 않게(웹페이지 티가 나지 않게)
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, false);
 window.addEventListener("orientationchange", function () { setTimeout(layoutKeys, 300); }, false);
-window.addEventListener("resize", layoutKeys, false);
+// 학교 태블릿: 배치 높이(748 = 아래 막대 끝 + 여백)를 실제 화면 높이에 맞춰 통째로 키우고 줄인다(전체 화면이든 주소창이 있든 꽉 차게)
+function fitScreen() {
+  if (SITE) document.body.style.zoom = window.innerWidth > window.innerHeight ? window.innerHeight / 748 : 1;
+  layoutKeys();
+}
+window.addEventListener("resize", fitScreen, false);
 buildKeys(APPS, "p-apps");
 buildKeys(SYS, "p-sys");
 buildBar();
+fitScreen();
 buildTabs(); bindMonthTabs(); bindPlTouch();
 buildPad();
 $("claude-ic").innerHTML = svg("star", "#fff", 2.6);
