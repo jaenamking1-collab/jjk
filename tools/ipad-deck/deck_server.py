@@ -907,6 +907,9 @@ class H(BaseHTTPRequestHandler):
         if not (ip.is_private or ip.is_loopback):
             return self.send(403, {"err": "같은 와이파이에서만 됩니다"})
         if ALLOW and not ip.is_loopback and str(ip) not in ALLOW:
+            if str(ip) not in SEEN:
+                SEEN.add(str(ip))
+                print(time.strftime("%H:%M:%S"), "허용 안 한 주소 막음:", ip)     # 공유기 주소가 바뀌면 여기 찍힌다 → ~/.ipad_deck.json allow
             return self.send(403, {"err": "허용한 태블릿이 아닙니다"})
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
