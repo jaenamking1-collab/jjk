@@ -339,9 +339,10 @@ if (SITE) { APPS = siteKeys(SITE.apps); SYS = siteKeys(SITE.sys); }
 
 var pin = "";
 try { pin = localStorage.getItem("deckpin") || ""; } catch (e) {}
-if (/^#\d{4}$/.test(location.hash)) {   // USB 로 꽂으면 PC 가 비밀번호까지 붙여 열어 준다
+if (/^#\d{4,12}$/.test(location.hash)) {   // USB 로 꽂으면 PC 가 비밀번호까지 붙여 열어 준다
   pin = location.hash.substr(1);
   try { localStorage.setItem("deckpin", pin); } catch (e) {}
+  if (history.replaceState) history.replaceState(null, "", location.pathname);   // 주소창에 번호가 보이지 않게
 }
 var lastOk = 0, offset = 0, awakeKey = null;
 
@@ -745,10 +746,16 @@ function poll() {
 }
 
 // 비밀번호 판
-var typed = "";
+var typed = "", PINLEN = (SITE && SITE.pin) || 4;
+(function () {
+  var h = "", i;
+  for (i = 0; i < PINLEN; i++) h += "<span></span>";
+  $("pinshow").innerHTML = h;
+  $("pin").getElementsByTagName("h1")[0].innerHTML = "비밀번호 " + PINLEN + "자리";
+})();
 function showPin() {
   var s = $("pinshow").getElementsByTagName("span"), i;
-  for (i = 0; i < 4; i++) s[i].className = i < typed.length ? "f" : "";
+  for (i = 0; i < PINLEN; i++) s[i].className = i < typed.length ? "f" : "";
 }
 function askPin() { typed = ""; showPin(); $("pin").style.display = "block"; }
 function buildPad() {
@@ -762,9 +769,9 @@ function buildPad() {
     (function (v) {
       tap(b, function () {
         if (v === "지우기") typed = typed.slice(0, -1);
-        else if (typed.length < 4) typed += v;
+        else if (typed.length < PINLEN) typed += v;
         showPin();
-        if (typed.length === 4) {
+        if (typed.length === PINLEN) {
           pin = typed;
           api("/api/state", function (s, d) {
             if (s === 200) {
@@ -773,7 +780,7 @@ function buildPad() {
               lastOk = new Date().getTime(); render(d); setTimeout(poll, 3000);
             } else {
               typed = ""; showPin();
-              $("pin").getElementsByTagName("p")[0].innerHTML = "숫자가 틀렸습니다. PC 창의 4자리를 다시 넣어 주세요.";
+              $("pin").getElementsByTagName("p")[0].innerHTML = "숫자가 틀렸습니다. PC 창의 숫자를 다시 넣어 주세요.";
             }
           });
         }

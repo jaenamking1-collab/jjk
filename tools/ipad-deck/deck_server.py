@@ -3,6 +3,7 @@
 # 실행: 버튼판_실행.bat (더블클릭) 또는 PC 켤 때 저절로(register_startup.ps1). 주소와 비밀번호가 창·기록에 뜬다.
 # 안전: 같은 와이파이(사설 주소)에서만 받고, 아래 ACTIONS 에 적힌 것만 실행한다. 임의 명령은 없다.
 import ctypes
+import hmac
 import json
 import os
 import random
@@ -140,6 +141,16 @@ def year_path(p, year=None):
     p, y = os.path.normpath(os.path.expanduser(p)), year or time.localtime().tm_year
     tries = [p.replace("{year}", str(y - i)) for i in range(5)]
     return next((t for t in tries if os.path.exists(t)), tries[0])
+
+
+def public_site(site):
+    """화면으로 보낼 목록 — 비밀번호 없이도 받는 페이지라 PC 경로·주소는 뺀다."""
+    keep = lambda bs: [{k: b[k] for k in ("id", "label", "icon", "color") if k in b} for b in bs]
+    return {"tabs": site["tabs"], "apps": keep(site["apps"]), "sys": keep(site["sys"]), "pin": len(PIN)}
+
+
+PUBLIC_SITE = public_site(SITE) if SITE else None
+SEEN = set()   # 와이파이로 들어온 태블릿 주소(기록용)
 
 
 def runner(run):
@@ -840,6 +851,26 @@ def net_speed():
     return NET["down"], NET["up"]
 
 
+# ── 비밀번호 잠금 ── 한 주소에서 10번 틀리면 10분 막는다(맞는 번호도). ALLOW 가 있으면 그 주소들만 받는다.
+ALLOW = CFG.get("allow") or []
+BAD = {}     # 주소 → [틀린 횟수, 마지막 시각]
+
+
+def pin_ok(ip, k, now=None):
+    now = now or time.time()
+    n, t = BAD.get(ip, (0, 0))
+    if now - t > 600:
+        n = 0
+    if n >= 10:
+        return False
+    if hmac.compare_digest(k.encode(), PIN.encode()):
+        BAD.pop(ip, None)
+        return True
+    BAD[ip] = (n + 1, now)
+    print(time.strftime("%H:%M:%S"), "비밀번호 틀림:", ip, n + 1)
+    return False
+
+
 # ── 웹 서버 ─────────────────────────────────────────────────
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -875,12 +906,14 @@ class H(BaseHTTPRequestHandler):
         ip = ip_address(self.client_address[0])
         if not (ip.is_private or ip.is_loopback):
             return self.send(403, {"err": "같은 와이파이에서만 됩니다"})
+        if ALLOW and not ip.is_loopback and str(ip) not in ALLOW:
+            return self.send(403, {"err": "허용한 태블릿이 아닙니다"})
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path in ("/", "/index.html"):
             page = (HERE / "deck.html").read_text(encoding="utf-8")
             if SITE:
-                page = page.replace("var SITE = null;", "var SITE = %s;" % json.dumps(SITE, ensure_ascii=False).replace("</", "<\\/"))
+                page = page.replace("var SITE = null;", "var SITE = %s;" % json.dumps(PUBLIC_SITE, ensure_ascii=False).replace("</", "<\\/"))
             return self.send(200, page, "text/html; charset=utf-8")
         if u.path == "/icon.png":
             return self.send(200, (HERE / "icon.png").read_bytes(), "image/png")
@@ -892,9 +925,12 @@ class H(BaseHTTPRequestHandler):
             return self.send_range((HERE / "keep.mp4").read_bytes(), "video/mp4")
         if not u.path.startswith("/api/"):
             return self.send(404, {"err": "없는 주소"})
-        if q.get("k") != PIN:
+        if not pin_ok(self.client_address[0], q.get("k", "")):
             return self.send(403, {"err": "pin"})
         if u.path == "/api/state":
+            if not ip.is_loopback and str(ip) not in SEEN:
+                SEEN.add(str(ip))
+                print(time.strftime("%H:%M:%S"), "와이파이 태블릿 접속:", ip)
             if "w" in q:
                 if q["w"] != CLIENT.get("w"):
                     print(time.strftime("%H:%M:%S"), "아이패드 화면 붙잡기:", q["w"])
