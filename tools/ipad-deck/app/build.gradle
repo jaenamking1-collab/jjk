@@ -9,8 +9,8 @@ android {
         applicationId 'kr.jjk.deck'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         resValue 'string', 'deck_url', System.getenv('DECK_URL') ?: ''
     }
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }

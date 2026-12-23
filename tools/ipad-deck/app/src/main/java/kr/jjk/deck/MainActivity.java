@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
         });
         msg = new TextView(this);
         msg.setGravity(Gravity.CENTER);
+        msg.setText("PC에 연결하는 중입니다\n\nPC 주소를 바꾸려면 화면을 누르세요.");
         msg.setTextSize(22);
         msg.setTextColor(Color.rgb(238, 241, 245));
         msg.setBackgroundColor(Color.rgb(29, 33, 41));
