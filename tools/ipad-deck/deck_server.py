@@ -153,7 +153,15 @@ PUBLIC_SITE = public_site(SITE) if SITE else None
 SEEN = set()   # 와이파이로 들어온 태블릿 주소(기록용)
 
 
-def runner(run):
+def listening(port):
+    with socket.socket() as c:
+        c.settimeout(0.3)
+        return c.connect_ex(("127.0.0.1", port)) == 0
+
+
+def runner(run, port=None):
+    if port:     # 이미 켜져 있는 서버는 다시 켜지 않는다(하던 일이 끊긴다) — 창만 앞으로 나온다
+        return lambda: listening(port) or os.startfile(year_path(run))
     if isinstance(run, list):
         return lambda: start(*run)
     return lambda: os.startfile(run if "://" in run else year_path(run))
@@ -161,7 +169,7 @@ def runner(run):
 
 for b in (SITE or {}).get("apps", []) + (SITE or {}).get("sys", []):
     if "run" in b:
-        ACTIONS[b["id"]] = runner(b["run"])
+        ACTIONS[b["id"]] = runner(b["run"], b.get("port"))
 MEDIA = {"prev": (0xB1, 1), "play": (0xB3, 1), "next": (0xB0, 1),
          "voldown": (0xAE, 2), "volup": (0xAF, 2), "mute": (0xAD, 1)}   # 소리 한 번 = 2% x 2
 

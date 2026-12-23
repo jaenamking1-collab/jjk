@@ -41,7 +41,7 @@ if len(sys.argv) > 1:   # python make_icons.py <PC별 버튼 목록.json> → �
     site = Path(sys.argv[1])
     OUT = site.parent / "icons"
     have = {p.stem for p in Path(__file__).with_name("icons").glob("*.png")}
-    btn = [b for b in json.loads(site.read_text(encoding="utf-8"))["apps"] if b["icon"] == "@" and b["id"] not in have]
+    btn = [b for b in json.loads(site.read_text(encoding="utf-8"))["apps"] if b["icon"] == "@" and not b.get("drawn") and b["id"] not in have]
     APPS = {b["id"]: str(Path(b.get("exe") or b["run"]).expanduser()) for b in btn if "site" not in b}
     SITES, UWP = {b["id"]: b["site"] for b in btn if "site" in b}, {}
 
