@@ -223,11 +223,33 @@ def target_of(t):
     return sorted(goals), sorted(floors)
 
 
+GECKO = "https://api.coingecko.com/api/v3/"
+GECKO_ID = {"BTC": "bitcoin", "ETH": "ethereum", "XRP": "ripple", "KAIA": "kaia", "SOL": "solana", "DOGE": "dogecoin"}
+MIDNIGHT = {}   # 코인 → (오늘 0시, 그때 코인게코 값) — 등락률을 국내 거래소처럼 0시 기준으로
+
+
+def gecko_coins(coins):
+    """빗썸·업비트가 다 막힌 망의 마지막 길(노치와 같다). 해외 값의 원화 환산이라 국내 값과 조금 다르다."""
+    ids = {c: GECKO_ID[c.split("-")[0]] for c in coins if c.split("-")[0] in GECKO_ID}
+    if not ids:
+        return
+    now = get_json(GECKO + "simple/price?vs_currencies=krw&ids=" + ",".join(ids.values()))
+    day = int((time.time() + 32400) // 86400 * 86400 - 32400)
+    for c, i in ids.items():
+        if MIDNIGHT.get(c, (0,))[0] != day:
+            v = get_json(GECKO + "coins/%s/market_chart/range?vs_currency=krw&from=%d&to=%d" % (i, day, day + 3600))["prices"]
+            if v:
+                MIDNIGHT[c] = (day, v[0][1])
+        p, base = now[i]["krw"], MIDNIGHT.get(c, (0, 0))
+        if base[0] == day:
+            COIN[c] = (p, (p / base[1] - 1) * 100, time.time())
+
+
 COIN = {}   # 코인 → 마지막으로 받은 값(학교망은 빗썸이 됐다 안 됐다 한다)
 
 
 def fetch_coins(coins):
-    """노치(quotes.rs)와 같은 순서: 빗썸 → 업비트 → 마지막 값(10분까지)."""
+    """노치(quotes.rs)와 같은 순서: 빗썸 → 업비트 → 코인게코 → 마지막 값(10분까지)."""
     rest = []
     for c in coins:
         try:
@@ -240,21 +262,36 @@ def fetch_coins(coins):
         try:
             for d in get_json(UPBIT + ",".join("KRW-" + c.split("-")[0] for c in rest)):
                 COIN[d["market"][4:] + "-KRW"] = (d["trade_price"], d["signed_change_rate"] * 100, time.time())
-        except Exception as e:
-            print("코인 실패:", ", ".join(rest), e)
+        except Exception:
+            try:
+                gecko_coins(rest)
+            except Exception as e:
+                print("코인 실패:", ", ".join(rest), e)
     return {c: ("", COIN[c][0], COIN[c][1], 0 if COIN[c][0] >= 100 else 1)
             for c in coins if c in COIN and time.time() - COIN[c][2] < 600}
 
 
+DAILY = {}   # 코인 → (받은 시각, 일봉) — 코인게코 무료는 자주 물으면 429 라 코인별로 한 시간 둔다
+
+
 def daily(coin):
+    if coin not in DAILY or time.time() - DAILY[coin][0] > 3600:
+        DAILY[coin] = (time.time(), fetch_daily(coin))
+    return DAILY[coin][1]
+
+
+def fetch_daily(coin):
     """최근 30일 일봉 종가 {날짜: 값}. 업비트가 막힌 망에선 빗썸."""
     s = coin.split("-")[0]
     try:
         return {d["candle_date_time_kst"][:10]: d["trade_price"] for d in
                 get_json("https://api.upbit.com/v1/candles/days?count=30&market=KRW-" + s)}
     except Exception:
-        rows = get_json("https://api.bithumb.com/public/candlestick/%s_KRW/24h" % s)["data"][-30:]
-        return {time.strftime("%Y-%m-%d", time.localtime(r[0] / 1000)): float(r[2]) for r in rows}
+        try:
+            rows = [(r[0], r[2]) for r in get_json("https://api.bithumb.com/public/candlestick/%s_KRW/24h" % s)["data"][-30:]]
+        except Exception:
+            rows = get_json(GECKO + "coins/%s/market_chart?vs_currency=krw&days=30&interval=daily" % GECKO_ID[s])["prices"]
+        return {time.strftime("%Y-%m-%d", time.localtime(t / 1000)): float(v) for t, v in rows}
 
 
 BAND = {}   # 비율 줄 → (최근 30일 최저, 최고, 받은 시각)
