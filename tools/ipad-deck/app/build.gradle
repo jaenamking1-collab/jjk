@@ -1,0 +1,18 @@
+// 버튼판 태블릿 앱(학교 레노버). 빌드: DECK_URL=http://PC주소:8765 gradle assembleRelease (JAVA_HOME·ANDROID_HOME = ~/android-build)
+// 주소는 저장소에 적지 않고 빌드할 때 넣는다. 서명은 그 PC의 디버그 열쇠 — 다른 PC에서 만들면 지우고 다시 깔아야 한다(비밀번호만 다시 넣으면 됨).
+plugins { id 'com.android.application' version '8.13.2' }
+
+android {
+    namespace 'kr.jjk.deck'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'kr.jjk.deck'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'deck_url', System.getenv('DECK_URL') ?: ''
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

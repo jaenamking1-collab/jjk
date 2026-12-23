@@ -714,13 +714,14 @@ function keepVideo() {
 }
 function holdAwake(on) {
   keepOn = on;
+  if (window.DeckApp) return DeckApp.hold(on);   // 태블릿 앱(app/)은 안드로이드 기능으로 바로 붙잡는다
   var v = keepVideo();
   if (on) { if (v.paused) { try { v.play(); } catch (e) {} } }
   else if (!v.paused) v.pause();
 }
-function keepState() { return !keepV ? "none" : !keepOn ? "off" : keepV.paused ? "wait" : "play"; }
-document.addEventListener("touchend", function () { if (keepOn) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
-document.addEventListener("click", function () { if (keepOn) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
+function keepState() { return window.DeckApp ? (keepOn ? "app" : "off") : !keepV ? "none" : !keepOn ? "off" : keepV.paused ? "wait" : "play"; }
+document.addEventListener("touchend", function () { if (keepOn && !window.DeckApp) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
+document.addEventListener("click", function () { if (keepOn && !window.DeckApp) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
 function setActive(on, why) {
   holdAwake(on);
   if (on === pcActive) return;
@@ -790,7 +791,7 @@ function buildPad() {
 }
 
 // 안드로이드 태블릿(학교): 화면을 만지면 주소창·아래 단추 없이 꽉 채운다(브라우저 규칙상 손이 닿아야 된다)
-if (SITE) document.addEventListener("touchend", function () {
+if (SITE && !window.DeckApp) document.addEventListener("touchend", function () {
   var el = document.documentElement;
   if (!el.requestFullscreen || document.fullscreenElement) return;
   var p = el.requestFullscreen();
