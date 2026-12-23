@@ -551,9 +551,9 @@ def front_window():
 OPENED = {}   # 버튼 → 그 버튼으로 열린 창들(누르기 전엔 없다가 누른 뒤 새로 보인 창)
 
 
-def app_windows(bid):
-    """그 버튼 앱의 보이는 창 목록(제목 있는 맨 위 창만)"""
-    procs, words = CLOSE_APP[bid]
+def app_windows(bid, spec=None):
+    """그 버튼 앱의 보이는 창 목록(제목 있는 맨 위 창만, 앞에 있는 것부터)"""
+    procs, words = spec or CLOSE_APP[bid]
     out = []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -574,7 +574,7 @@ def app_windows(bid):
         except Exception:
             return True
         if proc in procs and (not words or any(k in buf.value for k in words)) \
-                and (bid != "explorer" or cls.value == "CabinetWClass"):  # 탐색기는 폴더 창만(바탕화면·작업표시줄 제외)
+                and (proc != "explorer.exe" or cls.value == "CabinetWClass"):  # 탐색기는 폴더 창만(바탕화면·작업표시줄 제외)
             out.append(h)
         return True
     U32.EnumWindows(cb, 0)
@@ -591,9 +591,44 @@ def remember_new(bid, before):
             return
 
 
+def front_spec(bid):
+    """학교 버튼 → (프로세스 이름들, 창 제목에 들어갈 말). 실행 파일과 창 주인이 다르면 목록의 front 로 적는다."""
+    b = next((x for x in (SITE or {}).get("apps", []) if x["id"] == bid), None)
+    if not b or bid == "capture":
+        return None
+    if "front" in b:
+        return tuple(b["front"]["proc"]), b["front"].get("title")
+    if bid in CLOSE_APP and "run" not in b:
+        return CLOSE_APP[bid]
+    run = b.get("run") or b.get("exe") or ""
+    exe = run[0] if isinstance(run, list) else run
+    if exe.lower().endswith(".exe"):
+        return (Path(exe).name.lower(),), None
+    return (("explorer.exe",), (Path(year_path(run)).name,)) if run and "." not in Path(run).name else None
+
+
+def bring(bid, spec, before):
+    """누른 뒤 8초 동안 지켜보다 새로 뜬 창을 앞으로. 2초 안에 없으면(이미 켜진 프로그램) 있던 창을 먼저 꺼낸다."""
+    t0, raised = time.time(), False
+    while time.time() - t0 < 8:
+        time.sleep(0.3)
+        now = app_windows(bid, spec)
+        new = [h for h in now if h not in before]
+        if new or (now and not raised and time.time() - t0 > 2):
+            h, raised = (new or now)[0], True
+            for _ in range(3):
+                if U32.GetForegroundWindow() == h:
+                    break
+                to_front(h)
+            print(time.strftime("%H:%M:%S"), "앞으로:", bid, "새 창" if new else "있던 창", "됨" if U32.GetForegroundWindow() == h else "안 됨")
+            if new:
+                return
+
+
 def to_front(h):
     press(0x12)                      # Alt 를 한 번 눌러 두면 뒤에서도 창을 앞으로 올릴 수 있다(윈도우 규칙)
-    U32.ShowWindow(h, 9)             # 최소화돼 있으면 되살림
+    if U32.IsIconic(h):
+        U32.ShowWindow(h, 9)         # 최소화돼 있을 때만 되살림(최대화한 창이 줄어들지 않게)
     U32.SetForegroundWindow(h)
     time.sleep(0.25)
 
@@ -962,7 +997,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {"ok": 1, "closed": 1, "awake": AWAKE["on"]})
                 bid = q.get("id", "")
                 before = app_windows(bid) if bid in CLOSE_APP else None
+                spec = front_spec(bid)
+                seen = app_windows(bid, spec) if spec else None
                 f()
+                if spec:
+                    threading.Thread(target=bring, args=(bid, spec, seen), daemon=True).start()
                 if before is not None:
                     threading.Thread(target=remember_new, args=(bid, before), daemon=True).start()
             except Exception as e:
