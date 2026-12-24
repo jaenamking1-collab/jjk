@@ -78,7 +78,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
-  '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike'
 ];
 
@@ -10567,6 +10567,65 @@ function syncDivYield(arg) {
     pr.setProperty('DIVYIELD_SIG', sig);
     if (bad.length) sendKakaoMemo('[배당률] 자산 시트 확인 필요 ' + bad.length + '곳: ' + bad.slice(0, 3).join(', '));
   }
+}
+
+// ── 분배금 탭에 새해 칸 넣기 (2026-12-24 사용자 승인으로 2027년에 처음 씀) ──────────────────
+// 새해 묶음을 G열 앞에 17열(1~12월·합계·T·U·계좌 합·빈 열) 넣는다. 지난해 묶음은 그대로 오른쪽으로 밀린다.
+// ⚠️ T·U 수식은 '수량스냅' 의 **같은 열 위치**(COLUMN())를 본다 → 두 탭을 같이 밀어야 한다.
+// 순서: 파일 사본 → 넣기 → 지난 칸 값 전부 대조(다르면 넣은 열을 지워 되돌림). 이미 있으면 아무것도 안 한다(여러 번 불러도 같음).
+// arg = '2027' 실제 · '2027:test' 사본을 만들어 그 사본에만 넣어 본다. 로그엔 건수만.
+function addDivYear(arg) {
+  const [ys, mode] = String(arg || '').split(':').map(x => x.trim()), W = 17, C = 7;
+  if (!/^20\d{2}$/.test(ys) || (mode && mode !== 'test')) throw new Error('arg 형식: 2027 또는 2027:test');
+  const real = SpreadsheetApp.openById(ASSET_SHEET_ID), pr = PropertiesService.getScriptProperties();
+  const has = b => _yearBlockStart(false, b.getSheetByName('분배금').getDataRange().getValues(), +ys) >= 0;
+  if (has(real)) { console.log(ys + '년 칸이 이미 있음 — 안 함'); return; }
+  if (_yearBlockStart(false, real.getSheetByName('분배금').getDataRange().getValues(), +ys - 1) !== C - 1) throw new Error('G열이 ' + (+ys - 1) + '년 1월이 아님');
+  if (mode) {                                               // maint 가 재시도해도 사본을 또 만들지 않는다
+    try { const o = SpreadsheetApp.openById(pr.getProperty('DIVYEAR_TEST')); if (has(o)) { console.log('시험 사본 이미 있음 ' + o.getId()); return; } } catch (e) {}
+  }
+  const cp = real.copy('자산 ' + (mode ? '시험' : '백업') + ' (' + ys + '년 칸 넣기 전 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HHmm') + ')');
+  console.log((mode ? '시험' : '백업') + ' 사본 ' + cp.getId());
+  if (mode) pr.setProperty('DIVYEAR_TEST', cp.getId());
+  const ss = mode ? cp : real, sh = ss.getSheetByName('분배금'), snap = ss.getSheetByName('수량스냅');
+  const n = sh.getLastRow(), oldW = sh.getLastColumn() - C + 1;
+  const before = sh.getRange(1, C, n, oldW).getValues(), snB = snap.getDataRange().getValues();
+  const fR = sh.getRange(5, 6, n - 4, 1), fOld = fR.getFormulas();
+  const undo = why => {
+    sh.deleteColumns(C, W); snap.deleteColumns(C, W);
+    fOld.forEach((f, i) => { if (f[0]) sh.getRange(i + 5, 6).setFormula(f[0]); });
+    throw new Error('되돌림: ' + why);
+  };
+  sh.insertColumnsBefore(C, W); snap.insertColumnsBefore(C, W);
+  try {
+    // 지난해 묶음(계좌 합까지 16열)을 통째로 베껴 수식·서식·병합·색 규칙을 가져온 뒤, 금액·환율·메모만 비운다
+    sh.getRange(1, C + W, n, W - 1).copyTo(sh.getRange(1, C, n, W - 1));
+    for (let k = 0; k < W; k++) sh.setColumnWidth(C + k, sh.getColumnWidth(C + W + k));
+    sh.getRange(4, C, n - 3, 12).clearContent().clearNote();
+    sh.getRange(1, C).setValue(ys + '년');
+    // 왼쪽 끝을 넘어가 참조가 깨진 수식(#REF!)은 새 칸에 안 남긴다 — 계좌 합 열 머리, 67행의 옛 배당률 수식
+    sh.getRange(1, C, n, W - 1).getFormulas().forEach((r, i) => r.forEach((f, j) => { if (/#REF!/.test(f)) sh.getRange(i + 1, C + j).clearContent(); }));
+    // F열 '평가금액-배당금' 은 해마다의 합계를 전부 더한다 → 새해 합계(S열)도 더하게
+    let fN = 0;
+    sh.getRange(5, 6, n - 4, 1).getFormulas().forEach((f, i) => { const r = i + 5, g = f[0].replace(/\((AJ\d+(?:\+[A-Z]+\d+)*)\)/, '(S' + r + '+$1)');
+      if (f[0] && g !== f[0]) { sh.getRange(r, 6).setFormula(g); fN++; } });
+    SpreadsheetApp.flush();
+    const after = sh.getRange(1, C + W, n, oldW).getValues(), snA = snap.getDataRange().getValues();
+    let same = 0, near = 0; const bad = [];
+    before.forEach((r, i) => r.forEach((x, j) => { const y = after[i][j];
+      if (String(x) === String(y)) { if (x !== '') same++; return; }
+      if (typeof x === 'number' && typeof y === 'number' && Math.abs(x - y) <= Math.abs(x) * 0.01) { near++; return; }   // 환율·주가가 그 사이 바뀐 수식 칸
+      bad.push(sh.getRange(i + 1, C + W + j).getA1Notation()); }));
+    // 손으로 넣은 월 금액 칸은 1원도 달라지면 안 된다
+    let cells = 0; const money = [];
+    _monthCols(false, after).forEach(c => { for (let i = 4; i < n; i++) { if (before[i][c] !== '') cells++; if (String(before[i][c]) !== String(after[i][c])) money.push(i + 1); } });
+    const snBad = snB.some((r, i) => r.some((x, j) => String(x) !== String(j < C - 1 ? snA[i][j] : snA[i][j + W])));
+    console.log('지난 칸 대조: 같음 ' + same + ' · 시세 때문에 조금 다름 ' + near + ' · 다름 ' + bad.length + (bad.length ? ' (' + bad.slice(0, 10).join(', ') + ')' : ''));
+    console.log('월 금액 칸 ' + cells + '개 중 다름 ' + money.length + ' · 수량스냅 ' + (snBad ? '다름' : '같음') + ' · F열 수식 ' + fN + '줄');
+    if (money.length || snBad || bad.length || !cells) undo('지난 칸 값이 달라짐');
+    if (sh.getRange(5, C, n - 4, 12).getValues().some(r => r.some(x => x !== ''))) undo('새 칸이 비어 있지 않음');
+  } catch (e) { if (/^되돌림/.test(e.message)) throw e; undo(e.message); }
+  console.log(ys + '년 칸 넣음' + (mode ? '(시험 사본에만)' : ''));
 }
 
 // 지난 연도 블록의 빈 칸을 앱 기록으로 채운다(2026-10-19). 되살린 판 종목 줄엔 올해 금액만 넣어 2025 칸이 비어 있었다.
