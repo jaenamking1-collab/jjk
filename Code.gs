@@ -2809,13 +2809,14 @@ function _kindFill(source, r) {
     // 통째로 실패했을 땐 저장해 둔 회차를 바탕으로 본다 — 한 번 접속 실패로 분배율까지 있는 자료를 공시로 바꾸지 않게.
     const empty = !items.length;
     if (empty && source !== 'plus') { const sc = readDistCache(source); items = ((sc && sc.payload && sc.payload.items) || []).filter(it => !it.hist); }
+    const base = items;   // 공시로 채우기 전 것 — 방금 채운 회차와 견주지 않게
     ['월중', '월말'].forEach(c => {
       const cur = items.filter(it => it.cycle === c && !it.hist), kr = _kindPick(source, c, cur.length);
       if (!kr) return;
       const have = cur.map(it => ymd((it.sched || {})['기준일'], kr.std)).sort().pop() || '';
       if (have > kr.std) return;
       // 이 회차가 결과에 없어도 다른 회차가 더 새것이면 지난 회차다 — 이력(attachDistHistory)이 붙인다. 채우면 '대체 자료'로 잘못 알린다(HANARO 는 최신 회차만 준다).
-      if (!cur.length && items.some(it => !it.hist && ymd((it.sched || {})['기준일'], kr.std) >= kr.std)) return;
+      if (!cur.length && base.some(it => !it.hist && ymd((it.sched || {})['기준일'], kr.std) >= kr.std)) return;
       const d = new Date(Number(kr.std.slice(0, 4)), Number(kr.std.slice(4, 6)) - 1, Number(kr.std.slice(6, 8)));
       do { d.setDate(d.getDate() - 1); } while (_isOffDay(d));
       const sched = { '공시일': ko(kr.pub), '분배락일': (d.getMonth() + 1) + '월 ' + d.getDate() + '일', '기준일': ko(kr.record), '지급일': ko(kr.pay) };
