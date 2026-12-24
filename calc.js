@@ -225,6 +225,78 @@ const Calc = (() => {
         : pc(a.v, a.invest) - pc(b.v, b.invest)));
   }
 
+  // ── 언제 팔면 이번 분배금까지 받나 (정리 우선, 2026-12-24 사용자: "월중 월말 배당시기를 알려줘야 해") ──
+  // 분배락일(= 기준일 직전 영업일)부터는 팔아도 그 회차 분배금을 받는다. 그 전날까지 팔면 못 받는다.
+  // 공지(getDistributionAll)에 날짜가 있으면 그것, 없으면 규칙(월중 15일·월말 말일, 휴장이면 직전 영업일)으로 '예정'.
+  // 규칙은 portfolio.html distPlanner 와 같다. 휴장일 표도 같은 표다(calc_test 가 서로 같은지 본다).
+  const HOLIDAYS = {
+    '2026-1-1':'신정',      '2026-2-16':'설날',    '2026-2-17':'설날',   '2026-2-18':'설날',
+    '2026-3-2':'삼일절(대체)', '2026-5-1':'근로자의날', '2026-5-5':'어린이날',
+    '2026-5-25':'부처님오신날(대체)', '2026-6-3':'지방선거일', '2026-6-6':'현충일',
+    '2026-7-17':'제헌절',   '2026-8-17':'광복절(대체)',
+    '2026-9-24':'추석',     '2026-9-25':'추석',    '2026-9-26':'추석',
+    '2026-10-5':'개천절(대체)', '2026-10-9':'한글날', '2026-12-25':'성탄절', '2026-12-31':'연말휴장',
+    '2027-1-1':'신정',      '2027-2-6':'설날',     '2027-2-8':'설날',    '2027-2-9':'설날(대체)',
+    '2027-3-1':'삼일절',    '2027-5-5':'어린이날', '2027-5-13':'부처님오신날',
+    '2027-6-6':'현충일',    '2027-7-19':'제헌절(대체)', '2027-8-16':'광복절(대체)',
+    '2027-9-14':'추석',     '2027-9-15':'추석',    '2027-9-16':'추석',
+    '2027-10-4':'개천절(대체)', '2027-10-11':'한글날(대체)', '2027-12-25':'성탄절',
+    '2027-12-27':'성탄절(대체)', '2027-12-31':'연말휴장'
+  };
+  const US_EX = { JEPQ:'1~3일', SPYI:'16~22일', AGNC:'27~31일' };   // 야후 배당락일 최근 8회 실측(2026-09-27, Code.gs _fixCyclesOnce)
+  const CYC_COLOR = { '월초':['#fdba74','#7c2d12'], '월중':['#a5f3fc','#155e75'], '월말':['#c4b5fd','#4c1d95'] };
+  const offDay = d => d.getDay() === 0 || d.getDay() === 6 || !!HOLIDAYS[d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()];
+  function prevBiz(d) { const x = new Date(d); do { x.setDate(x.getDate() - 1); } while (offDay(x)); return x; }
+  const tkKey = t => { t = String(t || '').trim().toUpperCase(); return /^\d{1,5}$/.test(t) ? t.padStart(6, '0') : t; };
+  // getDistributionAll 의 sources → { 티커: [일정…] }
+  function distScheds(sources) {
+    const out = {};
+    Object.values(sources || {}).forEach(src => ((src && src.items) || []).forEach(it => {
+      const s = it.sched && Object.keys(it.sched).length ? it.sched : src.schedule;
+      if (it.ticker && s) (out[tkKey(it.ticker)] = out[tkKey(it.ticker)] || []).push(s);
+    }));
+    return out;
+  }
+  function sellTiming(h, scheds, now) {
+    now = now || new Date();
+    const Y = now.getFullYear(), M = now.getMonth(), today = new Date(Y, M, now.getDate()), DAY = 86400000;
+    const label = (h.div_cycle || '').split('|')[0], usd = h.currency === 'USD', tk = tkKey(h.ticker);
+    const day = s => {   // '12월 15일'·'12/15' → 날짜. 연도가 없어 오늘과 가까운 해로 본다
+      const m = String(s || '').match(/(\d{1,2})\s*[월\/.]\s*(\d{1,2})/);
+      if (!m) return null;
+      const mo = +m[1] - 1;
+      return new Date(mo - M > 6 ? Y - 1 : M - mo > 6 ? Y + 1 : Y, mo, +m[2]);
+    };
+    const cycOf = b => b.getDate() <= 20 ? '월중' : '월말';
+    const rounds = {};
+    (usd ? [] : (scheds && scheds[tk]) || []).forEach(s => {
+      const base = day(s['기준일']);
+      if (base) rounds[base.getFullYear() + '-' + base.getMonth() + cycOf(base)] = { base, ex: day(s['분배락일']) || prevBiz(base), notice: true };
+    });
+    const latest = Object.values(rounds).sort((a, b) => b.base - a.base)[0];
+    const cyc = latest && /^월/.test(label || '월') ? cycOf(latest.base) : label;   // 공지가 라벨보다 맞다
+    if (!usd && (cyc === '월중' || cyc === '월말')) for (let i = -1; i <= 2; i++) {
+      const base = cyc === '월중' ? new Date(Y, M + i, 15) : new Date(Y, M + i + 1, 0);
+      const k = base.getFullYear() + '-' + base.getMonth() + cyc;
+      while (offDay(base)) base.setDate(base.getDate() - 1);
+      if (!rounds[k]) rounds[k] = { base, ex: prevBiz(base), notice: false };
+    }
+    const all = Object.values(rounds).sort((a, b) => a.ex - b.ex);
+    const next = all.find(r => r.ex >= today), past = all.filter(r => r.ex < today).pop();
+    const md = d => (d.getMonth() + 1) + '/' + d.getDate() + '(' + '일월화수목금토'[d.getDay()] + ')', mon = r => (r.base.getMonth() + 1) + '월분';
+    const out = { cyc: cyc || '-', color: CYC_COLOR[cyc] || ['#eef2ff', '#4f46e5'], ex: next ? next.ex : null, now: false, main: '', sub: '' };
+    if (past && today - past.ex <= 7 * DAY) {   // 막 지나 이번 분배금은 이미 내 것 — 지금이 팔 때
+      out.now = true; out.main = '지금 팔아도 받음'; out.sub = mon(past) + ' 확정(락일 ' + md(past.ex) + ')' + (next ? ' · 다음 ' + md(next.ex) : '');
+    } else if (next) {
+      const left = Math.round((next.ex - today) / DAY);
+      out.now = !left; out.main = (left ? md(next.ex) : '오늘') + '부터 팔기'; out.sub = mon(next) + ' 받음' + (left ? ' · ' + left + '일 뒤' : '') + (next.notice ? '' : ' · 예정');
+    } else if (usd && US_EX[tk]) { out.main = '매달 ' + US_EX[tk] + '쯤 배당락'; out.sub = '정확한 날은 공시 확인'; }
+    else if (cyc === '무배당') { out.main = '언제든'; out.sub = '배당 없음'; }
+    else if (cyc === '주배당') { out.main = '매주 배당락'; out.sub = '정확한 날은 공시 확인'; }
+    else { out.main = '날짜 모름'; out.sub = '배당락일 공시 확인'; }
+    return out;
+  }
+
   // 성적표·계좌 그래프의 기준일 — PC(portfolio.html)와 폰(m.html) 계좌 그래프가 같은 날을 쓰게 여기 하나만 둔다(2026-12-16).
   // ⚠️ 거래내역을 새로 받아 두 시트를 다시 만들면 이 날짜를 그 거래내역의 마지막 날로 바꾼다.
   const SCORECARD_ASOF = '2026-09-28';
@@ -232,7 +304,7 @@ const Calc = (() => {
   // 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙 9/30, 재남 키움 일반 SCHD 9/29 입금).
   const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09', '1780296953100|2026-09']);
 
-  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort,
+  return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort, distScheds, sellTiming, HOLIDAYS,
            SCORECARD_ASOF, SCORECARD_LATE_PAID };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용

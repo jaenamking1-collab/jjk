@@ -16,7 +16,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- SheetJS(약 900KB)는 엑셀 탭에서만 쓴다. head 에서 동기 로드하면 그동안 첫 화면이
      통째로 멈춘다 → defer. 순서는 지켜지고 DOMContentLoaded 전에 실행되므로 탭 진입 시엔 준비돼 있다. -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="calc.js?v=8"></script>
+<script src="calc.js?v=9"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -1787,6 +1787,8 @@ async function loadCleanup() {
     box._rows = Calc.cleanupSort(rows);
     box._at = new Date();
     renderCleanup();
+    // 공지 일정은 느려서 나중에 채운다 — 못 받으면 규칙으로 계산한 '예정' 날짜가 그대로 남는다
+    if (!box._scheds) api({ action:'getDistributionAll' }).then(d => { box._scheds = Calc.distScheds(d && d.sources); renderCleanup(); }).catch(() => {});
   } catch (e) { box.innerHTML = '<div style="color:var(--text3);padding:12px">⚠️ 정리 우선을 못 불러왔습니다 — ' + e + '</div>'; }
 }
 function renderCleanup() {
@@ -1799,7 +1801,8 @@ function renderCleanup() {
   const t = box._at ? String(box._at.getHours()).padStart(2, '0') + ':' + String(box._at.getMinutes()).padStart(2, '0') : '';
   let last = 0;
   const body = rows.map(r => {
-    const hd = r.g !== last ? (last = r.g, `<tr><td colspan="7" style="padding:10px 6px 4px;font-weight:700;color:${CLEANUP_G[r.g][1]}">${CLEANUP_G[r.g][0]} <span style="font-weight:400;font-size:12px;color:var(--text)">· ${CLEANUP_G[r.g][2]} · ${n(r.g)}종목</span></td></tr>`) : '';
+    const hd = r.g !== last ? (last = r.g, `<tr><td colspan="8" style="padding:10px 6px 4px;font-weight:700;color:${CLEANUP_G[r.g][1]}">${CLEANUP_G[r.g][0]} <span style="font-weight:400;font-size:12px;color:var(--text)">· ${CLEANUP_G[r.g][2]} · ${n(r.g)}종목</span></td></tr>`) : '';
+    const s = Calc.sellTiming(r.h, box._scheds);
     const wait = r.v >= 0 ? '본전 넘음' : r.months ? `약 ${r.months}개월` : '<span style="color:var(--text3)">분배 기록 없음</span>';
     return hd + `<tr style="border-bottom:1px solid var(--border)">
       <td style="padding:6px">${perfTag(r.p)}</td>
@@ -1808,15 +1811,16 @@ function renderCleanup() {
       <td style="padding:6px;text-align:right;font-family:var(--mono)">${Math.round(r.value).toLocaleString()}</td>
       <td style="padding:6px;text-align:right">${money(r.pl, r.invest)}</td>
       <td style="padding:6px;text-align:right">${money(r.v, r.invest)}</td>
-      <td style="padding:6px;text-align:right;font-size:12px">${wait}</td></tr>`;
+      <td style="padding:6px;text-align:right;font-size:12px">${wait}</td>
+      <td style="padding:6px;font-size:12px;white-space:nowrap"><span style="font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:${s.color[0]};color:${s.color[1]}">${s.cyc}</span> <b${s.now ? ' style="color:#b42318"' : ''}>${s.main}</b><div style="font-size:11px;margin-top:2px">${s.sub}</div></td></tr>`;
   }).join('');
   box.innerHTML = `<div style="font-size:12px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap">
-      <span>월별 성과 <b>주의·경고</b> 또는 분배 판정 <b>교체 후보·제살깎기</b> 종목 중 분배금까지 치면 본전을 넘은 것부터 — 손해 없이 먼저 정리할 순서</span>
+      <span>월별 성과 <b>주의·경고</b> 또는 분배 판정 <b>교체 후보·제살깎기</b> 종목 중 분배금까지 치면 본전을 넘은 것부터 — 손해 없이 먼저 정리할 순서<br><b>배당 시기</b>: 분배락일(기준일 바로 앞 영업일)부터는 팔아도 그 회차 분배금을 받습니다. 그날은 분배금만큼 가격이 내려서 시작합니다</span>
       <span style="margin-left:auto">계산 ${t} · <a href="#" onclick="loadCleanup();return false">다시 계산</a></span></div>
     <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="border-bottom:2px solid var(--border);text-align:left">
       <th style="padding:6px">성과</th><th style="padding:6px">종목</th><th style="padding:6px">계좌</th><th style="padding:6px;text-align:right">평가금</th>
-      <th style="padding:6px;text-align:right">손익</th><th style="padding:6px;text-align:right">평가+분배</th><th style="padding:6px;text-align:right">본전까지</th></tr></thead>
-    <tbody>${body || '<tr><td colspan="7" style="padding:12px">보유 종목이 없습니다.</td></tr>'}</tbody></table>`;
+      <th style="padding:6px;text-align:right">손익</th><th style="padding:6px;text-align:right">평가+분배</th><th style="padding:6px;text-align:right">본전까지</th><th style="padding:6px">배당 시기</th></tr></thead>
+    <tbody>${body || '<tr><td colspan="8" style="padding:12px">보유 종목이 없습니다.</td></tr>'}</tbody></table>`;
 }
 
 // ── 월별 성과 (종목관리 > 월별 성과) ─────────────────────────────

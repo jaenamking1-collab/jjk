@@ -89,6 +89,30 @@ if (process.argv.includes('--update')) {
   if (s !== 'best1,best2,plus,wait,keep') bad('정리 우선 순서가 틀렸다: ' + s);
 }
 
+// 정리 우선 '배당 시기'(2026-12-24) — 분배락일부터 팔면 그 회차 분배금을 받는다
+{
+  const T = (cyc, sch, now, x) => Calc.sellTiming(Object.assign({ ticker:'475080', currency:'KRW', div_cycle:cyc }, x), sch ? { '475080':sch } : null, now);
+  const is = (r, main, sub, w) => { if (r.main !== main || r.sub !== sub) bad('배당 시기 ' + w + ': ' + r.main + ' / ' + r.sub); };
+  const d24 = new Date(2026, 11, 24, 15);
+  is(T('월말|IT', null, d24), '12/29(화)부터 팔기', '12월분 받음 · 5일 뒤 · 예정', '월말(연말휴장)');
+  is(T('월말', [{ '기준일':'12월 30일', '분배락일':'12월 29일' }], d24), '12/29(화)부터 팔기', '12월분 받음 · 5일 뒤', '월말 공지');
+  is(T('월중', [{ '기준일':'12/15' }], d24), '1/14(목)부터 팔기', '1월분 받음 · 21일 뒤 · 예정', '월중 해 넘김');
+  is(T('월중', null, new Date(2026, 11, 14, 9)), '오늘부터 팔기', '12월분 받음 · 예정', '락일 당일');
+  is(T('월중', null, new Date(2026, 11, 16)), '지금 팔아도 받음', '12월분 확정(락일 12/14(월)) · 다음 1/14(목)', '락일 직후');
+  is(T('월말', null, new Date(2027, 0, 4)), '지금 팔아도 받음', '12월분 확정(락일 12/29(화)) · 다음 1/28(목)', '새해');
+  is(T('월말', null, d24, { ticker:'AGNC', currency:'USD' }), '매달 27~31일쯤 배당락', '정확한 날은 공시 확인', '달러');
+  is(T('분기배당', null, d24), '날짜 모름', '배당락일 공시 확인', '분기');
+  // 실제 공지(공개 예비본) 모양을 읽을 수 있는가
+  const dist = JSON.parse(fs.readFileSync(path.join(root, 'dist_snapshot.txt'), 'utf8')).dist;
+  if (!Object.keys(Calc.distScheds(dist)).length) bad('공지에서 배당 시기를 하나도 못 읽었다');
+  // 휴장일 표 네 곳이 같은가
+  [['portfolio.html', 'HOLIDAYS'], ['dist_notice.html', 'HOLIDAYS'], ['Code.gs', 'KR_HOLIDAYS']].forEach(([f, n]) => {
+    const t = new Function('return ' + fs.readFileSync(path.join(root, f), 'utf8').match(new RegExp('const ' + n + ' = (\\{[\\s\\S]*?\\n\\});'))[1])();
+    const k = o => JSON.stringify(Object.keys(o).sort());
+    if (k(t) !== k(Calc.HOLIDAYS)) bad('휴장일 표가 calc.js 와 다르다: ' + f);
+  });
+}
+
 // ② 화면 파일 구조
 ['portfolio.html', 'm.html'].forEach(f => {
   const src = fs.readFileSync(path.join(root, f), 'utf8');
