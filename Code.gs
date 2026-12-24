@@ -10582,11 +10582,11 @@ function addDivYear(arg) {
   if (has(real)) { console.log(ys + '년 칸이 이미 있음 — 안 함'); return; }
   if (_yearBlockStart(false, real.getSheetByName('분배금').getDataRange().getValues(), +ys - 1) !== C - 1) throw new Error('G열이 ' + (+ys - 1) + '년 1월이 아님');
   if (mode) {                                               // maint 가 재시도해도 사본을 또 만들지 않는다
-    try { const o = SpreadsheetApp.openById(pr.getProperty('DIVYEAR_TEST')); if (has(o)) { console.log('시험 사본 이미 있음 ' + o.getId()); return; } } catch (e) {}
+    try { const [id, at] = String(pr.getProperty('DIVYEAR_TEST')).split('|'), o = Date.now() - at < 6e5 && SpreadsheetApp.openById(id); if (o && has(o)) { console.log('시험 사본 이미 있음 ' + o.getId()); return; } } catch (e) {}
   }
   const cp = real.copy('자산 ' + (mode ? '시험' : '백업') + ' (' + ys + '년 칸 넣기 전 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HHmm') + ')');
   console.log((mode ? '시험' : '백업') + ' 사본 ' + cp.getId());
-  if (mode) pr.setProperty('DIVYEAR_TEST', cp.getId());
+  if (mode) pr.setProperty('DIVYEAR_TEST', cp.getId() + '|' + Date.now());
   const ss = mode ? cp : real, sh = ss.getSheetByName('분배금'), snap = ss.getSheetByName('수량스냅');
   const n = sh.getLastRow(), oldW = sh.getLastColumn() - C + 1;
   const before = sh.getRange(1, C, n, oldW).getValues(), snB = snap.getDataRange().getValues();
@@ -10603,6 +10603,9 @@ function addDivYear(arg) {
     for (let k = 0; k < W; k++) sh.setColumnWidth(C + k, sh.getColumnWidth(C + W + k));
     sh.getRange(4, C, n - 3, 12).clearContent().clearNote();
     sh.getRange(1, C).setValue(ys + '년');
+    // 지난해 칸엔 회차 색이 직접 칠해져 있어 그대로 두면 빈 칸이 입력한 것처럼 보인다 → 지운다(값을 넣으면 색 규칙이 칠한다). 배당 없는 줄의 회색·검정은 둔다.
+    const mb = sh.getRange(5, C, n - 4, 12), cyc = sh.getRange(5, 4, n - 4, 1).getValues();
+    mb.setBackgrounds(mb.getBackgrounds().map((b, i) => /^(무배당|디폴트)$/.test(String(cyc[i][0]).trim()) ? b : b.map(() => null)));
     // 왼쪽 끝을 넘어가 참조가 깨진 수식(#REF!)은 새 칸에 안 남긴다 — 계좌 합 열 머리, 67행의 옛 배당률 수식
     sh.getRange(1, C, n, W - 1).getFormulas().forEach((r, i) => r.forEach((f, j) => { if (/#REF!/.test(f)) sh.getRange(i + 1, C + j).clearContent(); }));
     // F열 '평가금액-배당금' 은 해마다의 합계를 전부 더한다 → 새해 합계(S열)도 더하게
