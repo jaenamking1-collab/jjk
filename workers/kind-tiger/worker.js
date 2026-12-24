@@ -81,7 +81,7 @@ async function build(brand, days) {
       // 제목은 각 운용사 홈페이지 공지 제목 모양을 따른다(서버가 제목의 '월말/중순/월중' 글자로 회차를 가른다).
       title: !rec ? brand + ' ETF 분배금 지급 안내'
         : brand === 'PLUS' ? `PLUS ETF ${mo}월 분배금 공지(${d <= 20 ? '월중' : '월말'})`
-        : `TIGER ETF ${y}년 ${mo}월${cyc} 분배금 지급 안내`,
+        : `${brand} ETF ${y}년 ${mo}월${cyc} 분배금 지급 안내`,
       date: g.time.slice(0, 10).replace(/-/g, '.'),
       time: g.time, url, acptNo: g.acptNo, listed: g.count, record: rec,
       pay: dr.length ? dr[0].pay : '', rows: dr
@@ -94,7 +94,8 @@ export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url);
     // /tiger (2026-11-05) · /plus (2026-11-11: 한화 사이트가 구글 서버에서 안 열리고 PC 도 꺼져 있을 때의 예비 길)
-    const brand = { '/tiger': 'TIGER', '/plus': 'PLUS' }[u.pathname];
+    // 2026-12-24: 나머지 6곳도(사용자 결정) — 운용사 공지에서 회차·날짜를 못 읽을 때의 보충용
+    const brand = { '/tiger': 'TIGER', '/plus': 'PLUS', '/kodex': 'KODEX', '/ace': 'ACE', '/rise': 'RISE', '/sol': 'SOL', '/hanaro': 'HANARO', '/kiwoom': 'KIWOOM' }[u.pathname];
     if (!brand) return new Response('not found', { status: 404 });
     const days = Math.min(Math.max(Number(u.searchParams.get('days')) || 45, 1), 120);
     const key = new Request('https://cache.local' + u.pathname + '?days=' + days);
