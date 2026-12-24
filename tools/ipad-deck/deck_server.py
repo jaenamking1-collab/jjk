@@ -752,13 +752,28 @@ def update_loop():
 LOCK = {"t": 0, "on": False}
 
 
+def session_locked():
+    """윈도우가 알려 주는 이 로그인의 잠금 상태. (LogonUI.exe 는 비밀번호 칸이 떠야 생겨서 잠긴 동안을 놓쳤다, 2026-12-24)"""
+    wts = ctypes.WinDLL("wtsapi32")
+    buf, n = ctypes.c_void_p(), ctypes.c_ulong()
+    if not wts.WTSQuerySessionInformationW(None, -1, 25, ctypes.byref(buf), ctypes.byref(n)):   # 25 = WTSSessionInfoEx
+        raise ctypes.WinError()
+    try:
+        return ctypes.c_long.from_address(buf.value + 16).value == 0      # SessionFlags: 0 잠김, 1 풀림
+    finally:
+        wts.WTSFreeMemory(buf)
+
+
 def pc_locked():
-    if time.time() - LOCK["t"] > 5:
+    if time.time() - LOCK["t"] > 2:
         LOCK["t"] = time.time()
         try:
-            LOCK["on"] = any((p.info["name"] or "").lower() == "logonui.exe" for p in psutil.process_iter(["name"]))
+            on = session_locked()
         except Exception:
-            LOCK["on"] = False
+            on = False
+        if on != LOCK["on"]:
+            print(time.strftime("%H:%M:%S"), "PC 잠김" if on else "PC 잠금 풀림")
+        LOCK["on"] = on
     return LOCK["on"]
 
 
