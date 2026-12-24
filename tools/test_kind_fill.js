@@ -55,6 +55,10 @@ const fail = { items: [], error: 'timeout' }, mid = { ticker: 'M', amount: 1, cy
 assert.strictEqual(fill('hanaro', fail, [nov], k29.items), fail);
 r = fill('hanaro', fail, [dec], k29.items.concat(mid));
 assert.strictEqual(r.items.length, 23); assert.ok(r.items.some(x => x.ticker === 'M'));
+// HANARO: 12월 월중만 주는 결과에 지난 11월 월말 공시를 끼워 넣지 않는다. 반대로 월말만 있고 더 새 월중이 나왔으면 채운다
+const han = { success: true, schedule: {}, items: [mid] };
+assert.strictEqual(fill('hanaro', han, [nov]), han);
+assert.strictEqual(fill('hanaro', { success: true, schedule: {}, items: k29.items.slice(0, 3) }, [R('2026-12-15', '2026-12-11', '2026-12-17', 2)])._fallback, 'kind');
 
 // ⑨ 대체 자료 알림: 두 번 연속일 때 한 번만, 원본으로 두 번 연속 돌아온 뒤 또 넘어가면 다시
 const step = new Function(cut('function _fbStep', '\n// 6개 운용사 파싱 후') + '\nreturn _fbStep;')();
