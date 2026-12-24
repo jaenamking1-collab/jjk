@@ -29,7 +29,7 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 
 `getSheetData` / `getDivSheetData` return the raw Google Sheet contents used by the **sync** features to diff against app data before applying changes.
 
-**해 넘김**(2026-12-24): 자산 시트 '분배금' 탭은 해마다 'YYYY년' 칸 묶음이 있어야 한다. 올해 칸이 없으면 `getDivSheetData` 는 지난해 칸을 대신 읽지 않고 오류를 주고, `_divSheetVsApp` 이 한 번 알린다. 연도 없는 '12월' 같은 자료를 묶을 땐 키에 해를 붙인다. 시험: `node tools/test_newyear.js`. `tools/test_*.js`·`*_test.js` 는 푸시 때 `calc-test.yml` 이 전부 돌린다 — 코드를 바꾸면 시험도 같이 고친다.
+**해 넘김**(2026-12-24): 자산 시트 '분배금' 탭은 해마다 'YYYY년' 칸 묶음이 있어야 한다. 올해 칸이 없으면 `getDivSheetData` 는 지난해 칸을 대신 읽지 않고 오류를 주고, `_divSheetVsApp` 이 한 번 알린다. 연도 없는 '12월' 같은 자료를 묶을 땐 키에 해를 붙인다. 새해 칸은 maint `addDivYear`(arg `2028:test` 로 사본에서 먼저 → `2028`)로 넣고 `restoreDivCycleColors` 를 돌린다. T·U 수식이 '수량스냅' 의 같은 열 위치를 보므로 두 탭을 손으로 따로 밀지 않는다. 시험: `node tools/test_newyear.js`. `tools/test_*.js`·`*_test.js` 는 푸시 때 `calc-test.yml` 이 전부 돌린다 — 코드를 바꾸면 시험도 같이 고친다.
 
 ### Tabs (`showTab(name)` toggles `.page` elements)
 
