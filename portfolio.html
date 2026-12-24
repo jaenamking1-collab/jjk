@@ -5264,7 +5264,7 @@ const DIST_SOURCES = [
   { id:'plus',  name:'PLUS',  label:'한화자산운용',   color:'#7c3aed' },
   { id:'rise',  name:'RISE',  label:'KB자산운용',    color:'#b42318' },
   { id:'sol',   name:'SOL',   label:'신한자산운용',   color:'#0891b2' },
-  { id:'hanaro', name:'HANARO', label:'NH-Amundi자산운용', color:'#65a30d', onlyEnd:true },   // 월말만 분배(월중 없음) — 표에서 월중 줄을 뺀다
+  { id:'hanaro', name:'HANARO', label:'NH-Amundi자산운용', color:'#65a30d', onlyEnd:true },   // 월중 공지가 없는 달에만 월중 줄을 뺀다 — 있으면 그대로 보인다(2026-12-11 첫 월중 공지)
   { id:'kiwoom', name:'KIWOOM', label:'키움투자자산운용', color:'#db2777' }
 ];
 
@@ -6049,7 +6049,7 @@ function renderMasterCalendar(allData) {
       </tr></thead>
       <tbody>${rowsData.map(r => {
         // 공지 없는 회차도 줄은 유지(날짜만 비움) — 예: PLUS/RISE 7월 월말 미공지
-        const cycles = r.onlyEnd ? [['월말', r.end]] : [['월중', r.mid], ['월말', r.end]];
+        const cycles = (r.onlyEnd && !(r.mid.hasNotice && !r.mid.planned)) ? [['월말', r.end]] : [['월중', r.mid], ['월말', r.end]];
         return cycles.map(([label, m], i) => {
           const [bg, col] = CYC[label];
           const monLabel = selM + '월 ' + label; // 제목의 달과 항상 일치
@@ -7279,8 +7279,8 @@ function renderNotices() {
     const brand = rs => `<td class="nt-brand" rowspan="${rs}" style="box-shadow:inset 3px 0 0 ${color}; padding-left:5px; padding-right:1px"><b style="color:${color}">${name}</b>${fallback ? ` <span title="운용사 사이트 무응답 · ${savedAt || '이전'} 에 받아둔 내용">⚠️</span>` : ''}<div class="nt-label">${label}</div></td>`;
     // 응답은 왔는데 이번 달 공지가 아직 없는 것과, 못 받아온 것은 다른 상태다(2026-09-14 PLUS).
     if (!(items && items.length)) return `<tr class="nt-first">${brand(1)}<td colspan="2" class="${ok === false ? 'notice-err' : 'nt-none'}">${ok === false ? '운용사 사이트 응답 없음 — 확인 못 했습니다' : `${selM}월 공지 아직 없음`}</td></tr>`;
-    const onlyEnd = (DIST_SOURCES.find(x => x.id === id) || {}).onlyEnd;   // HANARO 는 월중이 없다
-    const lines = [...(onlyEnd ? [] : [lineHtml(picks[0], '월중')]), lineHtml(picks[1], '월말'), ...[picks[2], ...extra].filter(Boolean).map(n => lineHtml(n))];
+    const onlyEnd = (DIST_SOURCES.find(x => x.id === id) || {}).onlyEnd;   // 월중 공지가 없는 달에만 월중 줄을 뺀다(HANARO 는 2026-12 부터 월중도 분배)
+    const lines = [...(onlyEnd && !picks[0] ? [] : [lineHtml(picks[0], '월중')]), lineHtml(picks[1], '월말'), ...[picks[2], ...extra].filter(Boolean).map(n => lineHtml(n))];
     return lines.map((l, i) => `<tr${i ? '' : ` class="nt-first${lines.length === 1 ? ' nt-single' : ''}"`}>${i ? '' : brand(lines.length)}${l}</tr>`).join('');
   }).join('') + '</tbody></table>';
   fitNoticeToCal();

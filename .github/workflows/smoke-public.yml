@@ -93,6 +93,16 @@ jobs:
               return out; });
             ntRounds.filter(n => !nowRows.some(x => x.who === n.who && x.label.startsWith(n.label) && !/예정/.test(x.label)))
               .forEach(n => cellBad.push(`${n.who} ${n.label} 공지는 있는데 일정·종목 없음`));
+            // 받은 자료엔 있는데 두 표 어디에도 줄이 없는 회차(2026-12-24: HANARO 가 12/11 월중을 처음 냈는데
+            // '월말만 분배' 설정이 두 표에서 줄을 함께 빼, 서로 비교하는 위 검사로는 못 잡았다).
+            const dataRounds = await p.evaluate(() => { const o = {};
+              _distData.forEach(c => ((c.data && c.data.items) || []).forEach(it => { const s = it.sched || {}, d = parseDay(s['기준일'] || '');
+                if (d && /^월(중|말)$/.test(it.cycle || '')) o[c.name + '|' + d.m + '월 ' + it.cycle] = 1; }));
+              return Object.keys(o); });
+            const curMon = ((nowRows[0] || {}).label || '').split(' ')[0];
+            dataRounds.map(k => k.split('|')).filter(([w, l]) => l.startsWith(curMon + ' ')).forEach(([w, l]) => {
+              if (!nowRows.some(x => x.who === w && x.label.startsWith(l) && !/예정/.test(x.label))) cellBad.push(`${w} ${l} 자료는 있는데 일정 표에 줄 없음`);
+              if (!ntRounds.some(x => x.who === w && x.label === l)) cellBad.push(`${w} ${l} 자료는 있는데 공지 표에 줄 없음`); });
             try {
               await p.evaluate(() => schedShiftMonth(-1)); await p.waitForTimeout(1500);
               (await rowsOf()).filter(x => /예정/.test(x.label) || !fullV(x)).forEach(x => cellBad.push(`지난달 ${x.who} ${x.label} 빠짐(${x.dates.join(' ')})`));
