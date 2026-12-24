@@ -11,7 +11,8 @@ on:
     - cron: '23 * * * *'
   push:
     branches: [main]
-    paths: ['dist_notice.html']
+    # GitHub 예약이 거의 안 돈다(2026-12-23~24 이틀에 4번) → 집 탭이 낮 동안 매시 올리는 생존 표시에 맞춰 돈다.
+    paths: ['dist_notice.html', 'tab_alive.txt']
 
 permissions:
   contents: write
