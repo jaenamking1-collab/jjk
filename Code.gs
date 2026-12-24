@@ -2765,8 +2765,8 @@ function _kindRounds(path) {
     try {
       const r = UrlFetchApp.fetch('https://kind-tiger.distributionjn.workers.dev/' + path, { muteHttpExceptions: true });
       if (r.getResponseCode() !== 200) { mark('HTTP ' + r.getResponseCode() + ' ' + r.getContentText('UTF-8').slice(0, 80)); return []; }
-      const by = {};
-      (JSON.parse(r.getContentText('UTF-8')).items || []).filter(n => n.record && n.pay && (n.rows || []).length).forEach(n => {
+      const by = {}, res = JSON.parse(r.getContentText('UTF-8'));
+      (res.items || []).filter(n => n.record && n.pay && (n.rows || []).length).forEach(n => {
         const k = by[n.record] || (by[n.record] = { cycle: Number(n.record.slice(8, 10)) <= 20 ? '월중' : '월말', std: n.record.replace(/-/g, ''),
           pub: String(n.time).slice(0, 10), record: n.record, pay: n.pay, items: [] });
         n.rows.forEach(x => { if (!k.items.some(y => y.ticker === x.ticker)) k.items.push({ ticker: x.ticker, name: x.name, amount: x.amount }); });
@@ -2775,7 +2775,7 @@ function _kindRounds(path) {
       if (!list.length) { mark('회차 0건'); return []; }
       raw = JSON.stringify(list);
       cache.put(ck, raw, 1800);
-      mark('');
+      mark(res.stale ? '마지막 성공분(' + res.savedAt + ') 사용 — ' + String(res.error).slice(0, 80) : '');
     } catch (e) { mark(String(e).slice(0, 100)); return []; }
   }
   try { return JSON.parse(raw); } catch (e) { return []; }

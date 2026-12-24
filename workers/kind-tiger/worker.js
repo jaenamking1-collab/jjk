@@ -51,20 +51,25 @@ async function docUrl(acptNo) {
   return u;
 }
 
-// 원문 표: ISIN | 종목명 | 지급기준일 | 지급예정일 | 분배금(원). 다른 운용사 행도 섞여 있어 TIGER 만 고른다.
-async function docRows(url, brand) {
+// 원문 표: ISIN | 종목명 | 지급기준일 | 지급예정일 | 분배금(원). 한 문서에 여러 운용사가 섞여 있다(12/11 문서 하나에 ACE·SOL·KODEX).
+// 원문은 바뀌지 않으므로(정정은 새 접수번호) 전 종목을 읽어 KV 에 두고 다시 묻지 않는다.
+// 왜(2026-12-25): 8곳이 같은 문서를 따로 받자 KIND 가 403 으로 거절했다. 이제 30분에 운용사마다 목록 1번만 묻는다.
+async function docAll(acptNo, kv) {
+  const key = 'doc:' + acptNo;
+  const saved = kv && await kv.get(key, 'json');
+  if (saved) return saved;
+  const url = await docUrl(acptNo);
   const h = await text(url);
   const t = h.replace(/<[^>]+>/g, '|').replace(/&amp;|&#38;/g, '&').replace(/\s+/g, ' ').replace(/(\| ?)+/g, '|');
-  const out = [], re = /KR7(\w{6})\d{3}\|([^|]+)\|(\d{4}-\d\d-\d\d)\|(\d{4}-\d\d-\d\d)\|([\d,]+)\|/g;
+  const rows = [], re = /KR7(\w{6})\d{3}\|([^|]+)\|(\d{4}-\d\d-\d\d)\|(\d{4}-\d\d-\d\d)\|([\d,]+)\|/g;
   let m;
-  while ((m = re.exec(t))) {
-    const name = m[2].trim();
-    if (name.startsWith(brand)) out.push({ ticker: m[1], name, record: m[3], pay: m[4], amount: Number(m[5].replace(/,/g, '')) });
-  }
-  return out;
+  while ((m = re.exec(t))) rows.push({ ticker: m[1], name: m[2].trim(), record: m[3], pay: m[4], amount: Number(m[5].replace(/,/g, '')) });
+  const doc = { url, rows };
+  if (kv && rows.length) await kv.put(key, JSON.stringify(doc), { expirationTtl: 150 * 86400 });
+  return doc;
 }
 
-async function build(brand, days) {
+async function build(brand, days, kv) {
   const now = new Date(), from = ymd(new Date(now.getTime() - days * 86400e3)), to = ymd(now);
   const rows = await listRows(brand, from, to);
   const by = {};
@@ -72,8 +77,8 @@ async function build(brand, days) {
   const groups = Object.values(by).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
   const items = [];
   for (const g of groups) {
-    const url = await docUrl(g.acptNo);
-    const dr = await docRows(url, brand);
+    const { url, rows: all } = await docAll(g.acptNo, kv);
+    const dr = all.filter(x => x.name.startsWith(brand));
     const rec = dr.length ? dr[0].record : '';
     const [y, mo, d] = rec.split('-').map(Number);
     const cyc = d <= 20 ? ' 중순' : '말';   // 앱과 같은 규칙: 기준일 20일 이하 = 월중
@@ -104,13 +109,25 @@ export default {
       const hit = await caches.default.match(key);
       if (hit) return hit;
     }
-    try {
-      const body = JSON.stringify(await build(brand, days));
+    const kv = env && env.DOCS, lastKey = 'last:' + brand + ':' + days;
+    const send = body => {
       const res = new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'max-age=1800' } });
       ctx.waitUntil(caches.default.put(key, res.clone()));
       return res;
+    };
+    try {
+      const d = await build(brand, days, kv);
+      if (kv && d.items.length) {   // 마지막 성공분 — 회차가 바뀐 때만 쓴다(무료 쓰기 하루 1,000번)
+        const sig = d.items.map(i => i.acptNo).join(), old = await kv.get(lastKey, 'json');
+        if (!old || old.items.map(i => i.acptNo).join() !== sig) ctx.waitUntil(kv.put(lastKey, JSON.stringify(d)));
+      }
+      return send(JSON.stringify(d));
     } catch (e) {
-      return new Response(JSON.stringify({ error: String(e && e.message || e) }), { status: 502,
+      const error = String(e && e.message || e);
+      // KIND 가 거절하면 마지막 성공분을 stale 표시로 준다. 이것도 30분 저장해 거절당하는 동안 계속 두드리지 않는다.
+      const old = kv && await kv.get(lastKey, 'json').catch(() => null);
+      if (old) return send(JSON.stringify(Object.assign(old, { stale: true, error })));
+      return new Response(JSON.stringify({ error }), { status: 502,
         headers: { 'Content-Type': 'application/json; charset=utf-8' } });
     }
   }

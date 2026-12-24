@@ -4,3 +4,8 @@ name = "kind-tiger"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+# 공시 원문·마지막 성공분 저장(2026-12-25, KIND 403 을 줄이려고)
+[[kv_namespaces]]
+binding = "DOCS"
+id = "41525b370ea94d65aca1fe8002bfa806"
