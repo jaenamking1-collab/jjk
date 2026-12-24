@@ -1914,7 +1914,8 @@ function _noticeVsData() {
   DIST_SOURCE_IDS.forEach(s => {
     let nts = []; try { nts = (JSON.parse(cache.get('notices_v2_' + s) || '{}').items) || []; } catch (e) {}
     // '안내_종목명' 꼴(ACE 국고채 3년 분기 공지, 3·6·9·12월 5~7일)은 파서가 일부러 빼는 단발 공지 — 대조에서도 뺀다(2026-12-08 오알림).
-    const n = nts.filter(x => /분배금/.test(x.title || '') && !/전환|변경|정정|상장폐지|안내_|앞당|늦춰|늦추|미뤄|(특별|추가|임시)\s*분배/.test(x.title || ''))
+    // KODEX 도 묶음('Kodex ETF 분배금 공지') 말고 종목 하나짜리 분기 공지('('26.12월) KODEX 미국S&P500배당귀족커버드콜 … 공지')가 있다(2026-12-23 오알림).
+    const n = nts.filter(x => /분배금/.test(x.title || '') && !/월\)\s*KODEX\s+(?!ETF)/i.test(x.title || '') && !/전환|변경|정정|상장폐지|안내_|앞당|늦춰|늦추|미뤄|(특별|추가|임시)\s*분배/.test(x.title || ''))
                  .map(x => ({ d: ymd(x.date), t: x.title })).filter(x => x.d && today - x.d <= 3 * 864e5)
                  .sort((a, b) => b.d - a.d)[0];
     const key = 'NVD_' + s;
@@ -2702,16 +2703,42 @@ function plusOcrSched(ocrText) {
   return { '분배락일': f(ds[1]), '기준일': f(ds[2]), '지급일': f(ds[3]) };
 }
 
+// PLUS 글자 표의 일정 한 줄 [날짜(요일), 이름, …] → sched 에 채운다. 날짜 칸 바로 다음 칸의 이름만 본다
+// (달력 칸 '12.30 지급기준일'은 요일이 없어 건너뛴다 — 같은 내용이 아래 '구분|일정|내용' 표에 있다).
+function plusTableSched(cols, sched) {
+  const m = String(cols[0] || '').match(/^(\d{1,2})[.\/](\d{1,2})\s*\(\s*[월화수목금토일]\s*\)$/);
+  if (!m) return;
+  const key = { '분배락일': '분배락일', '분배금지급기준일': '기준일', '지급기준일': '기준일', '분배금지급일': '지급일', '지급일': '지급일' }[
+    String(cols[1] || '').replace(/\s+/g, '').replace(/\(예정\)$/, '')];
+  if (key) sched[key] = Number(m[1]) + '월 ' + Number(m[2]) + '일';
+}
+
 // RISE 공지 그림 일정: '11/13(금) 분배금 지급 기준일' 처럼 날짜 바로 뒤에 라벨이 붙는다. 요일이 'a' 로 읽히는 일이 있어(11/13(a))
 // PLUS 용 plusOcrSched(요일 글자 필수)는 못 쓴다 — 라벨로 찾고 요일 칸은 아무 글자나 받는다. 못 읽으면 null(2026-11-24).
-function riseOcrSched(ocrText) {
+// 2026-12 부터 그림이 바뀌었다: 월 없이 '28 29 30 5 월요일 화요일 수요일 화요일' + 이름 네 개(분배락 전일·당일·지급기준일·지급예정일)
+// → 월은 공지 제목(mon), 해는 게시일(pubYear)로 채우고, **요일 네 개가 달력과 다 맞을 때만** 쓴다.
+function riseOcrSched(ocrText, mon, pubMon, pubYear) {
   const t = String(ocrText || '').replace(/\s+/g, ' ');
   const map = { '분배락당일': '분배락일', '분배금지급기준일': '기준일', '분배금지급일': '지급일' }, out = {};
   for (const m of t.matchAll(/(\d{1,2})\/(\d{1,2})\s*\([^)]{1,3}\)\s*(분배락\s*전일|분배락\s*당일|분배금\s*지급\s*기준일|분배금\s*지급일)/g)) {
     const k = map[m[3].replace(/\s+/g, '')], mo = +m[1], d = +m[2];
     if (k && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) out[k] = mo + '월 ' + d + '일';
   }
-  return out['기준일'] && out['지급일'] && out['분배락일'] ? out : null;
+  if (out['기준일'] && out['지급일'] && out['분배락일']) return out;
+  const lab = t.search(/분배락\s*전일\s*분배락\s*당일\s*분배금\s*지급\s*기준일\s*분배금\s*지급\s*(예정)?일/);
+  if (lab < 0 || !mon || !pubYear) return null;
+  const head = t.slice(0, lab), wd = head.match(/[월화수목금토일]요일/g) || [];
+  const nums = (head.replace(/\d{1,2}\s*월(?!요일)/g, ' ').match(/\d+/g) || []).slice(-4).map(Number);   // 달력 숫자 뒤, 이름 앞 마지막 네 개
+  if (wd.length !== 4 || nums.length !== 4) return null;
+  let y = pubYear + (pubMon - mon > 6 ? 1 : 0), m = mon;   // 12월에 올라온 '1월' 공지
+  const ds = [];
+  for (let i = 0; i < 4; i++) {
+    if (i && nums[i] < nums[i - 1]) { m++; if (m > 12) { m = 1; y++; } }   // 30 → 5 처럼 줄면 다음 달
+    const d = new Date(y, m - 1, nums[i]);
+    if (d.getDate() !== nums[i] || '일월화수목금토'.charAt(d.getDay()) !== wd[i].charAt(0)) return null;
+    ds.push(m + '월 ' + nums[i] + '일');
+  }
+  return { '분배락일': ds[1], '기준일': ds[2], '지급일': ds[3] };
 }
 
 // 한화(plusetf.co.kr)가 구글 서버에서 주소조차 안 열릴 때(2026-11-09~11: 'Address unavailable', 11/10 월중 공지를 놓침)
@@ -2845,12 +2872,15 @@ function _fetchDistPlusSite() {
         for (const tr of trs) {
           const cols = [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/,/g,'').trim());
           const ti = cols.findIndex(c => /^([0-9]{6}|[0-9]{4}[A-Z][0-9])$/.test(c));
-          if (ti < 0) continue;
+          // 일정 행: '12.30(수) | 분배금 지급기준일 | …' (2026-12-24 월말 공지부터 그림 대신 글자 표 — 종목 22개는 읽고 일정은 비었다)
+          if (ti < 0) { plusTableSched(cols, sched); continue; }
           const after = cols.slice(ti+1).filter(c => /^[\d.]+%?$/.test(c)).map(c => parseFloat(c.replace('%','')));
           if (!after.length) continue;
           const amount = after[0];
           const rate = after.length >= 2 ? after[after.length-1] : null;
-          out.push({ name: (cols[ti-1]||cols[ti+1]||'').replace(/\s*ETF\s*$/,'').trim(), ticker: cols[ti], amount: Number(amount), rate, cycle: entry.cycle });
+          // 순번 칸이 앞에 있으면(1 | 161510 | PLUS …) 이름은 코드 뒤 칸이다. 원배당 표시 ●·&amp; 는 뗀다.
+          const nm = [cols[ti+1], cols[ti-1]].find(c => /PLUS/.test(c || '')) || cols[ti-1] || cols[ti+1] || '';
+          out.push({ name: nm.replace(/&amp;/g, '&').replace(/[●•]/g, '').replace(/\s+/g, ' ').replace(/\s*ETF\s*$/,'').trim(), ticker: cols[ti], amount: Number(amount), rate, cycle: entry.cycle });
         }
       }
 
@@ -3433,7 +3463,7 @@ function _fetchDistRiseSite() {
       if (/말/.test(title)) cycle = '월말';
       else if (/중순|중/.test(title)) cycle = '월중';
       cands.push({ id: n.id, title, url: '/support/notice/' + n.id, cycle,
-        mon: monM ? parseInt(monM[1]) : 0, pubMon: n.pubMon, pubDay: n.pubDay });
+        mon: monM ? parseInt(monM[1]) : 0, pubMon: n.pubMon, pubDay: n.pubDay, pubYear: parseInt(n.date) });
     });
     // 최신 월의 월중/월말 각 1건
     const dated = cands.filter(c => c.cycle && c.mon);
@@ -3468,7 +3498,7 @@ function _fetchDistRiseSite() {
         const im = html.match(/tiny-content[\s\S]*?<img[^>]+src="(\/media\/[^"]+)"/);
         if (im) {
           const id = entry.url.split('/').pop();
-          const o = riseOcrSched(ocrImageText(_riseViaTab ? 'https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/rise_relay/img_' + id + '.png' : 'https://kbam.co.kr' + im[1]));
+          const o = riseOcrSched(ocrImageText(_riseViaTab ? 'https://raw.githubusercontent.com/jaenamking1-collab/jjk/main/rise_relay/img_' + id + '.png' : 'https://kbam.co.kr' + im[1]), entry.mon, entry.pubMon, entry.pubYear);
           // 셋 다 라벨로 읽혔을 때만 쓴다(2026-11-24 첫 시험: PLUS 용 파서가 기준일을 '26월 11일'로 오독). 못 읽으면 블로그로 넘어간다.
           if (o) ['분배락일', '기준일', '지급일'].forEach(k => { sched[k] = o[k]; });
         }
