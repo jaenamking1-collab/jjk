@@ -29,6 +29,8 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 
 `getSheetData` / `getDivSheetData` return the raw Google Sheet contents used by the **sync** features to diff against app data before applying changes.
 
+**해 넘김**(2026-12-24): 자산 시트 '분배금' 탭은 해마다 'YYYY년' 칸 묶음이 있어야 한다. 올해 칸이 없으면 `getDivSheetData` 는 지난해 칸을 대신 읽지 않고 오류를 주고, `_divSheetVsApp` 이 한 번 알린다. 연도 없는 '12월' 같은 자료를 묶을 땐 키에 해를 붙인다. 시험: `node tools/test_newyear.js`. `tools/test_*.js`·`*_test.js` 는 푸시 때 `calc-test.yml` 이 전부 돌린다 — 코드를 바꾸면 시험도 같이 고친다.
+
 ### Tabs (`showTab(name)` toggles `.page` elements)
 
 1. **포트폴리오** (`tab-accounts`) — account list, per-person and combined summaries (invested / valuation / P&L / dividends / yield), category-weight tables.
