@@ -5341,8 +5341,9 @@ function getDivSheetData(year) {
       }
     }
     if (startCol < 0) {
-      if (target === curYear) startCol = 6;          // 당해년도인데 라벨 못 찾음 → 기본 위치
-      else return { success: true, items: [] };       // 그 연도 블록이 시트에 없음
+      // ⛔ 올해 라벨이 없다고 G열을 1월로 보지 마라 — 새해 첫날 G열은 아직 지난해 칸이라, 동기화가 지난해 금액을 올해 것으로 넣자고 했을 것이다(2026-12-24 점검).
+      if (target === curYear) return { success: false, error: "분배금 시트에 '" + target + "년' 칸이 아직 없습니다", items: [] };
+      return { success: true, items: [] };             // 그 연도 블록이 시트에 없음
     }
   }
 
@@ -10318,7 +10319,15 @@ function _divSheetVsApp(notify) {
   const sh = SpreadsheetApp.openById(ASSET_SHEET_ID).getSheetByName('분배금');
   const v = sh.getDataRange().getValues();
   const b0 = _yearBlockStart(false, v, y);
-  if (b0 < 0) { console.log(y + '년 블록 없음'); return { bad: ['블록 없음'] }; }
+  if (b0 < 0) {                                         // 조용히 지나가면 자동입력·대조가 새해 내내 멈춘 줄 모른다 → 한 번 알린다(2026-12-24)
+    console.log(y + '년 블록 없음');
+    const pr = PropertiesService.getScriptProperties(), sg = y + '년 블록 없음';
+    if (notify && pr.getProperty('DSVA_SIG') !== sg) {
+      pr.setProperty('DSVA_SIG', sg);
+      try { sendKakaoMemo("[분배금] 자산 시트에 '" + y + "년' 칸이 없어 IRP 자동 입력과 시트·앱 대조가 멈춰 있습니다. Claude 에게 '" + y + "년 칸 만들어 줘'라고 말해 주세요."); } catch (e) { console.log('카톡 실패 — ' + e); }
+    }
+    return { bad: ['블록 없음'] };
+  }
   const sMap = {}, bad = [];
   _divSheetRows(v).forEach(r => {
     if (!r.acc) { bad.push('시트 계좌 이름 못 맞춤: ' + r.label); return; }
@@ -10488,10 +10497,12 @@ function syncDivYield(arg) {
   const log = {}; getHoldingLog().items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
     .forEach(r => (log[r.holding_id] = log[r.holding_id] || []).push({ day: r.date.slice(0, 10), q: r.quantity }));
   const before = (id, day) => { let q = null; (log[id] || []).forEach(r => { if (r.day < day) q = r.q; }); return q; };
-  const cy = +Utilities.formatDate(now, tz, 'yyyy'), rounds = {};
+  // 회차에 해를 붙인다(이번 달보다 뒤인 달 = 지난해). 해 없이 '올해 블록만' 쓰면 1월 1일부터 지난해 칸의 수량이 어림값으로 다시 써진다(2026-12-24).
+  const cy = +Utilities.formatDate(now, tz, 'yyyy'), nowM = +Utilities.formatDate(now, tz, 'M'), rounds = {};
   for (let m = 1; m <= 12; m++) Object.values((getDistributionMonth(m) || {}).sources || {}).forEach(s => (s.items || []).forEach(it => {
     const b = _mdOfSched(it.sched['기준일']), x = _mdOfSched(it.sched['분배락일']) || b, per = parseFloat(String(it.amount || '').replace(/,/g, ''));
-    if (b && per > 0) (rounds[_dsTick(it.ticker) + '|' + m] = rounds[_dsTick(it.ticker) + '|' + m] || []).push({ mid: b.d <= 20, per, ex: x });
+    const k = _dsTick(it.ticker) + '|' + (m > nowM ? cy - 1 : cy) + '|' + m;
+    if (b && per > 0) (rounds[k] = rounds[k] || []).push({ mid: b.d <= 20, per, ex: x });
   }));
   const p2 = n => ('0' + n).slice(-2);
   const rows = []; let label = '';
@@ -10512,7 +10523,7 @@ function syncDivYield(arg) {
       for (let m = 1; m <= 12; m++) {
         const amt = parseFloat(v[i][c0 + m - 1]) || 0; if (!(amt > 0)) continue;
         any = true; cells++;
-        const rs = y === cy ? rounds[t + '|' + m] || [] : [], r = rs.find(x => x.mid === (cyc === '월중')) || rs[0];
+        const rs = rounds[t + '|' + y + '|' + m] || [], r = rs.find(x => x.mid === (cyc === '월중')) || rs[0];
         const ex = r ? y + '-' + p2(r.ex.m) + '-' + p2(r.ex.d) : y + '-' + p2(m) + '-' + (usd ? '05' : cyc === '월중' ? '13' : '28');   // 달러 종목은 월초 배당락
         const cm = y === 2026 ? Math.min(m, 8) : m;
         let q = null;

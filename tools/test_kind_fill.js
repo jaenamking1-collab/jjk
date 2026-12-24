@@ -10,8 +10,8 @@ const kind = [   // 2026-11-11 실제 중계 응답(_kindRounds 모양)
   { cycle: '월말', std: '20261030', pub: '2026-10-28', record: '2026-10-30', pay: '2026-11-03', items: [{ ticker: '152100', name: 'PLUS 200', amount: 665 }] },
 ];
 const it = (cycle, base, ticker) => ({ ticker, name: 'x', amount: 1, rate: 1, cycle, sched: { '기준일': base } });
-const run = site => new Function('_fetchDistPlusSite', '_kindRounds', '_isOffDay', 'getNavMap', 'console',
-  src.slice(i, j) + '\nreturn fetchDist_plus();')(() => site, () => kind, d => d.getDay() % 6 === 0, () => ({ navs: { '494420': 10000 } }), console);
+const run = site => new Function('_fetchDistPlusSite', '_kindRounds', '_isOffDay', 'getNavMap', '_stageLog', 'console',
+  src.slice(i, j) + '\nreturn fetchDist_plus();')(() => site, () => kind, d => d.getDay() % 6 === 0, () => ({ navs: { '494420': 10000 } }), () => {}, console);
 
 // ① 사이트가 10월 회차에 멈춤 → 월중만 공시로 바뀌고 월말(같은 회차)은 사이트 것 그대로
 let r = run({ success: true, items: [it('월중', '10월 15일', 'a'), it('월말', '10월 30일', 'b')], schedule: {} });

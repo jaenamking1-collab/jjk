@@ -5,7 +5,7 @@ name: calc-test
 on:
   push:
     branches: [main]
-    paths: ['calc.js', 'portfolio.html', 'm.html', 'dist_notice.html', 'tools/calc_test.js', 'tools/calc_golden.json']
+    paths: ['calc.js', 'portfolio.html', 'm.html', 'dist_notice.html', 'Code.gs', 'tools/*test*.js', 'tools/calc_golden.json']
   workflow_dispatch:
 jobs:
   test:
@@ -13,3 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/calc_test.js
+      # 나머지 시험도 같이 돌린다 — 손으로만 돌리던 두 개가 코드가 바뀐 뒤 몇 주째 깨져 있었다(2026-12-24).
+      - run: |
+          bad=0
+          for f in tools/test_*.js tools/*_test.js; do
+            node "$f" > /tmp/o 2>&1 || { echo "::error::$f 실패"; tail -20 /tmp/o; bad=1; }
+          done
+          exit $bad

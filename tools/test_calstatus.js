@@ -6,7 +6,10 @@ const grab = (file) => {
   const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const i = src.indexOf('  const _md = k =>'), j = src.indexOf('})();', i);
   assert.ok(i >= 0 && j > i, file + ' 에서 상태 줄 코드를 못 찾음');
-  return src.slice(i, j + 5);
+  // 상태 줄이 쓰는 연도 보정(_yo)은 위쪽에 따로 있다 — 같이 떼어 온다
+  const yo = src.match(/^  const _yo = .*$/m);
+  assert.ok(yo, file + ' 에서 _yo 를 못 찾음');
+  return yo[0] + '\n' + src.slice(i, j + 5);
 };
 // 2026년 8월 말 회차 실제 데이터: 분배락 8/28(금), 기준 8/31(월), 지급 9/2(수)
 const marks = {
