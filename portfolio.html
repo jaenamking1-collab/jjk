@@ -88,11 +88,14 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .tab {
     border:none; background:none; padding:3px 0;
     color:#6b7280; font-size:14px; font-weight:600;
-    cursor:pointer; transition:.15s;
-    border-bottom:2px solid transparent;
+    cursor:pointer; transition:color .15s;
+    border-bottom:2px solid transparent; position:relative;
   }
   .tab:hover { color:#111827; }
-  .tab.active { color:#7c3aed; font-weight:800; border-bottom-color:#7c3aed; }
+  .tab.active { color:#7c3aed; font-weight:800; }
+  /* 밑줄은 지금 탭의 것 하나. showTab 이 앞 탭 자리에서 미끄러져 오게 한다 */
+  .tab.active::after { content:''; position:absolute; left:0; right:0; bottom:-2px; height:2px; background:#7c3aed; transform-origin:0 0; }
+  .tab:focus-visible, .btn:focus-visible { outline:2px solid #7c3aed; outline-offset:3px; border-radius:4px; }
 
   /* ── CONTENT ── */
   .content { padding:16px 24px; max-width:100%; margin:0 auto; }
@@ -123,7 +126,17 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .btn {
     display:inline-flex; align-items:center; gap:6px;
     padding:7px 14px; border-radius:8px; font-size:13px; font-weight:500;
-    cursor:pointer; border:none; transition:all .15s;
+    cursor:pointer; border:none;
+    transition:background-color .15s, color .15s, border-color .15s, filter .15s, transform .16s cubic-bezier(.23,1,.32,1);
+  }
+  .btn:active { transform:scale(.97); }
+  /* 알림판은 종 아래에서 펼쳐진다. 닫을 땐 바로 닫는다 */
+  #alertPanel { transform-origin:calc(100% - 20px) 0; transition:opacity .16s cubic-bezier(.23,1,.32,1), transform .16s cubic-bezier(.23,1,.32,1); }
+  @starting-style { #alertPanel { opacity:0; transform:translateY(-4px) scale(.96); } }
+  @media (prefers-reduced-motion: reduce) {
+    .btn:active { transform:none; }
+    .modal { animation:none; }
+    #alertPanel { transition:opacity .16s; }
   }
   .btn-primary { background:linear-gradient(120deg,#8b5cf6,#6366f1); color:#fff; box-shadow:0 3px 10px rgba(99,102,241,0.3); }
   .btn-primary:hover { filter:brightness(1.06); }
@@ -141,8 +154,8 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   table { width:100%; border-collapse:collapse; font-size:12px; }
   th { padding:6px 8px; text-align:left; font-size:11px; font-weight:700; color:#111827; text-transform:uppercase; letter-spacing:.5px; background:#e2e8f0; border:1px solid #111827; white-space:nowrap; }
   td { padding:3px 8px; border:1px solid #64748b; vertical-align:middle; }
-  .holdings-compact td { padding:1px 8px; line-height:1.2; font-size:13px; }
-  .holdings-compact th { padding:4px 8px; border-bottom:2px solid #111827; text-align:center; }
+  .holdings-compact td { padding:1px 5px; line-height:1.2; font-size:13px; }
+  .holdings-compact th { padding:4px 5px; border-bottom:2px solid #111827; text-align:center; }
   tr:hover td { background:var(--bg4); }
   .sv-tbl tr:last-child td { border-bottom:none; } /* 은경 저축 표만: 자체 2px 프레임이 아래선 담당. 나머지 표는 마지막 행에도 아래 테두리 유지 */
   /* ── 계좌 성적표 요약: 카드 4장 + 한눈 표 ── */
@@ -718,7 +731,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
       <div style="height:14px;background:var(--bg3);border-radius:7px;overflow:hidden">
         <div id="goalBar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:7px;transition:width .6s"></div>
       </div>
-      <div id="goalGap" style="font-size:11px;color:var(--text3);margin-top:6px"></div>
+      <div id="goalGap" style="font-size:11px;color:var(--text);margin-top:6px"></div>
       <div id="goalRun" style="font-size:11px;color:var(--text);margin-top:3px"></div>
       <!-- 진척도 추이: 마우스를 올리면(휴대폰은 탭) 월별 실수령 분배금 그래프가 뜬다 -->
       <div id="goalHist" style="display:none;position:absolute;left:12px;right:12px;top:44px;z-index:20;background:var(--bg2,#fff);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:10px 12px"></div>
@@ -731,7 +744,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
         <div style="height:8px;background:var(--bg3);border-radius:4px;overflow:hidden">
           <div id="goalTimeBar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--purple),var(--accent2));border-radius:4px;transition:width .6s"></div>
         </div>
-        <div id="goalTimeSub" style="font-size:10px;color:var(--text3);margin-top:4px"></div>
+        <div id="goalTimeSub" style="font-size:10px;color:var(--text);margin-top:4px"></div>
       </div>
     </div>
 
@@ -1641,12 +1654,12 @@ function renderAccountStats(allHoldings, allDivs, sheet, allDivsFull) {
 
   // 전체 합산
   // 전체 합산
-  set('sum-invest', fmt(totalInvest));
-  set('sum-value', fmt(totalValue));
+  roll(document.getElementById('sum-invest'), fmt(totalInvest));
+  roll(document.getElementById('sum-value'), fmt(totalValue));
   const totalPl = totalValue - totalInvest;
   const totalPlPct = totalInvest > 0 ? (totalPl/totalInvest*100).toFixed(1) : '0';
   set('sum-pl', `<span style="color:${totalPl>=0?'var(--red)':'var(--accent)'}">${totalPl>=0?'+':''}${fmt(totalPl)} (${totalPl>=0?'+':''}${totalPlPct}%)</span>`);
-  set('sum-annual', fmt(totalDiv));
+  roll(document.getElementById('sum-annual'), fmt(totalDiv));
   const totalDrt = yInv > 0 && yDiv > 0 ? (yDiv/yInv*100).toFixed(2) : '-';
   set('sum-divrate', totalDrt !== '-' ? totalDrt+'%' : '-');
   // 환산분배율 = 종목별 배당주기 투영(divProj) 합계 기준 (계좌별 ac-yrt·대시보드 연 분배율과 동일 방식)
@@ -2212,7 +2225,7 @@ async function renderHoldingsTable(holdings) {
     <table class="holdings-compact" style="width:auto;margin:0 auto">
       <thead><tr>
         <th>계좌</th>
-        <th>티커</th><th style="min-width:280px">종목명</th>
+        <th>티커</th><th style="min-width:220px">종목명</th>
         <th class="text-right">수량</th><th class="text-right">평균단가</th><th class="text-right">현재가</th><th class="text-right">전일가</th><th class="text-right">총매입</th><th class="text-right">평가금액</th><th class="text-right">손익</th>
         <th class="text-right" title="손익 + 지금까지 받은 분배금(작년 포함). 마이너스면 최근 월 분배금으로 몇 달 뒤 본전인지">평가+분배</th>
         <th style="width:100px">추세</th>
@@ -2250,7 +2263,7 @@ async function renderHoldingsTable(holdings) {
           <td class="num" id="valuation-${h.id}"><span style="color:var(--text3);font-size:11px">-</span></td>
           <td class="num" id="pl-${h.id}"><span style="color:var(--text3);font-size:11px">-</span></td>
           <td class="num" id="rec-${h.id}"><span style="color:var(--text3);font-size:11px">-</span></td>
-          <td id="trend-${h.id}" style="padding:2px 8px;"></td>
+          <td id="trend-${h.id}" style="padding:2px 4px;"></td>
           <td class="num" id="disc-${h.id}"><span style="color:var(--border);font-size:11px">/</span></td>
           <td class="num" style="color:#111827;font-weight:600">${annual !== '-' ? annual+'%' : (annualEst !== '-' ? `<span style="color:var(--text3);font-weight:500" title="이 계좌엔 분배금 기록이 없어 같은 종목 다른 계좌 값으로 추정">~${annualEst}%</span>` : '-')}</td>
           <td style="font-size:11px;text-align:center;white-space:nowrap;${cycOnly?(c=>`background:${c[0]};color:${c[1]};font-weight:700`)(({'월배당':['#dbeafe','#1d4ed8'],'월초':['#fdba74','#7c2d12'],'월중':['#a5f3fc','#155e75'],'월말':['#c4b5fd','#4c1d95'],'분기배당':['#d1fae5','#047857'],'반기배당':['#fef3c7','#b45309'],'연배당':['#fee2e2','#b91c1c'],'무배당':['#fce7f3','#be185d'],'주배당':['#bbf7d0','#166534'],'비정기':['#e5e7eb','#374151']})[cycOnly]||['#eef2ff','#4f46e5']):''}">${cycOnly||'-'}</td>
@@ -3154,7 +3167,7 @@ async function loadDashboard(opts) {
 
   // ① 목표 진척도
   const GOAL = 10000000;
-  document.getElementById('goalNow').textContent = '월 '+Math.round(monthlyAvg).toLocaleString();
+  roll(document.getElementById('goalNow'), '월 '+Math.round(monthlyAvg).toLocaleString());
   document.getElementById('goalPct').textContent = (monthlyAvg/GOAL*100).toFixed(1)+'%';
   document.getElementById('goalBar').style.width = Math.min(monthlyAvg/GOAL*100,100)+'%';
   // 입력값은 실수령(일반 계좌 세후)이라 '세전'이 아니다. 예전 문구가 '(세전)'이었고, 아래 '세후 추정 월평균'은 같은 숫자를 한 번 더 보여줬다(2026-10-08 정리).
@@ -3190,8 +3203,8 @@ async function loadDashboard(opts) {
   if (tsEl) tsEl.textContent = `시작 후 ${passedDays.toLocaleString()}일 경과 · 전체 ${totalDays.toLocaleString()}일 중 ${timePct.toFixed(1)}% 진행`;
 
   // ②③ 스탯
-  document.getElementById('ds-cost').textContent = Math.round(costAll).toLocaleString();
-  document.getElementById('ds-value').textContent = valued? Math.round(valued).toLocaleString() : '-';
+  roll(document.getElementById('ds-cost'), Math.round(costAll).toLocaleString());
+  roll(document.getElementById('ds-value'), valued? Math.round(valued).toLocaleString() : '-');
   const plEl = document.getElementById('ds-pl');
   plEl.textContent = !priceCount ? '현재가 없음 (서버 연결 확인)'
     : `${pl>=0?'+':''}${Math.round(pl).toLocaleString()} (${plPct>=0?'+':''}${plPct.toFixed(1)}%)`
@@ -3201,11 +3214,11 @@ async function loadDashboard(opts) {
   window._dashV = valued; window._dashPl = pl; window._dashPlPct = plPct;
   window._dashAcc = priceCount ? perAcc : null;
   window._dashPrice = priceMap;
-  document.getElementById('ds-annual').textContent = Math.round(annualActual).toLocaleString();
+  roll(document.getElementById('ds-annual'), Math.round(annualActual).toLocaleString());
   document.getElementById('ds-aftertax').textContent = '확정 입력분';
-  document.getElementById('ds-projected').textContent = Math.round(annualProj).toLocaleString();
+  roll(document.getElementById('ds-projected'), Math.round(annualProj).toLocaleString());
   document.getElementById('ds-projsub').textContent = `세후 ${Math.round(afterAnnual).toLocaleString()} · 12개월 투영`;
-  document.getElementById('ds-yield').textContent = (costAll>0? annualProj/costAll*100 : 0).toFixed(2)+'%';
+  roll(document.getElementById('ds-yield'), (costAll>0? annualProj/costAll*100 : 0).toFixed(2)+'%');
 
   // ④ 월별 차트 (확정=진하게, 예상=연하게)
   // '번 달'(기준월, 기본) / '받은 달'(월말분을 다음 달로 — 더리치·미래에셋 앱·세금 귀속과 같은 기준) 전환. 목표 카드는 번 달 그대로.
@@ -3262,7 +3275,7 @@ async function loadDashboard(opts) {
   const rank = arr => arr.length ? arr.map(x=>`
     <div style="display:flex;justify-content:space-between;align-items:baseline;padding:5px 2px;border-bottom:1px solid var(--border)">
       <span style="font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%" title="${x.acc}">${x.name}${x.acc?`<span style="display:block;font-size:10px;color:var(--text)">${x.acc}</span>`:''}</span>
-      <span style="font-family:var(--mono);font-size:12px;font-weight:600;color:${x.plPct>=0?'var(--red)':'var(--accent)'}">${x.plPct>=0?'+':''}${x.plPct.toFixed(1)}% <span style="color:var(--text3);font-weight:400">(${x.plK>=0?'+':''}${Math.round(x.plK).toLocaleString()})</span></span>
+      <span style="font-family:var(--mono);font-size:12px;font-weight:600;color:${x.plPct>=0?'var(--red)':'var(--accent)'}">${x.plPct>=0?'+':''}${x.plPct.toFixed(1)}% <span style="font-weight:400">(${x.plK>=0?'+':''}${Math.round(x.plK).toLocaleString()})</span></span>
     </div>`).join('') : '<div style="padding:12px;color:var(--text3);font-size:12px">현재가 없음 — 종목관리에서 "시세 불러오기"</div>';
   document.getElementById('top5').innerHTML = rank(perHolding.slice(0,5));
   document.getElementById('bottom5').innerHTML = rank(perHolding.slice(-5).reverse());
@@ -3843,20 +3856,35 @@ function renderAccOrderList() {
 }
 
 function moveAccountInModal(id, dir) {
-  moveAccount(id, dir);
+  moveAccount(id, dir, true);
   renderAccOrderList();
   loadHoldings();
   if (document.getElementById('tab-dividends').classList.contains('active')) reloadDivGrid();
 }
 
-function moveAccount(id, dir) {
+function moveAccount(id, dir, all) {
   const sorted = sortAccounts(state.accounts);
   const idx = sorted.findIndex(a => a.id.toString() === id.toString());
-  const newIdx = idx + dir;
+  let newIdx = idx + dir;
+  // 포트폴리오 탭은 사람별로 나뉘어 보인다 → 같은 사람의 이웃과 바꾼다(사이에 다른 사람 계좌가 끼면 눌러도 안 움직였다, 2026-12-25)
+  const who = a => (a.name || '').includes('재남') ? 1 : (a.name || '').includes('은경') ? 2 : 0;
+  if (!all) while (sorted[newIdx] && who(sorted[newIdx]) !== who(sorted[idx])) newIdx += dir;
   if (newIdx < 0 || newIdx >= sorted.length) return;
   [sorted[idx], sorted[newIdx]] = [sorted[newIdx], sorted[idx]];
   saveAccountOrder(sorted.map(a => a.id.toString()));
+  // 줄을 새로 그리면 숫자가 '-' 로 깜박인다 → 숫자가 든 옛 줄을 새 자리에 끼우고, 앞 자리에서 미끄러져 오게 한다
+  const rowsOf = x => {   // 계좌 줄 + 딸린 '국내·해외' 줄
+    const c = document.getElementById('ac-val-' + x.id), out = [];
+    for (let r = c && c.closest('tr'); r && (!out.length || !r.querySelector('[id^="ac-val-"]')); r = r.nextElementSibling) out.push(r);
+    return out;
+  };
+  const old = sorted.map(x => [x, rowsOf(x).map(r => [r, r.getBoundingClientRect().top])]);
   renderAccounts();
+  old.forEach(([x, rs]) => { const now = rowsOf(x); if (now.length === rs.length) now.forEach((n, i) => n.replaceWith(rs[i][0])); });
+  if (!calm()) old.forEach(([x, rs]) => rs.forEach(([r, top]) => {
+    const d = r.isConnected && r.offsetHeight ? top - r.getBoundingClientRect().top : 0;
+    if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
+  }));
   updateAccountSelects();
   loadAccountStats();
 }
@@ -4599,11 +4627,37 @@ async function applyDivSyncChanges() {
 }
 
 // ── TAB ──────────────────────────────────
+// 다시 받은 합계가 달라졌을 때만 옛값에서 새값까지 0.5초 굴린다. 끝 글자는 항상 넘겨받은 그대로다(값은 안 바뀐다).
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const _rolls = new WeakMap();
+function roll(el, txt) {
+  const num = s => { const m = /-?\d[\d,]*(\.\d+)?/.exec(s); return m && { v: parseFloat(m[0].replace(/,/g, '')), s: m[0], d: m[1] ? m[1].length - 1 : 0 }; };
+  const a = num(el.textContent), b = num(txt);
+  cancelAnimationFrame(_rolls.get(el));
+  if (!a || !b || a.v === b.v || document.hidden || calm()) { el.textContent = txt; return; }
+  const t0 = performance.now();
+  const step = now => {
+    const p = Math.min(1, Math.max(0, (now - t0) / 500));
+    if (p === 1) { el.textContent = txt; return; }
+    const v = a.v + (b.v - a.v) * (1 - Math.pow(2, -10 * p));
+    el.textContent = txt.replace(b.s, v.toLocaleString('en-US', { minimumFractionDigits: b.d, maximumFractionDigits: b.d }));
+    _rolls.set(el, requestAnimationFrame(step));
+  };
+  _rolls.set(el, requestAnimationFrame(step));
+}
+
 function showTab(name) {
+  const was = document.querySelector('.tab.active'), from = was && was.getBoundingClientRect();
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById(`tab-${name}`).classList.add('active');
-  event.target.classList.add('active');
+  const now = event.target;
+  now.classList.add('active');
+  if (from && was !== now && !calm()) {
+    const to = now.getBoundingClientRect();
+    now.animate([{ transform: `translate(${from.left - to.left}px,${from.bottom - to.bottom}px) scaleX(${from.width / to.width})` }, { transform: 'none' }],
+      { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)', pseudoElement: '::after' });
+  }
   if (name === 'dividends') reloadDivGrid();
   if (name === 'dashboard') loadDashboard();
   if (name === 'pension') loadPensionPlan();
