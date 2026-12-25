@@ -23,7 +23,9 @@ function _fitZoom() {
 _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZoom);   // 배율은 첫 그림 뒤에 정해진다
 </script>
 <title>포트폴리오 · 폰</title>
-<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- 글꼴 표가 늦어도 첫 화면이 멈추지 않게 따로 받는다(2026-12-25) -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <style>
   :root {
     --bg:#f4f7ff; --card:#ffffff; --border:#e3ddf3;
@@ -83,7 +85,6 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .row .t b { display:block; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .row .a { font-family:var(--mono); font-size:13px; font-weight:700; text-align:right; white-space:nowrap; }
   .row .c { font-family:var(--mono); font-size:12px; font-weight:700; text-align:right; white-space:nowrap; min-width:52px; }
-  .row .caret { color:var(--text3); font-size:10px; }
   .detail { padding:2px 13px 13px; background:#fafaff; border-top:1px dashed var(--border); font-size:12px; }
   .detail dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:9px 0 0; }
   .detail dt { color:var(--text3); }
@@ -92,7 +93,6 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .btn { border:1px solid var(--border); background:#fff; color:var(--text2);
     border-radius:8px; padding:7px 13px; font-size:12px; font-weight:600; cursor:pointer; }
   .btn-danger { color:var(--red); border-color:#fecaca; }
-  .btn-primary { background:var(--accent); border-color:var(--accent); color:#fff; }
 
   /* 선택 바 */
   .picker { display:flex; gap:6px; align-items:center; margin-bottom:11px; flex-wrap:wrap; }
@@ -246,7 +246,6 @@ const open = {};                 // 펼쳐진 행 id
 //  서버는 평가금액·손익을 주지 않는다. 브라우저가 계산한다.
 //  여기 남은 것은 D(환율·현재가)를 넘겨 주는 얇은 껍데기다.
 // =====================================================================
-function toKrw(v, cur) { return cur === 'USD' ? v * D.rate : v; }
 function divKrwOf(amt, cur, rowRate) { return Calc.divKrw(amt, cur, rowRate, D.rate); }
 function calcHolding(h) { return Calc.holding(h, D.priceMap, D.rate); }
 function projectAnnualDist(holdings, dividends, year) { return Calc.projectAnnual(holdings, dividends, year, D.rate); }

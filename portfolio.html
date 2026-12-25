@@ -12,10 +12,9 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   location.replace('m.html' + location.hash);
 }
 </script>
-<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/npm/pretendard/dist/web/static/pretendard.css">
-<!-- SheetJS(약 900KB)는 엑셀 탭에서만 쓴다. head 에서 동기 로드하면 그동안 첫 화면이
-     통째로 멈춘다 → defer. 순서는 지켜지고 DOMContentLoaded 전에 실행되므로 탭 진입 시엔 준비돼 있다. -->
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <script src="calc.js?v=9"></script>
 <style>
   :root {
@@ -36,8 +35,8 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
     --pink: #ec4899;
     --teal: #14b8a6;
     --orange: #fb7185;
-    --mono: 'Pretendard', sans-serif;
-    --sans: 'Pretendard', sans-serif;
+    --mono: 'Pretendard Variable', 'Pretendard', sans-serif;
+    --sans: 'Pretendard Variable', 'Pretendard', sans-serif;
   }
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
@@ -136,24 +135,6 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .btn-sm { padding:2px 8px; font-size:11px; white-space:nowrap; }
 
   /* ── ACCOUNT CARDS ── */
-  .accounts-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:10px; }
-  .account-card {
-    background:var(--bg3); border:1px solid var(--border);
-    border-radius:9px; padding:11px 13px; cursor:pointer;
-    transition:all .2s; position:relative; overflow:hidden;
-  }
-  .account-card::before {
-    content:''; position:absolute; top:0; left:0; right:0; height:3px;
-    background:linear-gradient(90deg, var(--accent), var(--purple));
-  }
-  .account-card:hover { border-color:var(--accent); transform:translateY(-2px); }
-  .account-card.selected { border-color:var(--accent); background:var(--bg4); }
-  .account-name { font-size:13px; font-weight:600; margin-bottom:1px; }
-  .account-type { font-size:10px; color:var(--text3); margin-bottom:7px; }
-  .account-stats { display:flex; gap:12px; }
-  .account-stat label { font-size:10px; color:var(--text3); display:block; margin-bottom:1px; }
-  .account-stat value { font-size:13px; font-weight:600; font-family:var(--mono); }
-  .account-actions { display:flex; gap:4px; margin-top:7px; }
 
   /* ── TABLE ── */
   .table-wrap { overflow-x:auto; }
@@ -202,8 +183,6 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .badge {
     display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:500;
   }
-  .badge-usd { background:#f59e0b22; color:var(--yellow); }
-  .badge-krw { background:#3b82f622; color:var(--accent2); }
 
   /* ── MODAL ── */
   .modal-overlay {
@@ -253,7 +232,6 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .div-total { background:var(--bg3); font-family:var(--mono); font-size:1em; color:#1d4ed8; font-weight:700; text-align:right; padding:2px 5px; }
   .div-ticker-cell { padding:1px 6px; min-width:180px; width:180px; }
   .div-grid td, .div-grid th { padding-top:0; padding-bottom:0; line-height:1; }
-  .div-name { font-size:1em; color:#111827; line-height:1; }
 
   /* ── DASHBOARD ── */
   .stats-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
@@ -277,7 +255,6 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .bar-ghost { opacity:.18 !important; }
   .bar:hover { opacity:1; filter:saturate(1.2); }
   .bar-label { font-size:10px; color:var(--text3); }
-  .bar-val { font-size:10px; color:var(--text2); font-family:var(--mono); writing-mode:vertical-rl; white-space:nowrap; }
 
   /* ── EMPTY STATE ── */
   .empty { text-align:center; padding:48px; color:var(--text3); }
@@ -289,59 +266,15 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .spinner { display:inline-block; width:20px; height:20px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .6s linear infinite; margin-right:8px; vertical-align:middle; }
   @keyframes spin { to{transform:rotate(360deg)} }
 
-  .section-title { font-size:13px; font-weight:600; color:var(--text2); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
-  .divider { height:1px; background:var(--border); margin:20px 0; }
   .text-right { text-align:right; }
   .gap-8 { display:flex; gap:8px; }
   .mt-16 { margin-top:16px; }
 
   /* ── ETF 공지사항 ── */
-  .notice-section { margin-top:24px; }
-  .notice-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px,1fr)); gap:16px; }
-  .notice-card {
-    background:var(--bg2); border:1px solid var(--border);
-    border-radius:12px; padding:10px 14px; position:relative; overflow:hidden;
-  }
-  .notice-card::before {
-    content:''; position:absolute; top:0; left:0; right:0; height:3px;
-  }
-  .notice-card.kodex::before { background:#2563eb; }
-  .notice-card.tiger::before { background:#f97316; }
-  .notice-card.ace::before   { background:#059669; }
-  .notice-card.plus::before  { background:#7c3aed; }
-  .notice-card.rise::before  { background:#b42318; }
-  .notice-card.sol::before   { background:#0891b2; }
-  .notice-card.hanaro::before { background:#65a30d; }
-  .notice-card.kiwoom::before { background:#db2777; }
-  .notice-brand {
-    font-size:11px; font-weight:700; letter-spacing:.5px;
-    margin-bottom:6px; display:flex; align-items:center; gap:6px;
-  }
-  .notice-brand.kodex { color:#2563eb; }
-  .notice-brand.tiger { color:#f97316; }
-  .notice-brand.ace   { color:#059669; }
-  .notice-brand.plus  { color:#7c3aed; }
-  .notice-brand.rise  { color:#b42318; }
-  .notice-brand.sol   { color:#0891b2; }
-  .notice-item {
-    padding:4px 0; border-bottom:1px solid var(--border);
-    display:flex; justify-content:space-between; align-items:flex-start; gap:8px;
-  }
-  .notice-item:last-child { border-bottom:none; padding-bottom:0; }
-  .notice-title {
-    font-size:12px; color:var(--text); line-height:1.4;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-    max-width:220px; cursor:pointer;
-  }
-  .notice-title:hover { color:var(--accent2); text-decoration:underline; }
-  .notice-date { font-size:11px; color:var(--text3); white-space:nowrap; font-family:var(--mono); }
   .new-badge { display:inline-block; margin-left:4px; padding:0 5px; height:14px; line-height:14px; border-radius:7px; background:#ef4444; color:#fff; font-size:9px; font-weight:800; vertical-align:1px; }
   .notice-loading { font-size:12px; color:var(--text3); text-align:center; padding:16px 0; }
   .notice-err { font-size:12px; color:var(--red); text-align:center; padding:16px 0; }
-  .notice-empty { font-size:12px; color:var(--text2); text-align:center; padding:16px 0; }
   /* 상류가 죽어 마지막 성공분을 보여주는 중임을 밝힌다 — 낡은 값을 최신인 척 보여주지 않는다 */
-  .notice-stale { font-size:11px; color:#92400e; background:#fffbeb; border:1px solid #fde68a;
-    border-radius:6px; padding:4px 6px; margin:4px 0 2px; line-height:1.35; }
   /* 연금플랜 표 안 편집칸 — 평소엔 일반 셀처럼 보이고 hover/focus 때만 입력칸 표시 */
   .pp-plain { width:100%; padding:3px 4px; background:transparent; border:1px solid transparent; border-radius:6px; color:var(--text); font-size:12px; text-align:right; font-family:var(--mono); }
   .pp-plain:hover, .pp-plain:focus { background:var(--bg3); border-color:var(--border); outline:none; }
@@ -1366,15 +1299,15 @@ function _distSnapSet(list){
 }
 
 // 상단 중앙 "갱신 중" 배지 (캐시 렌더 후 최신 데이터 받는 동안 표시)
-function showRefreshing(on){
+function showRefreshing(on, text){
   let b = document.getElementById('refreshBadge');
   if (!b) {
     b = document.createElement('div');
     b.id = 'refreshBadge';
-    b.textContent = '⟳ 최신 데이터로 갱신 중…';
     b.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:3000;background:#1e293b;color:#fff;font-size:12px;font-weight:600;padding:5px 14px;border-radius:20px;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none;transition:opacity .35s';
     document.body.appendChild(b);
   }
+  if (on) b.textContent = '⟳ ' + (text || '최신 데이터로 갱신 중…');
   b.style.opacity = on ? '1' : '0';
 }
 
@@ -2993,7 +2926,6 @@ async function saveDividendCell(input) {
 }
 
 // ── DASHBOARD ────────────────────────────
-let _dashData = null;
 let _plMode = 'day';
 let _plLog  = null;
 let _plSpan = null;    // 보이는 점 개수(휠 줌). null=모드 기본값
@@ -3315,13 +3247,6 @@ async function loadDashboard(opts) {
 
   // ⑤ 계좌별 수익률 그래프 — 기록은 하루 4번만 바뀌니 자동 차례엔 다시 묻지 않는다.
   if (!auto) loadPortfolioLog();
-}
-
-function acctTaxRate(name){
-  name = name || '';
-  if (name.includes('연금')) return 0.055;
-  if (name.includes('ISA'))  return 0.099;
-  return 0.154;
 }
 
 function setPlMode(m) {
@@ -5337,15 +5262,6 @@ function distCursorMonth() {
   const payDay = distPrevPayDay();
   return (payDay && now.getDate() <= payDay + 1) ? prevM : curM;
 }
-// 공지사항 상시 안내: 화면이 언제 다음 달로 넘어가는지(distCursorMonth 규칙 그대로 — dist_notice.html 과 같다)
-function monthSwitchNote() {
-  const now = new Date(), curM = now.getMonth() + 1, prevM = curM === 1 ? 12 : curM - 1;
-  const pd = distPrevPayDay(), dow = d => '일월화수목금토'[new Date(now.getFullYear(), curM - 1, d).getDay()];
-  if (pd && now.getDate() <= pd + 1)
-    return `<b>${prevM}월 분배금 공지</b>는 월말 지급일(${curM}/${pd}) <b>다음 날 ${curM}/${pd + 1}(${dow(pd + 1)})까지</b> 보이고, ${curM}/${pd + 2}부터 ${curM}월로 넘어갑니다`;
-  return `지난달 분배금 공지는 <b>월말 지급일 다음 날까지</b> 보이고, 그 다음 날부터 이번 달로 넘어갑니다`;
-}
-
 let _distGridMonthOffset = 0; // 내 보유 종목 분배 내역: 월 단위 이동 (0=이번 달)
 
 // 내 보유 종목 분배 내역의 달 이동. ±1(전월~익월)로 제한.
@@ -6579,8 +6495,23 @@ function reloadTrend() {
   if (state.holdings.length) loadHoldingPrices(state.holdings);
 }
 
-function downloadExcel() {
+// 엑셀 라이브러리(200KB, 풀면 900KB)는 엑셀 버튼을 누를 때 한 번만 받는다 — 매번 앱을 열 때 받을 이유가 없다.
+let _xlsxP = null;
+function needXlsx() {
+  if (window.XLSX) return Promise.resolve(true);
+  showRefreshing(true, '엑셀 기능 준비 중…');
+  _xlsxP = _xlsxP || new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    el.onload = ok; el.onerror = no;
+    document.head.appendChild(el);
+  });
+  return _xlsxP.then(() => true, () => { _xlsxP = null; alert('엑셀 기능을 받지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'); return false; })
+    .finally(() => showRefreshing(false));
+}
+async function downloadExcel() {
   if (!state.holdings.length) { alert('종목 데이터가 없습니다'); return; }
+  if (!await needXlsx()) return;
   const rows = state.holdings.map(h => {
     const acc = state.accounts.find(a => a.id.toString() === h.account_id.toString());
     return { '계좌명':acc?.name||'', '티커':h.ticker, '종목명':h.name, '평균단가':h.avg_price, '수량':h.quantity, '통화':h.currency, '배당주기':h.div_cycle };
@@ -6592,7 +6523,8 @@ function downloadExcel() {
   XLSX.writeFile(wb, `portfolio_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 
-function downloadTemplate() {
+async function downloadTemplate() {
+  if (!await needXlsx()) return;
   const rows = [{ '계좌명':'', '티커':'', '종목명':'', '평균단가':'', '수량':'', '통화':'KRW', '배당주기':'월배당' }];
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -6608,6 +6540,7 @@ async function uploadExcel(input) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     try {
+      if (!await needXlsx()) return;
       const wb = XLSX.read(e.target.result, { type:'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
       if (!rows.length) { alert('데이터가 없습니다'); return; }
@@ -6677,6 +6610,7 @@ async function downloadDividendTemplate() {
       })
     : [{ '계좌명':'', '티커':'', '종목명':'', '통화':'KRW' }];
 
+  if (!await needXlsx()) return;
   const ws = XLSX.utils.json_to_sheet(rows, { header: headers });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '분배금');
@@ -6711,6 +6645,7 @@ async function uploadDividendExcel(input) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     try {
+      if (!await needXlsx()) return;
       const wb = XLSX.read(e.target.result, { type:'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' });
       if (!rows.length) { alert('데이터가 없습니다'); return; }

@@ -37,7 +37,7 @@ srv.listen(0, async () => {
       r.fulfill({ contentType: 'application/json', headers: h, body: a === 'POST' ? '{"success":true}' : JSON.stringify(reply(a, u.searchParams)) });
     });
     // 고정 대기 대신 화면이 0.4초 동안 안 바뀌고 '불러오는 중'이 없으면 넘어간다(최대 4초)
-    const settle = () => p.evaluate(() => new Promise(ok => { const t0 = performance.now(); let last = '', same = 0; const h = setInterval(() => { const x = document.body.innerHTML.length + document.body.innerText; same = x === last ? same + 1 : 0; last = x; if ((same >= 4 && !/불러오는 중|갱신 중/.test([...document.querySelectorAll('.loading,.spinner')].filter(e => e.offsetParent).map(e => e.textContent || '불러오는 중').join())) || performance.now() - t0 > 4000) { clearInterval(h); ok(); } }, 100); }));
+    const settle = () => p.evaluate(() => new Promise(ok => { const t0 = performance.now(); let last = '', same = 0; const h = setInterval(() => { const x = document.body.innerHTML.length + document.body.innerText; same = x === last ? same + 1 : 0; last = x; if ((same >= 4 && !/불러오는 중|갱신 중/.test([...document.querySelectorAll('.loading,.spinner')].filter(e => e.offsetParent).map(e => e.textContent || '불러오는 중').join())) || performance.now() - t0 > 4000) { clearInterval(h); document.fonts.ready.then(() => requestAnimationFrame(() => ok())); } }, 100); }));
     const t0 = Date.now();
     await p.goto('http://127.0.0.1:' + srv.address().port + '/' + f + '.html' + (f === 'portfolio' ? '?pc=1' : ''), { waitUntil: 'load' });
     const load = Date.now() - t0;
@@ -55,7 +55,7 @@ srv.listen(0, async () => {
         return Math.round(sync) + '/' + Math.round(performance.now() - a);
       }, [f, t]).catch(e => { errs.push(t + ' 호출: ' + e.message.split('\n')[0]); return '-'; });
       await settle();
-      const x = await p.evaluate(() => document.body.innerText);
+      const x = await p.evaluate(() => { const b = document.getElementById('refreshBadge'); if (b) b.remove(); return document.body.innerText; });   // 안 보이는 '갱신 중' 배지는 뺀다
       fs.writeFileSync(path.join(OUT, f + '_' + t + '.txt'), x);
       const m = x.match(/.{0,25}(NaN|undefined|Infinity|Invalid Date|\[object).{0,15}/g); if (m) bad.push(t + ': ' + m.slice(0, 3).join(' / '));
       if (SHOTS) await p.screenshot({ path: path.join(OUT, f + '_' + t + '.png'), fullPage: A.includes('--full') });
