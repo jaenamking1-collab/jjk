@@ -48,6 +48,7 @@ srv.listen(0, async () => {
     const perf = await p.evaluate(() => { const n = performance.getEntriesByType('navigation')[0], fc = performance.getEntriesByName('first-contentful-paint')[0]; return { fcp: fc && Math.round(fc.startTime), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd), nodes: document.querySelectorAll('*').length, fonts: [...document.fonts].filter(x => x.status === 'loaded').length }; });
     const first = Object.values(bytes).reduce((a, x) => a + x, 0), firstBytes = JSON.stringify(Object.fromEntries(Object.entries(bytes).map(([k, v]) => [k + ' ×' + reqs[k], Math.round(v / 1024) + 'KB'])));
     const times = {}, bad = [];
+    if (CLICK) await p.route('**/*', r => r.request().isNavigationRequest() && r.request().frame() === p.mainFrame() ? (p.evaluate(() => window.__click).then(k => console.log('  화면 이동 시도', f, where, k), () => 0), r.abort()) : r.fallback());
     for (const t of TABS[f]) {
       where = t;
       if (t !== 'main') times[t] = await p.evaluate(async ([f, t]) => {
