@@ -4,13 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ETF 분배금 공지</title>
-<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/npm/pretendard/dist/web/static/pretendard.css">
+<!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판. 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <style>
   :root{
     --bg:#f4f7ff; --bg2:#ffffff; --bg3:#eef3ff; --bg4:#e3e9f6;
     --border:#e3ddf3; --text:#1a1330; --text2:#4b5563; --text3:#9ca3af;
     --accent:#5b5bf0; --accent2:#3b82f6; --green:#10b981; --red:#b42318; --purple:#a855f7;
-    --mono:'Pretendard',sans-serif; --sans:'Pretendard',sans-serif;
+    --mono:'Pretendard Variable', 'Pretendard',sans-serif; --sans:'Pretendard Variable', 'Pretendard',sans-serif;
   }
   *{margin:0;padding:0;box-sizing:border-box;}
   body{
@@ -104,20 +106,6 @@
 
   /* ── notice cards ── */
   #noticeGrid{display:flex; flex-direction:column; gap:8px;}
-  .notice-card{background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:10px 14px; position:relative; overflow:hidden;}
-  .notice-card::before{content:''; position:absolute; top:0; left:0; right:0; height:3px;}
-  .notice-card.kodex::before{background:#2563eb;} .notice-card.tiger::before{background:#f97316;}
-  .notice-card.ace::before{background:#059669;}   .notice-card.plus::before{background:#7c3aed;}
-  .notice-card.rise::before{background:#dc2626;}   .notice-card.sol::before{background:#0891b2;}
-  .notice-card.hanaro::before{background:#65a30d;} .notice-card.kiwoom::before{background:#db2777;}
-  .notice-brand{font-size:11px; font-weight:700; letter-spacing:.5px; margin-bottom:6px; display:flex; align-items:center; gap:6px;}
-  .notice-brand.kodex{color:#2563eb;} .notice-brand.tiger{color:#f97316;} .notice-brand.ace{color:#059669;}
-  .notice-brand.plus{color:#7c3aed;}  .notice-brand.rise{color:#dc2626;}  .notice-brand.sol{color:#0891b2;}
-  .notice-item{padding:4px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:8px;}
-  .notice-item:last-child{border-bottom:none; padding-bottom:0;}
-  .notice-title{font-size:12px; color:var(--text); line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px; cursor:pointer;}
-  .notice-title:hover{color:var(--accent2); text-decoration:underline;}
-  .notice-date{font-size:11px; color:var(--text3); white-space:nowrap; font-family:var(--mono);}
   .new-badge{display:inline-block; margin-left:4px; padding:0 5px; height:14px; line-height:14px; border-radius:7px; background:#ef4444; color:#fff; font-size:9px; font-weight:800; vertical-align:1px;}
   /* 공지 카드 하단: 공지에 나온 전체 종목 목록 (펼치기/접기) */
   /* ── 하단 공지 종목 전체 그리드 (포트폴리오 앱의 분배 내역 섹션과 동일 레이아웃) ── */
@@ -132,10 +120,7 @@
   #distGrid td.dg-name > div{width:var(--dg-name);}  /* 종목명 열 폭(안쪽 상자로 고정 — td 에 걸면 넘쳐서 옆 칸을 덮는다): 데스크톱 기준, 모바일은 아래에서 축소 */
   .notice-loading{font-size:12px; color:var(--text3); text-align:center; padding:16px 0;}
   .notice-err{font-size:12px; color:#b91c1c; text-align:center; padding:16px 0;}
-  .notice-empty{font-size:12px; color:var(--text2); text-align:center; padding:16px 0;}
   /* 상류가 죽어 마지막 성공분을 보여주는 중임을 밝힌다 — 낡은 값을 최신인 척 보여주지 않는다 */
-  .notice-stale{font-size:11px; color:#92400e; background:#fffbeb; border:1px solid #fde68a;
-    border-radius:6px; padding:4px 6px; margin:4px 0 2px; line-height:1.35;}
   .spinner{display:inline-block; width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .6s linear infinite; vertical-align:middle; margin-right:6px;}
   @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -431,15 +416,6 @@ function distCursorMonth() {
   const now = new Date(), curM = now.getMonth() + 1, prevM = curM === 1 ? 12 : curM - 1;
   const payDay = distPrevPayDay();
   return (payDay && now.getDate() <= payDay + 1) ? prevM : curM;
-}
-
-// 공지사항 상시 안내: 화면이 언제 다음 달로 넘어가는지(distCursorMonth 규칙 그대로 설명한다 — 2026-10-01 요청).
-function monthSwitchNote() {
-  const now = new Date(), curM = now.getMonth() + 1, prevM = curM === 1 ? 12 : curM - 1;
-  const pd = distPrevPayDay(), dow = d => '일월화수목금토'[new Date(now.getFullYear(), curM - 1, d).getDay()];
-  if (pd && now.getDate() <= pd + 1)
-    return `<b>${prevM}월 분배금 공지</b>는 월말 지급일(${curM}/${pd}) <b>다음 날 ${curM}/${pd + 1}(${dow(pd + 1)})까지</b> 보이고, ${curM}/${pd + 2}부터 ${curM}월로 넘어갑니다`;
-  return `지난달 분배금 공지는 <b>월말 지급일 다음 날까지</b> 보이고, 그 다음 날부터 이번 달로 넘어갑니다`;
 }
 
 // 변하지 않는 안내 — 공지 표 아래 남는 칸을 채운다(portfolio.html 과 쌍, 한쪽을 고치면 다른 쪽도). 2026-12-03 사용자 요청.
