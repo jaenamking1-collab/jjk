@@ -1,6 +1,7 @@
 ---
 name: framework
 description: 출력 모드 /framework — 구조화된 프레임워크 제공. 사용자가 메시지 앞에 /framework 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /framework — 구조화된 프레임워크 제공

@@ -1,6 +1,7 @@
 ---
 name: brief
 description: 출력 모드 /brief — 최대 3~5줄 이내로 답변. 사용자가 메시지 앞에 /brief 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /brief — 최대 3~5줄 이내로 답변

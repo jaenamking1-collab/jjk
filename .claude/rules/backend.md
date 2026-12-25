@@ -21,7 +21,7 @@ paths:
 
 Reads (`api`): `getExchangeRate`, `getAccounts`, `getHoldings`, `getDividends`, `getSheetData`, `getDivSheetData`, `getDistribution`, `getDistributionAll`, `getPortfolioLog`, `getPriceLog`, `getStockPrice`, `getEtfScreener`, `getEtfNotices`, `getEtfNoticesAll`, `getStockList`, `getAlerts`, `markAlertRead`, `checkAlerts`, `hitCounter`.
 
-**공개 액션**(`PUBLIC_ACTIONS`, `APP_TOKEN` 없이 열림 — 공개 분배금공지 페이지가 쓴다): `getDistribution`, `getDistributionAll`, `getDistributionMonth`, `getEtfNotices`, `getEtfNoticesAll`, `hitCounter`, `getPricesCsv`, `getNoticeChanges`(알림로그 중 공지변경만·24시간). (`getApt` 는 2026-12-12 앱 안으로 옮기며 비밀번호 필요로 바꿨다.) 나머지는 전부 토큰이 필요하고, 서로 다른 오답 5개가 쌓이면 5분간 잠긴다.
+**공개 액션**(`PUBLIC_ACTIONS`, `APP_TOKEN` 없이 열림 — 공개 분배금공지 페이지가 쓴다): `getDistribution`, `getDistributionAll`, `getDistributionMonth`, `getEtfNotices`, `getEtfNoticesAll`, `hitCounter`, `getPricesCsv`, `getNoticeChanges`(알림로그 중 공지변경만·24시간), `sendFeedback`(방문자 의견 — 텔레그램으로 온다. 시간·하루 개수 제한 있음). (`getApt` 는 2026-12-12 앱 안으로 옮기며 비밀번호 필요로 바꿨다.) 나머지는 전부 토큰이 필요하고, 서로 다른 오답 5개가 쌓이면 5분간 잠긴다.
 
 `getDistributionAll` 은 `DIST_SOURCE_IDS` 의 운용사 전부를 한 번에 준다(개별 호출 대신 시트 1회 읽기). 운용사별로 `stale`(캐시가 낡음)과 `savedAt`(분배캐시에 쓰인 시각)이 함께 오고, 화면 헤더의 '데이터 기준 시각'이 이 값을 쓴다. ⚠️ `_파서메타`의 `itemCount` 는 **직전 2회차가 병합된** 건수라 분배캐시 행의 건수(이번 회차만)와 다르다.
 
@@ -40,6 +40,10 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 5. **월배당 스크리너** (`tab-screener`) — searchable/filterable monthly-dividend ETF list from `getEtfScreener`.
 6. **분배금공지** (`tab-distributions`) — issuer notices + distribution-schedule calendar + the 🔔 alerts panel.
 7. **엑셀** (`tab-excel`) — import/export holdings and dividends via SheetJS.
+8. **계좌성적표** (`tab-scorecard`)
+9. **연금플랜** (`tab-pension`)
+10. **저축** (`tab-savings`)
+11. **아파트 시세** (`tab-apt`)
 
 ### 날짜 기준 감시·계산은 영업일로 (2026-10-19)
 - "며칠 묵었나"를 셀 때 **달력 날수를 쓰지 마라.** `KR_HOLIDAYS`·`_isOffDay`(주말+공휴일)로 영업일을 센다. 달력 날수로 센 IRP 기준가 감시가 월요일마다 오경보를 냈다.

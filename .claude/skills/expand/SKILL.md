@@ -1,6 +1,7 @@
 ---
 name: expand
 description: 출력 모드 /expand — 자세하고 구체적인 설명 제공. 사용자가 메시지 앞에 /expand 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /expand — 자세하고 구체적인 설명 제공

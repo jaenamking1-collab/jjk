@@ -1,6 +1,7 @@
 ---
 name: minimal
 description: 출력 모드 /minimal — 가능한 가장 짧은 답변 제공. 사용자가 메시지 앞에 /minimal 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /minimal — 가능한 가장 짧은 답변 제공

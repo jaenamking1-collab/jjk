@@ -1,6 +1,7 @@
 ---
 name: ghost
 description: 출력 모드 /ghost — 최종 답변만 제공, 추가 설명 없음. 사용자가 메시지 앞에 /ghost 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /ghost — 최종 답변만 제공, 추가 설명 없음

@@ -1,6 +1,7 @@
 ---
 name: playbook
 description: 출력 모드 /playbook — 반복 가능한 운영 매뉴얼 제공. 사용자가 메시지 앞에 /playbook 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /playbook — 반복 가능한 운영 매뉴얼 제공

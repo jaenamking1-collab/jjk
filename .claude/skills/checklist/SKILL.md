@@ -1,6 +1,7 @@
 ---
 name: checklist
 description: 출력 모드 /checklist — 실행 가능한 체크리스트 제공. 사용자가 메시지 앞에 /checklist 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /checklist — 실행 가능한 체크리스트 제공

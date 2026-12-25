@@ -11,8 +11,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   기본값이다. 그런데도 새 세션마다 반말로 시작해 **몇 번이고 같은 지적을 반복하게 만들었다**
   (저장소에 남은 것만 8/27·9/12·9/14이고, 그 전에도 계속 말해 왔다).
 - 왜 계속 새는가: 2026-08-27(WORKLOG 124)에 규칙을 `~/.claude/CLAUDE.md`(전역)로 승격했는데
-  그건 **두 윈도우 PC 이야기다.** 원격(클라우드) 세션은 컨테이너가 매번 새로 만들어져 그 파일이
+  그건 **윈도우 PC 이야기다.** 원격(클라우드) 세션은 컨테이너가 매번 새로 만들어져 그 파일이
   **없다**(2026-09-14 확인). 그래서 웹에서 새 창을 열 때마다 규칙이 없는 상태로 시작했다.
+  집 PC 에서도 2026-09-20~12-25 에는 안 읽혔다 — `@` 뒤 주소를 역슬래시(`\`)로 적으면 Claude 가 그 파일을
+  조용히 안 불러온다(12/25 시험으로 확인하고 `@~/…` 로 고침). 불러오기 주소는 슬래시로만 적는다.
   **모든 환경에서 반드시 읽히는 곳은 이 저장소의 `CLAUDE.md` 하나뿐이다.**
 - 대화 중에 사용자가 정해준 규칙은 **그 대화에서만 산다.** 다음 세션은 이 파일만 보고 시작한다.
   그러니 지켜야 할 규칙을 받으면 **그 자리에서 여기(또는 WORKLOG)에 적어라.** 적지 않으면
@@ -55,14 +57,14 @@ Claude 앱은 긴 링크를 화면에 `앞부분…뒷부분` 으로 **줄여 �
 
 루틴 `CLAUDE.md 월간 프롬프트 점검`(`trig_012uVFsY3S2BxvkQSEaypzAz`, 매월 1일 08:53 KST)이 새 세션에서 Opus 로 `/doctor prompt-audit CLAUDE.md` 를 돌려 '적용 권고 / 보류'로 보고한다. **파일은 사용자 승인 뒤에만 고친다.**
 - 적용: 저장소가 직접 반박하는 사실 오류·문서 안 모순·낡은 절차.
-- 빼기 후보(2026-12-07 사용자 결정): **지금 모델이 시키지 않아도 하는 일반 코딩 요령**(예: Karpathy 원칙, "Grep으로 찾고 편집")은 줄마다 '빼도 됨?'으로 올린다. 사용자 취향·이 저장소 사정(존댓말·링크·공개 저장소·PC 구분)은 모델이 알 수 없으니 후보가 아니다. 통째로 지우지 않는다.
+- 빼기 후보(2026-12-07 사용자 결정): **지금 모델이 시키지 않아도 하는 일반 코딩 요령**(예: Karpathy 원칙, "Grep으로 찾고 편집" — 이 둘은 2026-12-25 에 뺐다)은 줄마다 '빼도 됨?'으로 올린다. 사용자 취향·이 저장소 사정(존댓말·링크·공개 저장소·PC 구분)은 모델이 알 수 없으니 후보가 아니다. 통째로 지우지 않는다.
 - 보류: 날짜·사용자 인용·WORKLOG 번호는 **규칙의 이유라 남긴다**. ⛔ 강조 줄이기도 보류(사용자 결정).
 - 함께 본다(2026-10-14): ① 지난 한 달 고친 파일 중 **맞는 규칙 파일이 없던 것**(`git log --since=1.month --name-only` ↔ `.claude/rules/*` 의 paths) → "규칙 만들까요?" ② CLAUDE.md 가 200줄을 넘었나 ③ 규칙 파일끼리 어긋나는 곳.
 
 ## 0-2. 출력 모드 — 메시지 앞의 `/모드` 를 따른다 (2026-10-03 사용자 지정)
 
 사용자가 메시지 앞에 아래 모드를 붙이면 **그 메시지 한 번**은 그 형식으로 답한다. 모드가 없으면 평소대로.
-각 모드는 `.claude/skills/<모드>/SKILL.md` 에 있어 두 PC·원격 어디서든 같은 명령으로 불린다.
+각 모드는 `.claude/skills/<모드>/SKILL.md` 에 있어 어느 PC·원격에서든 같은 명령으로 불린다.
 **형식만 바뀐다** — 존댓말·검증·커밋 규칙은 그대로다.
 
 | 모드 | 형식 |
@@ -83,7 +85,7 @@ Claude 앱은 긴 링크를 화면에 `앞부분…뒷부분` 으로 **줄여 �
 사용자 말(2026-10-14): *"일단 생각을 안 하고 작업을 하는 것 같아 … 맨날 실수하는 거 지겹다"*. 규칙을 읽고도 작업하는 순간에 안 꺼내 봐서
 실수가 반복됐다(그날: 공개 페이지에 닿는 분배 데이터를 고치며 `dist-public-release` 스킬을 한 번도 안 불렀다). 그래서 **매 작업 이 순서**:
 
-1. **규칙·스킬부터.** 아래 목록에서 이 작업에 맞는 규칙 파일이 있으면 읽고, 맞는 스킬(`gas-deploy`·`dist-public-release`·`private-sheet-apply`·출력 모드 등)이 있으면 **먼저 부른다**.
+1. **규칙·스킬부터.** 아래 목록에서 이 작업에 맞는 규칙 파일이 있으면 읽고, 맞는 스킬(`gas-deploy`·`dist-public-release`·`private-sheet-apply` 등)이 있으면 **먼저 부른다**(출력 모드는 사용자가 `/모드` 로 부를 때만 뜬다).
    규칙 파일은 그 파일을 만지면 자동으로 읽히지만, **고치기 전에 계획할 때** 이미 알고 있어야 한다.
 2. **없으면 시작 전에 세 줄을 적는다**(사용자에게 보이게): 원본은 무엇인가(운용사 게시판·증권사 내역…) / 사용자가 보는 화면은 어디인가 / 무엇과 무엇을 대조해서 "됐다"고 할 것인가.
 3. **고칠 때**: 이전 것과 바뀐 부분을 보여준다(사용자 설정). 파일은 Edit(패치)로 고친다.
@@ -114,28 +116,26 @@ There is **no build system, package manager, or lint config for the app**. 계�
 - **PDF·워드·파워포인트·엑셀은 읽기 전에 마크다운으로 바꾼다**(2026-10-06 사용자 결정 — 토큰 절약). `python -m markitdown 파일.pdf -o 파일.md` 로 바꾼 뒤(⚠️ `>` 금지 — 윈도우 PowerShell 은 `>` 로 받으면 UTF-16 으로 저장하고 한글이 cp949 를 거쳐 깨질 수 있다. `-o` 는 UTF-8 로 바로 쓴다) `.md` 를 읽는다. PDF 를 그대로 읽으면 쪽마다 이미지+글자로 두 번 읽혀 토큰이 이중으로 든다. **차트·그림이 핵심인 문서만** 원본을 본다. `python -c "import markitdown"` 가 실패하면 **묻지 말고** `python -m pip install --user "markitdown[all]"` 로 설치한다(파이썬 3.10↑, 원격 컨테이너 약 10초). 학교·집 PC 모두 처음 쓸 때 그 세션이 설치한다.
 - **한글(HWP·HWPX) 문서는 `kordoc` 으로 읽고 쓴다**(2026-10-07 사용자 결정 — 업무 문서 작성용). 읽기 `kordoc 문서.hwp -o 문서.md`, 새로 쓰기 `kordoc generate 초안.md --preset 보고서 -o 보고서.hwpx`, 기안문 `kordoc fill --template gian -j 값.json -o 기안문.hwpx`. 결과는 `.hwpx`(한글 2014↑). `kordoc --version` 이 실패하면 **묻지 말고** `npm i -g kordoc` 로 설치한다(Node 필요 — 원격·학교·집 모두 그 세션이 설치). ⛔ 학생 개인정보가 든 문서는 이 공개 저장소에 올리지 않는다.
 
-- **Editing**: The file is large with inline styles and one big script block. Use Grep to locate a function/section by line before editing rather than reading the whole file. Function definitions are plain `function name()` / `async function name()` at column 0, so `^(async )?function <name>` finds them fast. 파일 읽기 도구의 `allow_large`(큰 파일 통째 읽기, 2026-10 추가)는 **쓰지 않는다** — `portfolio.html` 7천여 줄을 통째로 읽으면 토큰이 크게 든다(사용자 토큰 절약 원칙). 정말 통째로 봐야 하면 먼저 묻는다.
-- **Preview**: Just open `portfolio.html` in a browser (the launch preview panel also renders it). No dev server.
+- **Editing**: 파일 읽기 도구의 `allow_large`(큰 파일 통째 읽기, 2026-10 추가)는 **쓰지 않는다** — `portfolio.html` 7천여 줄을 통째로 읽으면 토큰이 크게 든다(사용자 토큰 절약 원칙). 정말 통째로 봐야 하면 먼저 묻는다.
+- **Preview**: 빌드 없이 브라우저로 열린다. 확인은 `.claude/launch.json` 의 `static`(`python -m http.server 8765`)으로 띄워 **실데이터 화면**으로 한다. 띄운 서버는 끝나면 닫는다.
 - ⛔ **비밀번호·열쇠 값은 저장소에 절대 적지 않는다.** 일지에도 코드에도 `••••`로만 쓴다. `jjk`는 **공개 저장소**다 — 한 번 커밋하면 지난 기록에 영구히 남고, 나중에 지워도 완전히 안 지워진다. 실제 값은 Apps Script **스크립트 속성**(`APP_TOKEN`)에만 둔다. (2026-08-05에 적힌 진입 비밀번호가 3주간 공개돼 있었다 — WORKLOG 127.)
-- **Commit/push**: Commits go straight to `main` and are pushed to `origin` (GitHub `jaenamking1-collab/jjk`). Git identity is set locally as `jaenamking1-collab <jaenamking1@gmail.com>` (not global — new clones must set it). The owner works across **two PCs (work / home)** and wants every change committed and pushed automatically without asking.
-- **Two-PC routine**: This repo is edited from two machines. **The very first thing in every session — before reading anything, before `git pull`: run `git status`. If the tree is dirty, commit and push it immediately**, before any other action. A dirty tree at session start means *the previous session on this PC ended without committing* and that work is stranded — pulling first can turn it into a conflict, and reading first wastes the chance to rescue it. Then `git pull` so the other PC's work (and `WORKLOG.md` / `CLAUDE.md` rules) is present. **End every session by** adding one entry to the top of `~/claude-memory/jjk/WORKLOG.md` (private repo — never put it back in this public one), then `git add .` → `git commit` → `git push`. `WORKLOG.md` is the running cross-PC log; keep it current.
-- **This is also automated — but don't rely on it alone.** `.claude/settings.json` (committed, so both PCs get it) holds two hooks: `SessionStart` rescues a dirty tree then pulls, and `Stop` commits + pushes at the end of every turn. Both are limited to `main` and skip mid-merge/rebase.
+- **Commit/push**: Commits go straight to `main` and are pushed to `origin` (GitHub `jaenamking1-collab/jjk`). Git identity is set locally as `jaenamking1-collab <jaenamking1@gmail.com>` (not global — new clones must set it). The owner works across **three PCs (school / home / one more)** and wants every change committed and pushed automatically without asking. 세션 시작·끝 순서는 아래 '세션 연속성'.
 
 ## 세션 연속성 (WORKLOG.md)
 
-이 프로젝트는 두 대의 Windows PC(직장 / 집)에서 Claude Code로 번갈아 작업한다. 대화 맥락이 PC 간에 이어지지 않으므로 `WORKLOG.md`를 Git으로 동기화되는 공유 메모리로 사용한다.
+이 프로젝트는 PC 세 대(학교 / 집 / 그 밖 한 대 — 2026-11-09 사용자 정정)에서 Claude Code로 번갈아 작업한다. 대화 맥락이 PC 간에 이어지지 않으므로 `WORKLOG.md`를 Git으로 동기화되는 공유 메모리로 사용한다.
 
 ⛔ **일지는 이 저장소에 없다 — 비공개 `claude-memory` 저장소의 `~/claude-memory/jjk/WORKLOG.md` 다**(2026-10-16 이전, 사용자 결정). 실명·금액이 들어 있어 공개 저장소에서 git 기록째 지웠다. 아래에서 `WORKLOG.md` 는 모두 그 파일을 말한다. 읽기·쓰기는 그 경로로 하고, 저장·푸시는 `claude-memory` 훅이 한다. `jjk/WORKLOG.md` 를 다시 만들지 마라(`.gitignore` 가 막지만). 원격 세션은 `/home/user/claude-memory` 로 clone 되므로 `ln -sfn /home/user/claude-memory ~/claude-memory` 를 해 둔다(훅이 `$HOME/claude-memory` 를 푸시한다).
 
-- **세션 시작 시**: ⚠️ **`git status`가 맨 처음이다.** 더러우면 **읽기도 pull도 하기 전에** 먼저 커밋·푸시한다 — 이전 세션이 커밋 없이 끝났다는 뜻이고, 그 작업은 이 PC에만 있다. 그 다음 `git pull`, 그 다음 `WORKLOG.md`를 읽어 맥락과 "다음 할 일"을 파악한다.
+- **세션 시작 시**: ⚠️ **`git status`가 맨 처음이다.** 더러우면 **읽기도 pull도 하기 전에** 먼저 커밋·푸시한다 — 이전 세션이 커밋 없이 끝났다는 뜻이고, 그 작업은 이 PC에만 있다(pull 을 먼저 하면 충돌이 될 수 있다). 그 다음 `git pull`, 그 다음 `WORKLOG.md`를 읽어 맥락과 "다음 할 일"을 파악한다.
 - **다른 PC 대화 이어받기**: "집에서/학교에서 한 거 이어가봐"는 **다른 기기의 세션**을 뜻한다. `list_sessions`는 이 PC만 본다 — 그것만 보고 "없다"고 답하지 마라(2026-08-24 학교에서 그렇게 답했다가 지적받음). 먼저 `git fetch origin`으로 넘어온 커밋을 보고, `~/claude-memory/transcripts/INDEX.md`를 읽는다. 필요하면 `python ~/claude-memory/hooks/index_transcripts.py read <PC>/<파일> [검색어]`로 원문을 확인한다.
 - **지금 있는 PC에서 할 수 있는 것만 안내한다.** 다른 PC에서 해야 할 일은 **`WORKLOG.md`의 "다음 할 일"에만 남기고, 대화에서 시키지 마라.** 사용자는 지금 그 PC 앞에 없다 — 실행할 수 없는 명령을 받으면 할 일 목록이 아니라 잡음이다(2026-08-26 학교에서 집 PC 명령을 세 번 줬다가 지적받음). 다른 PC 차례가 되면 그 PC의 세션이 WORKLOG를 읽고 알아서 꺼낸다.
 - ⚠️ **원격(클라우드) 세션에서 할 일은 하나뿐이다: `add_repo`로 `jaenamking1-collab/claude-memory`를 붙이고 clone.** 원격 세션의 GitHub 접근은 `jjk` 하나로 묶여 있어 `SessionStart` 훅의 clone이 **조용히 실패**하기 때문이다(`>/dev/null`). 붙이기만 하면 **저장·푸시는 훅이 알아서 한다** — 손으로 `save`를 부르거나 `CLAUDE_MEMORY_PC`를 넘길 필요 없다(2026-08-28에 자동화, WORKLOG 128).
-  - 컨테이너는 `USERPROFILE`이 없다는 것으로 자동 판별해 `transcripts/cloud/`에 남는다. 두 PC(윈도우)는 각자 폴더를 쓴다.
+  - 컨테이너는 `USERPROFILE`이 없다는 것으로 자동 판별해 `transcripts/cloud/`에 남는다. 윈도우 PC 는 각자 폴더를 쓴다.
   - **부작용**: 저장소를 하나 더 붙이면 그 세션이 앱 목록에서 `jjk` 아래가 아니라 **'기타'로 잡힌다.** 기록을 남기는 값이 더 크므로 감수한다.
   - 반대 방향(읽기)은 이미 자동이다 — 집·학교 PC는 `SessionStart` 훅의 `index_transcripts.py brief`가 다른 PC 대화 목록을 세션 맥락에 넣어준다. 사용자가 명령어를 칠 필요 없다.
-- **세션 종료 시**: `WORKLOG.md` 맨 위에 새 항목(날짜, 장소(직장/집/원격), 한 일, 다음 할 일)을 추가한다. 과거 항목은 수정하지 않는다.
-- **갱신 후**: WORKLOG 저장·푸시는 `claude-memory` 훅(Stop)이 한다. jjk 쪽 변경만 `git add .` → `git commit` → `git push` 를 자동으로 한다. 사용자가 "항상 커밋·푸시"를 요청했으므로 매번 확인하지 않는다.
+- **세션 종료 시**: `WORKLOG.md` 맨 위에 새 항목(날짜, 장소(직장/집/원격), 한 일, 다음 할 일)을 추가한다. 과거 항목은 수정하지 않는다. 그 저장·푸시는 `claude-memory` 훅(Stop)이 하고, jjk 쪽 변경은 `git add .` → `git commit` → `git push` 까지 묻지 않고 한다(사용자가 "항상 커밋·푸시"를 요청했다).
+- **훅이 같은 일을 자동으로도 하지만 그것만 믿지 않는다.** `.claude/settings.json`(커밋돼 있어 모든 PC 에 퍼진다)의 `SessionStart` 가 안 올라간 변경을 구한 뒤 pull 하고, `Stop` 이 턴마다 커밋·푸시한다. 둘 다 `main` 에서만 돌고 merge·rebase 중이면 건너뛴다.
 
 ## Architecture
 
@@ -170,14 +170,13 @@ There is **no build system, package manager, or lint config for the app**. 계�
 - ⛔ **고쳤다고 말하려면 `main` 병합 + 배포까지 끝나 있어야 한다.** 작업 브랜치에만 커밋하고 세션을 끝내면 사용자 화면은 그대로다. 2026-09-28 TIGER '월중 지급일' 수정이 `project-thread-sz1358` 에만 남아 있어, 사용자가 "아까 고치라고 했잖아"를 다시 말해야 했다(WORKLOG 196). 세션을 끝내기 전에 `git log origin/main..HEAD` 가 비었는지, `Code.gs` 가 바뀌었으면 `deploy.yml` → `maint resetAllTriggers` 까지 돌았는지 확인한다.
 - ⛔ **내가 연 것은 내가 닫는다.** 브라우저(Claude in Chrome 등)로 연 탭·탭 그룹, 띄운 로컬 서버는 **작업이 끝나면 그 세션에서 직접 닫는다.** 사용자에게 "그룹 닫기 하세요"라고 정리를 넘기지 마라(2026-09-28 지적: 크롬에 'Claude' 탭 그룹 8개와 죽은 localhost 탭이 쌓여 있었다). 브라우저 도구가 없는 세션(원격 컨테이너)이라 못 닫을 때만 그 근거를 대고 부탁한다.
 
-## Working principles
+## 코드를 고칠 때 — 이 저장소 사정
 
-Adapted from the [Karpathy coding guidelines](https://x.com/karpathy/status/2015883857489522876) — they matter more than usual here because only `calc.js` has a test and there is no type checker, and the backend is deployed separately from the frontend. They bias toward caution over speed; for trivial edits, use judgment.
-
-1. **Think before coding.** State assumptions out loud instead of hiding uncertainty. When a request has multiple valid readings (e.g. "remove the ₩" — every page, or just totals?), lay out the options and recommend the simpler one before editing. If something is genuinely ambiguous, stop and ask rather than guess — a wrong guess here ships to a live personal-finance app.
-2. **Simplicity first.** This is a personal two-user tool, not a framework. Write the minimal change that solves the actual request — no speculative features, config toggles, abstractions, or defensive handling for cases that can't occur. Match the existing plain-`function`, inline-style, `api()`/`apiPost()` idiom rather than introducing new patterns. *Self-check: "Would a senior engineer call this overcomplicated?" If 200 lines could be 50, rewrite it.*
-3. **Surgical changes.** Edit only what the task needs. Don't reformat, rename, or "improve" untouched code in the same file — diffs are reviewed by eye against a single large file, so noise hides real changes. Remove imports/variables/functions that *your* change orphaned, but flag pre-existing dead code (like the stray top-level debug lines that were in `Code.gs`) instead of silently deleting it unless asked. Preserve the documented **Conventions** above. *The test: every changed line should trace directly to the request.*
-4. **Goal-driven execution.** Define how you'll verify before you start, then loop until it holds. Reframe vague tasks as checkable goals: "fix the bug" → reproduce it first — 계산식이면 `node tools/calc_test.js`, 그 밖은 browser console or a scratch fetch (e.g. dumping `_distData` to pin down a mis-render), then confirm the reproduction is gone. For multi-step work, state a brief plan with a verify step per line. Remember `Code.gs` changes take effect only after deploy (`deploy.yml` → `maint resetAllTriggers`), and state the concrete success criterion ("월합계 셀에 ₩가 사라지고 숫자 크기가 나머지와 같다") and confirm it's met.
+- 시험은 일부 계산에만 있고 타입 검사도 없다. **먼저 재현하고 고친 뒤 그 재현이 사라졌는지 본다** — 계산식은 `node tools/calc_test.js`, 그 밖은 브라우저 콘솔이나 임시 조회(예: `_distData` 찍기).
+- 요청이 여러 뜻으로 읽히면(예: "₩ 빼줘" — 모든 화면인지 합계만인지) 더 단순한 쪽을 권하며 먼저 묻는다. 잘못 짚으면 실제로 쓰는 돈 앱에 그대로 나간다.
+- 두 사람이 쓰는 개인 도구다. 지금 방식(일반 `function`·인라인 스타일·`api()`/`apiPost()`)에 맞추고 새 틀·설정 항목을 들이지 않는다.
+- 큰 파일 하나를 눈으로 대조하므로 요청과 무관한 줄은 손대지 않는다. 전부터 있던 안 쓰는 코드는 지우지 말고 알린다.
+- `Code.gs` 는 `deploy.yml` → `maint resetAllTriggers` 뒤에야 반영된다. 성공 기준은 화면 말로 적고("월합계 셀에 ₩가 사라지고 숫자 크기가 나머지와 같다") 그것으로 확인한다.
 
 ## Files
 
@@ -188,5 +187,5 @@ Adapted from the [Karpathy coding guidelines](https://x.com/karpathy/status/2015
 - `watchdog/`·`mods/jjk-guard/`·`desktop-cat/`·`notch-cat/`·`jupjup/` — 각 폴더의 `CLAUDE.md` 에 규칙(그 폴더 파일을 열면 자동).
 - `apt.html` — 아파트 실거래 공개 페이지. 상세는 `.claude/rules/apt.md`.
 - `tools/ticker.pyw`·`ticker.html` — 시세 위젯(PC·폰 짝). 상세는 `.claude/rules/widget.md`.
-- `WORKLOG.md` — running work log for syncing across the two PCs; append a dated entry each session. **Lives in the private `claude-memory` repo at `~/claude-memory/jjk/WORKLOG.md`**, not here.
+- `WORKLOG.md` — 이 저장소에 없다. 위 '세션 연속성' 참고.
 - `README.md` — one line (`# jjk`); no other docs.

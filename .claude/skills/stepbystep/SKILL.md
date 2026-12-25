@@ -1,6 +1,7 @@
 ---
 name: stepbystep
 description: 출력 모드 /stepbystep — 단계별로 명확하게 설명. 사용자가 메시지 앞에 /stepbystep 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /stepbystep — 단계별로 명확하게 설명

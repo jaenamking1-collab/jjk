@@ -1,6 +1,7 @@
 ---
 name: blueprint
 description: 출력 모드 /blueprint — 실행 계획 및 구현 로드맵 제공. 사용자가 메시지 앞에 /blueprint 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /blueprint — 실행 계획 및 구현 로드맵 제공

@@ -1,6 +1,7 @@
 ---
 name: roadmap
 description: 출력 모드 /roadmap — 단계별 타임라인 기반 로드맵 제공. 사용자가 메시지 앞에 /roadmap 를 붙이면 그 메시지에 이 형식으로 답한다.
+disable-model-invocation: true
 ---
 
 # /roadmap — 단계별 타임라인 기반 로드맵 제공
