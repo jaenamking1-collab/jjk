@@ -1,5 +1,5 @@
 // 앱 화면 점검·측정 — 가짜 자료로 모든 탭을 실제 크롬에 띄운다(서버는 안 부른다).
-//   node tools/ui/check.js <결과폴더> [--root 다른사본폴더] [--shots] [--date 2026-12-25] [--only portfolio|m|dist_notice]
+//   node tools/ui/check.js <결과폴더> [--root 다른사본폴더] [--shots] [--date 2026-12-25] [--only portfolio|m|dist_notice]  (전체 약 20초)
 // 나오는 것: 첫 화면·탭 전환 시간, 받은 용량, 콘솔 오류, 탭별 서버 호출, 탭별 글자(<결과폴더>/*.txt — 고치기 전후 diff 로 숫자 대조), --shots 면 캡처.
 // playwright-core 가 있어야 한다(없으면 NODE_PATH 로 위치를 준다). push 시험(calc-test.yml)에는 안 들어간다.
 const { chromium } = require('playwright-core'), fs = require('fs'), http = require('http'), path = require('path'), zlib = require('zlib');
@@ -17,8 +17,8 @@ const srv = http.createServer((q, r) => {
 const TABS = { portfolio: ['accounts', 'dashboard', 'holdings', 'dividends', 'scorecard', 'pension', 'screener', 'distributions', 'excel', 'savings'], m: ['home', 'stocks', 'divs', 'dash', 'cleanup', 'perf', 'screener', 'savings', 'more'], dist_notice: ['main'] };
 srv.listen(0, async () => {
   const b = await chromium.launch({ channel: 'chrome', headless: true });
-  for (const f of ['portfolio', 'm', 'dist_notice']) {
-    if (ONLY && ONLY !== f) continue;
+  // 세 화면을 나란히 띄운다. 시간을 정밀하게 비교할 때만 --only 로 하나씩 잰다.
+  await Promise.all(['portfolio', 'm', 'dist_notice'].filter(f => !ONLY || ONLY === f).map(async f => {
     const c = await b.newContext({ viewport: f === 'm' ? { width: 400, height: 850 } : { width: 1600, height: 1000 }, timezoneId: 'Asia/Seoul', serviceWorkers: 'block' });
     const p = await c.newPage(), errs = [], calls = {}; let where = '시작', bytes = {}, reqs = {};
     const cdp = await c.newCDPSession(p); await cdp.send('Network.enable'); const urls = {};
@@ -36,10 +36,12 @@ srv.listen(0, async () => {
       const h = { 'access-control-allow-origin': '*' };
       r.fulfill({ contentType: 'application/json', headers: h, body: a === 'POST' ? '{"success":true}' : JSON.stringify(reply(a, u.searchParams)) });
     });
+    // 고정 대기 대신 화면이 0.4초 동안 안 바뀌고 '불러오는 중'이 없으면 넘어간다(최대 4초)
+    const settle = () => p.evaluate(() => new Promise(ok => { const t0 = performance.now(); let last = '', same = 0; const h = setInterval(() => { const x = document.body.innerHTML.length + document.body.innerText; same = x === last ? same + 1 : 0; last = x; if ((same >= 4 && !/불러오는 중|갱신 중/.test([...document.querySelectorAll('.loading,.spinner')].filter(e => e.offsetParent).map(e => e.textContent || '불러오는 중').join())) || performance.now() - t0 > 4000) { clearInterval(h); ok(); } }, 100); }));
     const t0 = Date.now();
     await p.goto('http://127.0.0.1:' + srv.address().port + '/' + f + '.html' + (f === 'portfolio' ? '?pc=1' : ''), { waitUntil: 'load' });
     const load = Date.now() - t0;
-    await p.waitForTimeout(2500); await p.evaluate(() => document.fonts.ready.then(() => 0));
+    await settle(); await p.evaluate(() => document.fonts.ready.then(() => 0));
     const perf = await p.evaluate(() => { const n = performance.getEntriesByType('navigation')[0], fc = performance.getEntriesByName('first-contentful-paint')[0]; return { fcp: fc && Math.round(fc.startTime), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd), nodes: document.querySelectorAll('*').length, fonts: [...document.fonts].filter(x => x.status === 'loaded').length }; });
     const first = Object.values(bytes).reduce((a, x) => a + x, 0), firstBytes = JSON.stringify(Object.fromEntries(Object.entries(bytes).map(([k, v]) => [k + ' ×' + reqs[k], Math.round(v / 1024) + 'KB'])));
     const times = {}, bad = [];
@@ -52,7 +54,7 @@ srv.listen(0, async () => {
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
         return Math.round(sync) + '/' + Math.round(performance.now() - a);
       }, [f, t]).catch(e => { errs.push(t + ' 호출: ' + e.message.split('\n')[0]); return '-'; });
-      await p.waitForTimeout(1200);
+      await settle();
       const x = await p.evaluate(() => document.body.innerText);
       fs.writeFileSync(path.join(OUT, f + '_' + t + '.txt'), x);
       const m = x.match(/.{0,25}(NaN|undefined|Infinity|Invalid Date|\[object).{0,15}/g); if (m) bad.push(t + ': ' + m.slice(0, 3).join(' / '));
@@ -63,6 +65,6 @@ srv.listen(0, async () => {
     console.log('  서버 호출', Object.entries(calls).map(([k, v]) => k + ':' + v.join(',')).join(' | '));
     console.log('  오류', JSON.stringify([...new Set(errs)].slice(0, 10)), '이상 글자', JSON.stringify(bad));
     await c.close();
-  }
+  }));
   await b.close(); srv.close();
 });
