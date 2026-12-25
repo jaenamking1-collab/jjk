@@ -228,11 +228,19 @@ function showApiDown(on) {
   b.textContent = '🚨 서버 연결 끊김 — 마지막 저장값을 보고 있습니다';
   document.body.appendChild(b);
 }
+// 저장 실패는 반드시 알린다. 서버는 거절해도 200 에 {error} 를 담아 보내서, 예전엔 확인 안 하는 곳마다 '성공'으로 넘어갔다(2026-12-25).
+function _saveErr(msg) { const e = new Error(msg); e.save = true; return e; }
+window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.save) { e.preventDefault(); alert('⚠️ 저장하지 못했습니다 — ' + e.reason.message); } });
 async function apiPost(data) {
-  const res = await fetch(API + '?token=' + encodeURIComponent(APP_TOKEN), {
-    method:'POST', body: JSON.stringify({ ...data, token: APP_TOKEN })
-  });
-  return res.json();
+  let r;
+  try {
+    const res = await fetch(API + '?token=' + encodeURIComponent(APP_TOKEN), {
+      method:'POST', body: JSON.stringify({ ...data, token: APP_TOKEN })
+    });
+    r = await res.json();
+  } catch (e) { throw _saveErr('서버 응답을 못 받았습니다. 저장됐을 수도 있으니 새로고침해서 확인해 주세요.'); }
+  if (r && r.error) throw _saveErr(r.error === 'unauthorized' ? '비밀번호가 확인되지 않았습니다. 새로고침 뒤 다시 들어와 주세요.' : r.error);
+  return r;
 }
 
 // ── 상태 ──────────────────────────────────────────────
@@ -531,7 +539,8 @@ function loadPerUnit() {
   D.perUnit = {};
   api({ action: 'getTaxRates' }).then(r => { D.taxRates = Array.isArray(r) ? r : []; if (view === 'dash') render(); }).catch(() => {});
   api({ action: 'getDistributionAll' }).then(dAll => {
-    Object.values((dAll && dAll.sources) || {}).forEach(src => (src.items || []).forEach(it => {
+    if (!dAll || !dAll.sources) throw new Error('분배 공시 없음');
+    Object.values(dAll.sources).forEach(src => (src.items || []).forEach(it => {
       if (it.hist || !it.ticker || !(Number(it.amount) > 0)) return;
       const t = String(it.ticker).toUpperCase();
       if (!(t in D.perUnit)) D.perUnit[t] = Number(it.amount);
@@ -539,7 +548,7 @@ function loadPerUnit() {
     D.perUnitReady = true;
     D.scheds = Calc.distScheds(dAll && dAll.sources);   // 정리 우선의 배당 시기
     if (view === 'dash' || view === 'cleanup') render();
-  }).catch(() => { D.perUnitReady = true; });
+  }).catch(() => { D.perUnitReady = 'fail'; if (view === 'dash') render(); });
 }
 // 일반 계좌 분배금 원천징수율(0~0.154). 비공개 '세율표'(getTaxRates)에서 종목명으로 찾고, 없으면 종류로 짐작한다.
 // 실측(2026-10-08 키움 거래내역): 국내 지수 커버드콜 0~2%, 해외 추종 8~13%, 리츠·주식 9.5~15.4%.
@@ -648,7 +657,7 @@ function viewDash() {
         <div style="margin-top:6px;font-size:12px;font-weight:600;color:${gap>0?'var(--text2)':'var(--green)'}">
           ${gap > 0 ? `목표까지 월 ${won(gap)} 부족` : `목표 달성 (+${won(-gap)})`}
         </div>
-        <div style="margin-top:4px;font-size:12px">${D.perUnitReady
+        <div style="margin-top:4px;font-size:12px">${D.perUnitReady === 'fail' ? '<span class="muted">⚠️ 분배 공시를 못 받아 보유 기준 예상을 계산하지 못했습니다</span>' : D.perUnitReady
           ? `지금 보유 기준 예상 <b class="num">월 ${won(R.run)}</b> (${(R.run / GOAL * 100).toFixed(1)}%) · 입력 기준 한 달 치 ${won(R.base)}보다 <b class="${cls(rd)}">${sign(rd)}</b>${R.noData.length ? `<details style="margin-top:3px"><summary>분배 정보 없음 ${R.noData.length}종목</summary><div class="muted" style="font-size:11px">${R.noData.map(esc).join('<br>')}</div></details>` : ''}`
           : '<span class="muted">지금 보유 기준 예상 계산 중…</span>'}</div>
         <div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--border)">
@@ -974,8 +983,8 @@ function plChartHtml() {
 // ── 은경 저축 ─────────────────────────────────────────
 let savings = null;
 async function loadSavings() {
-  try { const r = await api({ action:'getSavings' }); savings = Array.isArray(r) ? r : []; }
-  catch (e) { savings = []; }
+  try { const r = await api({ action:'getSavings' }); savings = Array.isArray(r) ? r : false; }
+  catch (e) { savings = false; }   // false = 못 받음(빈 목록과 구분)
   render();
 }
 // 만기 임박도. portfolio.html svMatInfo(:3431)와 같은 구간(30일/91일/6개월).
@@ -994,6 +1003,7 @@ function matInfo(s) {
 }
 function viewSavings() {
   if (savings === null) { loadSavings(); return '<div class="empty">불러오는 중…</div>'; }
+  if (savings === false) return '<div class="empty" style="color:var(--red)">⚠️ 저축 자료를 서버에서 못 받았습니다.<br>자료는 그대로 있습니다.<br><button class="btn" style="margin-top:10px" onclick="savings=null;render()">다시 받기</button></div>';
   if (!savings.length)  return '<div class="empty">저축 항목이 없습니다</div>';
   const total = savings.reduce((s,x) => s + (parseFloat(x.principal)||0), 0);
   const rows = savings.map((s,i) => {
@@ -1127,7 +1137,7 @@ const CLEANUP_G = { 1:['정리 1순위','#b42318','마이너스지만 분배금 
 function viewCleanup() {
   if (!D.accounts.length) return '<div class="empty">데이터를 불러오는 중…</div>';
   if (perf === null) { loadPerf(); return '<div class="empty">불러오는 중…</div>'; }
-  if (!perf.success) return `<div class="empty">⚠️ 월별 성과 ${esc(perf.error || '응답 없음')}</div>`;
+  if (!perf.success) return `<div class="empty">⚠️ 월별 성과를 못 받았습니다<br>${esc(perf.error || '응답 없음')}</div>`;
   loadPerUnit();   // 공지 일정(배당 시기) — 못 받으면 규칙으로 계산한 '예정' 날짜
   const by = {};
   (perf.items || []).forEach(p => { by[String(p.ticker || '').trim().toUpperCase()] = p; });
@@ -1251,10 +1261,9 @@ async function saveDiv(input) {
   }
 
   try {
-    const r = await apiPost({ action:'saveDividend', holding_id:hid, year:D.year, month:D.month,
+    await apiPost({ action:'saveDividend', holding_id:hid, year:D.year, month:D.month,
                     amount, currency: usd ? 'USD' : 'KRW' });
-    if (r && r.error) alert('저장 실패 — 서버가 거절했습니다(' + r.error + '). 새로고침 뒤 다시 넣어 주세요.');
-  } catch (e) { alert('저장 실패 — 통신 오류입니다. 다시 시도하세요.'); }
+  } catch (e) { alert('⚠️ 분배금을 저장하지 못했습니다 — ' + e.message); }
   updateDivSums();          // render()를 부르면 다음 칸의 포커스가 날아간다 (updateDivSums 주석 참고)
 }
 
@@ -1271,17 +1280,19 @@ async function editHolding(id) {
   h.quantity = quantity; h.avg_price = avg_price;
   render();
   try { await apiPost({ action:'updateHolding', id, quantity, avg_price }); }
-  catch (e) { alert('저장 실패 — 통신 오류입니다.'); }
+  catch (e) { alert('⚠️ 저장하지 못했습니다 — ' + e.message); reload(); }
 }
 
 async function delHolding(id) {
   const h = D.holdings.find(x => x.id === id);
   if (!h) return;
-  if (!confirm(`${h.name || h.ticker}\n삭제할까요?`)) return;
-  D.holdings = D.holdings.filter(x => x.id !== id);
+  // 분배금 기록이 있으면 지우지 않고 수량 0 으로 숨긴다(portfolio.html deleteHolding 과 같다)
+  const cnt = D.divsAll.filter(d => String(d.holding_id) === String(id) && parseFloat(d.amount)).length;
+  if (!confirm(`${h.name || h.ticker}\n` + (cnt ? `받은 분배금 기록이 ${cnt}건 있어, 지우지 않고 수량만 0 으로 바꿔 숨깁니다. 계속할까요?` : '삭제할까요?'))) return;
+  if (cnt) h.quantity = 0; else D.holdings = D.holdings.filter(x => x.id !== id);
   render();
-  try { await apiPost({ action:'deleteHolding', id }); }
-  catch (e) { alert('삭제 실패 — 통신 오류입니다.'); }
+  try { await apiPost(cnt ? { action:'updateHolding', id, quantity: 0 } : { action:'deleteHolding', id }); }
+  catch (e) { alert('⚠️ 저장하지 못했습니다 — ' + e.message); reload(); }
 }
 
 // ── 부팅 ──────────────────────────────────────────────

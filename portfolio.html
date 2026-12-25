@@ -945,7 +945,7 @@ window.addEventListener('load', () => api({ action: 'hitCounter' }).then(d => {
       <div class="card">
         <div class="card-header"><div class="card-title">📤 데이터 가져오기</div></div>
         <p style="font-size:13px;color:var(--text2);margin-bottom:8px">엑셀 파일을 업로드하면 기존 데이터를 삭제 후 덮어씁니다.</p>
-        <div style="font-size:12px;color:var(--text3);margin-bottom:16px;padding:10px;background:var(--bg3);border-radius:8px;border-left:3px solid var(--yellow)">⚠️ 기존 종목 데이터가 모두 삭제됩니다</div>
+        <div style="font-size:12px;color:var(--text3);margin-bottom:16px;padding:10px;background:var(--bg3);border-radius:8px;border-left:3px solid var(--yellow)">💡 계좌명과 티커가 같은 종목은 고치고, 새 종목은 추가합니다. 파일에 없는 종목은 지우지 않고 수량만 0 으로 바꿉니다(분배금 기록 보존). 올리기 전에 몇 개가 바뀌는지 먼저 보여 드립니다.</div>
         <div style="font-size:12px;color:var(--text3);margin-bottom:12px">필수 컬럼: <code style="background:var(--bg3);padding:2px 6px;border-radius:4px">계좌명 · 티커 · 평균단가 · 수량</code></div>
         <div style="display:flex;gap:8px;align-items:center">
           <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="uploadExcel(this)">
@@ -1265,15 +1265,33 @@ async function _apiFetch(params) {
   showApiDown(true);
   throw last;
 }
+// 저장 실패는 반드시 알린다. 서버는 거절해도 200 에 {error} 를 담아 보내서, 예전엔 확인 안 하는 곳마다 '성공'으로 넘어갔다(2026-12-25).
+function _saveErr(msg) { const e = new Error(msg); e.save = true; return e; }
+window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.save) { e.preventDefault(); alert('⚠️ 저장하지 못했습니다 — ' + e.reason.message); } });
 async function apiPost(data) {
-  const res = await fetch(API + '?token=' + encodeURIComponent(APP_TOKEN), {
-    method:'POST',
-    body: JSON.stringify({ ...data, token: APP_TOKEN })
-  });
-  // 뭔가 썼으니 대시보드가 재사용하던 종목·분배금은 낡았다. 다음 대시보드는 다시 받아 온다.
-  state.dashData = null;
-  _apiMemo = {}; _apiFly = {}; _apiGen++;
-  return res.json();
+  let r;
+  try {
+    const res = await fetch(API + '?token=' + encodeURIComponent(APP_TOKEN), {
+      method:'POST',
+      body: JSON.stringify({ ...data, token: APP_TOKEN })
+    });
+    r = await res.json();
+  } catch (e) {
+    throw _saveErr('서버 응답을 못 받았습니다. 저장됐을 수도 있으니 새로고침해서 확인해 주세요.');
+  } finally {
+    // 뭔가 썼으니 대시보드가 재사용하던 종목·분배금은 낡았다. 다음 대시보드는 다시 받아 온다.
+    state.dashData = null;
+    _apiMemo = {}; _apiFly = {}; _apiGen++;
+  }
+  if (r && r.error) throw _saveErr(r.error === 'unauthorized' ? '비밀번호가 확인되지 않았습니다. 새로고침 뒤 다시 들어와 주세요.' : r.error);
+  return r;
+}
+// 저장 단추: 서버가 답할 때까지(길면 몇 초) 표시를 띄우고 두 번 눌러도 한 번만 보낸다 — 두 번 보내면 같은 종목이 두 개 생긴다.
+let _saving = false;
+async function saveOnce(work) {
+  if (_saving) return;
+  _saving = true; showRefreshing(true, '저장 중…');
+  try { return await work(); } finally { _saving = false; showRefreshing(false); }
 }
 
 // ── INIT ─────────────────────────────────
@@ -1627,7 +1645,7 @@ function renderAccountStats(allHoldings, allDivs, sheet, allDivsFull) {
   set('sum-value', fmt(totalValue));
   const totalPl = totalValue - totalInvest;
   const totalPlPct = totalInvest > 0 ? (totalPl/totalInvest*100).toFixed(1) : '0';
-  set('sum-pl', `<span style="color:${totalPl>=0?'var(--red)':'var(--accent)'}">${totalPl>=0?'+':''}${fmt(totalPl)} (${Number(totalPlPct)>=0?'+':''}${totalPlPct}%)</span>`);
+  set('sum-pl', `<span style="color:${totalPl>=0?'var(--red)':'var(--accent)'}">${totalPl>=0?'+':''}${fmt(totalPl)} (${totalPl>=0?'+':''}${totalPlPct}%)</span>`);
   set('sum-annual', fmt(totalDiv));
   const totalDrt = yInv > 0 && yDiv > 0 ? (yDiv/yInv*100).toFixed(2) : '-';
   set('sum-divrate', totalDrt !== '-' ? totalDrt+'%' : '-');
@@ -1645,7 +1663,7 @@ function renderAccountStats(allHoldings, allDivs, sheet, allDivsFull) {
     const yrt = g.yInv > 0 && g.yProj > 0 ? (g.yProj/g.yInv*100).toFixed(2) : '-';
     set(`sum-${pfx}-invest`, g.invest ? fmt(g.invest) : '-');
     set(`sum-${pfx}-value`, g.value ? fmt(g.value) : '-');
-    set(`sum-${pfx}-pl`, g.invest ? `<span style="color:${pl>=0?'var(--red)':'var(--accent)'}">${pl>=0?'+':''}${fmt(pl)} (${Number(plPct)>=0?'+':''}${plPct}%)</span>` : '-');
+    set(`sum-${pfx}-pl`, g.invest ? `<span style="color:${pl>=0?'var(--red)':'var(--accent)'}">${pl>=0?'+':''}${fmt(pl)} (${pl>=0?'+':''}${plPct}%)</span>` : '-');
     set(`sum-${pfx}-div`, g.div ? `${fmt(g.div)} <span style="color:var(--accent);font-size:10px">(${drt}%)</span>` : '-');
     set(`sum-${pfx}-yieldrate`, yrt !== '-' ? yrt+'%' : '-');
   });
@@ -2958,8 +2976,12 @@ function taxRateOf(name, rates) {
 async function renderGoalRun(runInfo, monthlyAvg, GOAL) {
   const el = document.getElementById('goalRun');
   if (!el) return;
-  el.textContent = '지금 보유 기준 예상 계산 중…';
+  if (!el.querySelector('b')) el.textContent = '지금 보유 기준 예상 계산 중…';   // 자동 새로고침 때는 앞 값을 두고 바꾼다
   const [dAll, rates] = await Promise.all([api({ action: 'getDistributionAll' }).catch(() => null), api({ action: 'getTaxRates' }).catch(() => [])]);
+  if (!dAll || !dAll.sources) {   // 공시 없이 계산하면 입력 기준과 같은 값이 '예상'처럼 나온다
+    if (!el.querySelector('b')) el.innerHTML = '<span style="color:var(--text3)">⚠️ 분배 공시를 못 받아 보유 기준 예상을 계산하지 못했습니다</span>';
+    return;
+  }
   const perUnit = {};
   Object.values((dAll && dAll.sources) || {}).forEach(src => (src.items || []).forEach(it => {
     if (it.hist || !it.ticker || !(Number(it.amount) > 0)) return;
@@ -3876,9 +3898,11 @@ async function saveAccount() {
   const type = document.getElementById('accountType').value;
   if (!name) { alert('계좌명을 입력해주세요'); return; }
 
-  await apiPost({ action: id ? 'updateAccount' : 'addAccount', id, name, type });
-  closeModal('account');
-  await loadAccounts();
+  await saveOnce(async () => {
+    await apiPost({ action: id ? 'updateAccount' : 'addAccount', id, name, type });
+    closeModal('account');
+    await loadAccounts();
+  });
 }
 
 async function deleteAccount(id) {
@@ -3902,15 +3926,22 @@ async function saveHolding() {
                (document.getElementById('holdingCategory').value ? '|' + document.getElementById('holdingCategory').value : ''),
   };
   if (!data.ticker) { alert('티커를 입력해주세요'); return; }
-  await apiPost(data);
-  closeModal('holding');
-  loadHoldings();
+  await saveOnce(async () => {
+    await apiPost(data);
+    closeModal('holding');
+    loadHoldings();
+  });
 }
 
 async function deleteHolding(id) {
-  if (!confirm('종목을 삭제할까요?')) return;
-  await apiPost({ action:'deleteHolding', id });
-  loadHoldings();
+  // 분배금 기록이 있는 종목은 행을 지우지 않고 수량만 0 으로 둔다(동기화와 같은 규칙 — 지우면 지난 분배금이 주인을 잃어 합계에서 사라진다)
+  const h = state.holdings.find(x => String(x.id) === String(id)) || {};
+  const cnt = ((await api({ action:'getDividends' })) || []).filter(d => String(d.holding_id) === String(id) && parseFloat(d.amount)).length;
+  if (!confirm(cnt ? `${h.name || '이 종목'}: 받은 분배금 기록이 ${cnt}건 있습니다.\n기록이 합계에서 빠지지 않게, 지우지 않고 수량만 0 으로 바꿔 숨깁니다. 계속할까요?` : `${h.name || '이 종목'}을(를) 삭제할까요?`)) return;
+  await saveOnce(async () => {
+    await apiPost(cnt ? { action:'updateHolding', id, quantity: 0 } : { action:'deleteHolding', id });
+    loadHoldings();
+  });
 }
 
 // ── 카테고리별 비중 테이블 ─────────────────
@@ -4764,7 +4795,7 @@ async function loadScorecard() {
     if (t && parseFloat(it.current)) priceMap[t] = parseFloat(it.current);
   });
   const er = state.exchangeRate || 1400;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('sv-SE');   // 한국 날짜(YYYY-MM-DD). toISOString 은 오전 9시 전에 어제가 된다
   const lateTk = new Set();
   Object.values((distM && distM.sources) || {}).forEach(v => (v.items || []).forEach(it => {
     const t = String((it.sched || {})['기준일'] || '');       // Code.gs _mdOfSched 와 같은 해석
@@ -5006,8 +5037,13 @@ async function loadSavings() {
   box.innerHTML = '<div style="color:var(--text3);padding:20px">불러오는 중…</div>';
   try {
     const res = await api({ action:'getSavings' });
-    svData = Array.isArray(res) ? res : [];
-  } catch(e) { svData = []; }
+    if (!Array.isArray(res)) throw new Error((res && res.error) || '응답 이상');
+    svData = res;
+  } catch(e) {   // 못 받은 걸 '항목 없음·합계 0'으로 보여 주면 지워진 줄 안다(2026-12-25)
+    svData = [];
+    box.innerHTML = '<div style="padding:20px;color:var(--red);font-weight:700">⚠️ 저축 자료를 서버에서 못 받았습니다. 자료는 그대로 있습니다. <button class="btn btn-ghost" style="margin-left:8px" onclick="loadSavings()">다시 받기</button></div>';
+    return;
+  }
   renderSavings();
 }
 
@@ -5134,7 +5170,7 @@ function renderSavings() {
 
 async function svAdd() {
   const blank = { name:'', principal:'', join_date:'', mat_rate:'', mat_date:'', mat_amount:'', early_rate:'', early_date:'', early_amount:'', memo:'' };
-  const res = await apiPost({ action:'addSaving', ...blank });
+  const res = await saveOnce(() => apiPost({ action:'addSaving', ...blank }));
   if (res && res.id) { svData.push({ id:res.id, ...blank }); svLastMovedId = null; renderSavings(); }
 }
 
@@ -5175,7 +5211,7 @@ async function svMove(id, dir) {
 
 async function svDel(id) {
   if (!confirm('이 저축 계좌를 삭제할까요?')) return;
-  await apiPost({ action:'deleteSaving', id });
+  await saveOnce(() => apiPost({ action:'deleteSaving', id }));
   svData = svData.filter(x => String(x.id) !== String(id));
   svLastMovedId = null;
   renderSavings();
@@ -6245,7 +6281,10 @@ function scrCatColor(cat) {
 }
 
 function renderScreener() {
-  if (!screenerData.length) return;
+  if (!screenerData.length) {
+    document.getElementById('scrBody').innerHTML = '<tr><td colspan="18" style="text-align:center;color:var(--red);padding:24px">⚠️ 스크리너 목록을 못 받았습니다. 잠시 뒤 새로고침해 주세요.</td></tr>';
+    return;
+  }
   const q = (document.getElementById('scrSearch').value || '').trim().toLowerCase();
   const cat = document.getElementById('scrCat').value;
   const sortKey = document.getElementById('scrSort').value;
@@ -6520,7 +6559,7 @@ async function downloadExcel() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '종목');
   ws['!cols'] = [20,12,40,12,10,8,10].map(w => ({wch:w}));
-  XLSX.writeFile(wb, `portfolio_${new Date().toISOString().slice(0,10)}.xlsx`);
+  XLSX.writeFile(wb, `portfolio_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
 }
 
 async function downloadTemplate() {
@@ -6552,7 +6591,7 @@ async function uploadExcel(input) {
           <tbody>${rows.slice(0,5).map(r=>`<tr>${Object.values(r).map(v=>`<td style="padding:4px 8px;border:1px solid var(--border)44">${v||''}</td>`).join('')}</tr>`).join('')}</tbody>
         </table></div>
         <div style="margin-top:12px;display:flex;gap:8px">
-          <button class="btn btn-danger" onclick="confirmUpload(${JSON.stringify(rows).replace(/"/g,'&quot;')})">⚠️ 덮어쓰기 실행</button>
+          <button class="btn btn-danger" onclick="confirmUpload(${JSON.stringify(rows).replace(/"/g,'&quot;')})">바뀌는 것 확인하고 올리기</button>
           <button class="btn btn-ghost" onclick="document.getElementById('excelPreview').innerHTML=''">취소</button>
         </div>`;
     } catch(err) { alert('파일 읽기 실패: ' + err.message); }
@@ -6560,39 +6599,62 @@ async function uploadExcel(input) {
   reader.readAsArrayBuffer(file);
 }
 
+// 예전엔 기존 종목을 전부 지우고 새로 만들었다 — 중간에 끊기면 종목이 사라지고, 종목 번호가 바뀌어 분배금 기록이 주인을 잃었다(2026-12-25 고침).
+// 이제 계좌+티커가 같은 줄은 고치고, 새 줄만 더하고, 파일에 없는 종목은 지우지 않고 수량 0 으로 둔다(동기화와 같은 규칙).
 async function confirmUpload(rows) {
-  if (!confirm(`기존 종목 ${state.holdings.length}개가 모두 삭제되고 ${rows.length}개로 교체됩니다. 계속할까요?`)) return;
-  document.getElementById('excelPreview').innerHTML = '<div class="loading"><span class="spinner"></span>업로드 중...</div>';
+  const txt = v => (v == null ? '' : v).toString().trim(), num = v => parseFloat(txt(v).replace(/,/g, '')) || 0;
+  const bad = rows.filter(r => !txt(r['계좌명']) || !txt(r['티커'])).length;
+  if (bad) { alert(`계좌명이나 티커가 빈 줄이 ${bad}개 있어 올리지 않았습니다.\n'종목 양식'이나 '종목 다운로드' 파일의 첫 줄 제목(계좌명·티커·종목명·평균단가·수량·통화·배당주기)을 그대로 써 주세요.`); return; }
   const allH = await api({ action:'getHoldings' });
-  for (const h of (allH||[])) await apiPost({ action:'deleteHolding', id: h.id });
-  let success = 0;
-  const total = rows.length;
+  if (!Array.isArray(allH)) { alert('지금 종목을 서버에서 못 받아 올리지 않았습니다. 잠시 뒤 다시 해 주세요.'); return; }
+  const left = allH.slice(), upd = [], add = []; let same = 0;
   for (const row of rows) {
-    let acc = state.accounts.find(a => a.name.trim() === (row['계좌명']||'').toString().trim());
-    if (!acc) {
-      await apiPost({ action:'addAccount', name:(row['계좌명']||'').toString().trim(), type:'일반' });
-      await loadAccounts();
-      acc = state.accounts.find(a => a.name.trim() === (row['계좌명']||'').toString().trim());
-      if (!acc) continue;
-    }
-    await apiPost({ action:'addHolding', account_id:acc.id, ticker:(row['티커']||'').toString().toUpperCase(),
-      name:row['종목명']||row['티커']||'', avg_price:parseFloat(row['평균단가'])||0,
-      quantity:parseFloat(row['수량'])||0, currency:(row['통화']||'KRW').toString().toUpperCase(), div_cycle:row['배당주기']||'월배당' });
-    success++;
-    const pct = Math.round(success / total * 100);
-    document.getElementById('excelPreview').innerHTML = `
+    const acc = state.accounts.find(a => a.name.trim() === txt(row['계좌명'])), ticker = txt(row['티커']).toUpperCase();
+    const k = acc ? left.findIndex(h => String(h.account_id) === String(acc.id) && txt(h.ticker).toUpperCase() === ticker) : -1;
+    const v = { ticker, name: txt(row['종목명']) || ticker, avg_price: num(row['평균단가']), quantity: num(row['수량']), currency: (txt(row['통화']) || 'KRW').toUpperCase(), div_cycle: txt(row['배당주기']) };
+    if (k < 0) { add.push({ ...v, div_cycle: v.div_cycle || '월배당', accName: txt(row['계좌명']) }); continue; }
+    const h = left.splice(k, 1)[0];
+    if (!v.div_cycle) v.div_cycle = h.div_cycle;
+    if (!txt(row['종목명'])) v.name = h.name;
+    if (['name', 'avg_price', 'quantity', 'currency', 'div_cycle'].every(f => String(h[f]) === String(v[f]))) same++;
+    else upd.push({ ...v, id: h.id, account_id: h.account_id });
+  }
+  const gone = left.filter(h => parseFloat(h.quantity));
+  if (!upd.length && !add.length && !gone.length) { alert(`파일과 지금 종목 ${same}개가 똑같습니다. 바꿀 것이 없습니다.`); return; }
+  if (!confirm(`고침 ${upd.length}개 · 새로 추가 ${add.length}개 · 그대로 ${same}개\n파일에 없는 종목 ${gone.length}개는 지우지 않고 수량 0 으로 바꿉니다(분배금 기록 보존).${gone.length ? '\n: ' + gone.slice(0, 8).map(h => h.name).join(', ') + (gone.length > 8 ? ' …' : '') : ''}\n\n계속할까요?`)) return;
+  const box = document.getElementById('excelPreview'), total = upd.length + add.length + gone.length, fails = []; let done = 0;
+  const step = async (name, work) => {
+    try { await work(); } catch (e) { fails.push(name + ' — ' + e.message); }
+    done++;
+    const pct = Math.round(done / total * 100);
+    box.innerHTML = `
       <div style="padding:12px;background:var(--bg3);border-radius:8px;font-size:13px">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px">
           <span style="color:var(--text2)">업로드 중...</span>
-          <span style="font-family:var(--mono);color:var(--accent)">${success} / ${total} (${pct}%)</span>
+          <span style="font-family:var(--mono);color:var(--accent)">${done} / ${total} (${pct}%)</span>
         </div>
         <div style="height:8px;background:var(--bg4);border-radius:4px;overflow:hidden">
           <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:4px;transition:width .3s"></div>
         </div>
       </div>`;
-  }
-  document.getElementById('excelPreview').innerHTML = `<div style="padding:12px;background:var(--bg3);border-radius:8px;color:var(--green);font-size:13px">✅ ${success}개 종목 업로드 완료</div>`;
-  await loadAccounts();
+  };
+  await saveOnce(async () => {
+    for (const v of upd) await step(v.name, () => apiPost({ action:'updateHolding', ...v }));
+    for (const { accName, ...v } of add) await step(v.name, async () => {
+      let acc = state.accounts.find(a => a.name.trim() === accName);
+      if (!acc) {
+        await apiPost({ action:'addAccount', name: accName, type:'일반' });
+        await loadAccounts();
+        acc = state.accounts.find(a => a.name.trim() === accName);
+        if (!acc) throw new Error('계좌를 만들지 못했습니다');
+      }
+      await apiPost({ action:'addHolding', account_id: acc.id, ...v });
+    });
+    for (const h of gone) await step(h.name, () => apiPost({ action:'updateHolding', id: h.id, quantity: 0 }));
+    await loadAccounts();
+  });
+  box.innerHTML = `<div style="padding:12px;background:var(--bg3);border-radius:8px;color:var(--green);font-size:13px">✅ ${total - fails.length}개 반영 완료 (그대로 ${same}개)</div>`
+    + (fails.length ? `<div style="padding:12px;color:var(--red);font-size:13px;font-weight:700">⚠️ 못 올린 ${fails.length}개: ${fails.map(svEsc).join(' / ')}<br>같은 파일을 다시 올리면 빠진 것만 반영됩니다.</div>` : '');
 }
 
 // ── 분배금 엑셀 ──────────────────────────
@@ -6700,25 +6762,26 @@ async function confirmDividendUpload(rows) {
     });
     if (!matched.length) { skip++; continue; }
     for (let month = 1; month <= 12; month++) {
-      const val = parseFloat(row[`${month}월`]) || 0;
+      const val = parseFloat(String(row[`${month}월`] == null ? '' : row[`${month}월`]).replace(/[$,\s]/g, '')) || 0;
       if (!val) continue;
       for (const h of matched) {
-        tasks.push({ holding_id: h.id, year, month, amount: Math.round(val), currency: 'KRW' });
+        const usd = h.currency === 'USD';   // 화면 입력(saveDivCell)과 같게: 달러 종목은 달러로 저장한다. 예전엔 4.50달러가 5원이 됐다
+        tasks.push({ holding_id: h.id, year, month, amount: usd ? Math.round(val * 100) / 100 : Math.round(val), currency: usd ? 'USD' : 'KRW' });
       }
     }
   }
 
   const BATCH = 10;
-  let done = 0;
+  let done = 0, failed = 0;
   for (let i = 0; i < tasks.length; i += BATCH) {
     const batch = tasks.slice(i, i + BATCH);
-    await Promise.all(batch.map(t => apiPost({ action: 'saveDividend', ...t })));
+    failed += (await Promise.allSettled(batch.map(t => apiPost({ action: 'saveDividend', ...t })))).filter(x => x.status === 'rejected').length;
     done += batch.length;
     preview.innerHTML = `<div style="padding:12px;background:var(--bg3);border-radius:8px;font-size:13px;color:var(--text2)">업로드 중... ${done}/${tasks.length}건</div>`;
   }
 
   preview.innerHTML = `<div style="padding:12px;background:var(--bg3);border-radius:8px;color:var(--green);font-size:13px">
-    ✅ ${tasks.length}건 분배금 업로드 완료 ${skip ? `(${skip}개 티커 미매칭 건너뜀)` : ''}
+    ✅ ${tasks.length - failed}건 분배금 업로드 완료 ${failed ? `<b style="color:var(--red)">⚠️ ${failed}건 실패 — 같은 파일을 다시 올려 주세요</b> ` : ''}${skip ? `(${skip}개 티커 미매칭 건너뜀)` : ''}
   </div>`;
 }
 
