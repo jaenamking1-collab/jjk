@@ -1472,7 +1472,7 @@ function renderDistGrid(allData){
       const p = prevOf(it, cyc);
       if (!p || it.amount == null) return '<span style="color:var(--text)" title="지난달 분배 없음 — 분기·연 1회 분배(채권형 등)이거나 새로 상장">-</span>';
       const pct = (Number(it.amount) - p) / p * 100;
-      const col = pct > 0 ? 'var(--green)' : pct < 0 ? 'var(--red)' : 'var(--text)';
+      const col = pct > 0 ? 'var(--red)' : pct < 0 ? 'var(--accent)' : 'var(--text)';
       const mark = pct > 0 ? '▲' : pct < 0 ? '▼' : '';
       return `<span style="color:${col}" title="전달 ${p.toLocaleString()}원">${mark}${Math.abs(pct).toFixed(1)}%</span>`;
     };
