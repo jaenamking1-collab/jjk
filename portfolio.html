@@ -6243,7 +6243,7 @@ function renderDistGrid(allData) {
       const p = prevOf(it, cyc);
       if (!p || it.amount == null) return '<span style="color:var(--text)" title="지난달 분배 없음 — 분기·연 1회 분배(채권형 등)이거나 새로 상장">-</span>';
       const pct = (Number(it.amount) - p) / p * 100;
-      const c = pct > 0 ? 'var(--green)' : pct < 0 ? 'var(--red)' : 'var(--text)';
+      const c = pct > 0 ? 'var(--red)' : pct < 0 ? 'var(--accent)' : 'var(--text)';
       const mark = pct > 0 ? '▲' : pct < 0 ? '▼' : '';
       return `<span style="color:${c}" title="전달 ${p.toLocaleString()}원">${mark}${Math.abs(pct).toFixed(1)}%</span>`;
     };
@@ -6528,7 +6528,7 @@ async function loadHoldingPrices(holdings) {
         const mid=(max+min)/2;
         const lo=mid-range/2, hi=mid+range/2;
         const pts=prices.map((p,i)=>`${(pad+(i/(prices.length-1))*(w-pad*2)).toFixed(1)},${(pad+(1-(p-lo)/(hi-lo))*(h2-pad*2)).toFixed(1)}`).join(' ');
-        const color=prices[prices.length-1]>=prices[0]?'#b42318':'#059669';
+        const color=prices[prices.length-1]>=prices[0]?'#b42318':'#4338ca';   // 오르면 빨강, 내리면 파랑
         trendEl.innerHTML=`<svg width="${w}" height="${h2}" viewBox="0 0 ${w} ${h2}" style="display:block"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
         // 호버 팝업용: 전체 hist를 셀에 저장 + 이벤트 바인딩
         trendEl.style.cursor = 'pointer';

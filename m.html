@@ -524,6 +524,9 @@ function updateDivSums() {
   if (t) t.textContent = won(total);
 }
 
+// 월초엔 지난달 월말분을 넣는다 → 한 번 눌러 앞달로. 1월에 누르면 작년 12월로 간다(전엔 연도와 달을 따로 바꿔야 했다)
+function shiftDivMonth(n) { const d = new Date(D.year, D.month - 1 + n, 1); D.year = d.getFullYear(); D.month = d.getMonth() + 1; render(); }
+
 function viewDivs() {
   const y = D.year, m = D.month;
   const yOpts = [y-2,y-1,y,y+1].map(v => `<option value="${v}" ${v===y?'selected':''}>${v}년</option>`).join('');
@@ -562,7 +565,9 @@ function viewDivs() {
     <div class="picker">
       <select onchange="D.year=parseInt(this.value);render()">${yOpts}</select>
       <select onchange="D.month=parseInt(this.value);render()">${mOpts}</select>
-      <span class="muted">${y}년 ${m}월 합계 <b id="dtot" class="num" style="color:var(--green)">${won(monthTotal)}</b></span>
+      <button class="btn" style="min-width:40px;padding:7px 0" onclick="shiftDivMonth(-1)" aria-label="앞달">‹</button>
+      <button class="btn" style="min-width:40px;padding:7px 0" onclick="shiftDivMonth(1)" aria-label="다음달">›</button>
+      <span class="muted">합계 <b id="dtot" class="num" style="color:var(--green)">${won(monthTotal)}</b></span>
     </div>
     ${groups || '<div class="empty">계좌가 없습니다</div>'}
     <div class="muted" style="padding:4px 2px 0">숫자를 고치고 칸 밖을 누르면 저장됩니다. USD 종목은 달러로 입력하세요.</div>`;
