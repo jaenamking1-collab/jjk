@@ -5628,6 +5628,22 @@ let _calStatus = '';   // 달력이 계산한 '다음 매수 마감 …' 줄 (�
 //   지급일 = 기준일 + N영업일. N 은 **그 운용사의 가장 최근 같은 회차 실제 공시에서 배운다**(없으면 2, SOL 1).
 // 이미 공시가 난 회차는 만들지 않고, 지급일이 지난 회차도 만들지 않는다. 공시일은 규칙이 없어 만들지 않는다.
 // ⚠️ 화면에서만 만든다 — 분배캐시에 쓰면 워치독·이력 병합이 만들어낸 날짜를 실제 공시로 취급한다.
+// 회차(기준월|월중·월말)마다 대표 일정 하나 — 가장 많은 종목이 쓰는 날짜. dist_notice.html 과 줄 단위로 같다.
+// 기준일을 모르는 줄은 같은 이름의 회차가 하나도 없을 때만 쓴다.
+function roundReps(items, repSched, fill, inRange, roundKey) {
+  const g = {};
+  items.forEach(it => {
+    const sch = fill(it.sched && Object.keys(it.sched).length ? {...it.sched} : {...repSched}, repSched);
+    const key = roundKey(sch, it), cyc = key.split('|')[1];
+    if (!cyc || !inRange(sch)) return;
+    const d = ['분배락일', '기준일', '지급일'].map(k => sch[k] || '').join('|');
+    const r = g[key] = g[key] || {};
+    (r[d] = r[d] || { key, sch, it, n: 0 }).n++;
+  });
+  return Object.keys(g).filter(k => k[0] !== '|' || !Object.keys(g).some(x => x !== k && x.endsWith(k)))
+    .map(k => Object.values(g[k]).sort((a, b) => b.n - a.n)[0]);
+}
+
 function distPlanner(allData, parseDay) {
   const now = new Date();
   const Y = now.getFullYear(), M = now.getMonth() + 1;
@@ -5669,9 +5685,10 @@ function distPlanner(allData, parseDay) {
     // 여기서 막지 않으면 월중 '예정'을 지어낸다. 데이터가 통째로 없을 때는 예전처럼 기본값으로 만든다.
     if (!l && lag[name] && Object.keys(lag[name]).length) return null;
     let n = l ? l.n : (name === 'SOL' ? 1 : 2);
-    // TIGER 는 2026년 12월말 분배부터 지급일이 하루 빨라진다(12/18 공지: 기준일+2 → +1영업일). 그 전 회차에서 배운 N 은 쓰지 않는다.
-    const tigerNew = new Date(2026, 11, 30);
-    if (name === 'TIGER' && base >= tigerNew && !(l && l.at >= tigerNew)) n = 1;
+    // 지급일이 하루 빨라지는 운용사(기준일+2 → +1영업일)와 적용 첫 기준일. 그 전 회차에서 배운 N 은 쓰지 않는다.
+    //   TIGER 12/18 공지: 2026년 12월말 분배부터 · RISE 12/24 공지: 2027-01-15 기준일부터
+    const t1 = { TIGER: new Date(2026, 11, 30), RISE: new Date(2027, 0, 15) }[name];
+    if (t1 && base >= t1 && !(l && l.at >= t1)) n = 1;
     const pay = new Date(base); while (n > 0) { pay.setDate(pay.getDate() + 1); if (!off(pay)) n--; }
     if (pay < today) return null;
     return { '분배락일': fmt(ex), '기준일': fmt(base), '지급일': fmt(pay) };
@@ -5773,26 +5790,21 @@ function renderMasterCalendar(allData) {
     };
     // 보유 종목 마킹
     const markedCyc = new Set();
+    const roundKey = (sch, it) => { const b = parseDay(sch['기준일']); return (b ? b.m : '') + '|' + cycleOf(sch, it); };
     if (heldItems.length) {
       heldItems.forEach(it => {
         const sch = fillRakil(it.sched && Object.keys(it.sched).length ? {...it.sched} : {...repSched}, repSched);
         if (!inRange(sch)) return;
         addAll(c, sch, it);
-        markedCyc.add(cycleOf(sch, it));
+        markedCyc.add(roundKey(sch, it));
       });
     }
-    // 공지엔 있으나 보유 회차로 안 잡힌 회차(월중/월말) 보충: 전체 items에서 회차 대표 1개씩
-    ['월중','월말'].forEach(cyc => {
-      if (markedCyc.has(cyc)) return;
-      const rep = items.find(it => {
-        const sch = fillRakil(it.sched && Object.keys(it.sched).length ? {...it.sched} : {...repSched}, repSched);
-        return cycleOf(sch, it) === cyc && inRange(sch);
-      });
-      if (rep) {
-        const sch = fillRakil(rep.sched && Object.keys(rep.sched).length ? {...rep.sched} : {...repSched}, repSched);
-        addAll(c, sch, rep);
-        markedCyc.add(cyc);
-      }
+    // 보유 종목으로 안 잡힌 회차 보충: 회차(기준월+월중/월말)마다 가장 많은 종목이 쓰는 일정 하나.
+    // 회차 이름만 보면 11월 월말에 가려 12월 월말이 달력에서 통째로 빠진다(2026-12-25 SOL).
+    roundReps(items, repSched, fillRakil, inRange, roundKey).forEach(({ key, sch, it }) => {
+      if (markedCyc.has(key)) return;
+      addAll(c, sch, it);
+      markedCyc.add(key);
     });
     // 아무것도 없으면 대표 일정으로 폴백
     if (!markedCyc.size) {

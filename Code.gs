@@ -1539,6 +1539,17 @@ function _tidyRound(items) {
     else if (score(it) > score(best[k])) best[k] = it;                        // ①
   });
   const out = order.map(k => best[k]);
+  // ④ 기준일이 공시일보다 빠른 줄은 있을 수 없다(그림을 읽기 전 옛 날짜). 같은 회차·공시일의 가장 많은 일정으로 바꾼다
+  //    (2026-12-25 KODEX 11월 월중 3종: 기준 11/10 → 거래소 공시와 같은 11/13).
+  const early = s => { const a = _mdOfSched(s['공시일']), b = _mdOfSched(s['기준일']); return !!(a && b && a.m === b.m && b.d < a.d); };
+  out.forEach(it => {
+    if (!it.sched || !early(it.sched)) return;
+    const cnt = {};
+    out.forEach(o => { const s = o.sched; if (!s || o.cycle !== it.cycle || s['공시일'] !== it.sched['공시일'] || !s['기준일'] || early(s)) return;
+      const k = s['기준일'] + '|' + (s['지급일'] || ''); (cnt[k] = cnt[k] || { s, n: 0 }).n++; });
+    const top = Object.keys(cnt).map(k => cnt[k]).sort((a, b) => b.n - a.n)[0];
+    if (top) it.sched = Object.assign({}, top.s);
+  });
   const rak = {};
   out.forEach(it => { const s = it.sched || {}; if (s['기준일'] && s['분배락일']) rak[(it.cycle || '') + '|' + s['기준일']] = s['분배락일']; });
   out.forEach(it => { const s = it.sched; if (s && s['기준일'] && !s['분배락일']) { const r = rak[(it.cycle || '') + '|' + s['기준일']]; if (r) s['분배락일'] = r; } });   // ③
