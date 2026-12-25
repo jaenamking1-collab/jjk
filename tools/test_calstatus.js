@@ -49,4 +49,12 @@ const onlyPay = { '9-2': [{ label: '월말 지급일' }] };
 const late = new Function('marks','year','month','today','prevBizDay', A + '\nreturn statusHtml;')(onlyPay, 2026, 8, 30, prevBizDay);
 assert.match(late, /이번 회차 매수는 끝났습니다 · 지급 <b>9\/2\(수\)<\/b> 예정/, late);
 assert.ok(!/D-/.test(late), '없는 회차의 D-day 를 만들어내면 안 된다');
-console.log('OK — 회차 상태 줄 ' + (cases.length * 3 + 4) + '건 통과 (두 파일 결과 동일)');
+// 지급일이 운용사마다 갈리면 범위로(2026-12-25: 12월 월말 SOL 1/4·나머지 1/5). 다음 회차 지급일이나 다른 회차 라벨은 끼지 않는다
+const run2 = (code, mk, m, d) => new Function('marks','year','month','today','prevBizDay', code + '\nreturn statusHtml;')(mk, 2026, m, d, (mo, dd) => ({ m: mo, d: dd - 1 }));
+const dec = { '12-17': [{ label: '월중 지급일' }], '12-29': [{ label: '분배락일' }], '12-30': [{ label: '분배금지급기준일' }],
+  '1-4': [{ label: '월말 지급일' }], '1-5': [{ label: '월말 지급일', uncertain: true }], '1-7': [{ label: '월중 지급일' }], '2-2': [{ label: '월말 지급일' }] };
+[A, B].forEach(c => {
+  assert.match(run2(c, dec, 12, 25), /지급 <b>1\/4\(월\)~1\/5\(화\)<\/b>/, run2(c, dec, 12, 25));
+  assert.match(run2(c, { '1-4': dec['1-4'], '1-5': dec['1-5'] }, 12, 31), /지급 <b>1\/4\(월\)~1\/5\(화\)<\/b> 예정/);
+});
+console.log('OK — 회차 상태 줄 ' + (cases.length * 3 + 8) + '건 통과 (두 파일 결과 동일)');
