@@ -7393,9 +7393,12 @@ function ppSave() {
   _ppSaveT = setTimeout(() => {
     fetch(API + '?token=' + encodeURIComponent(APP_TOKEN), { method:'POST',
       body: JSON.stringify({ action:'savePensionPlan', cfg: ppCfg, token: APP_TOKEN }) })
-      .then(r => r.json()).then(j => { if (j && j.success) _ppSaved = seq; }).catch(() => {});
+      .then(r => r.json()).then(j => { if (!j || !j.success) throw new Error(j && j.error); _ppSaved = seq; _ppWarned = false; })
+      .catch(() => { if (!_ppWarned) { _ppWarned = true; alert('⚠️ 연금 설정을 서버에 저장하지 못했습니다.\n고친 값은 이 화면에만 있습니다. 닫지 말고 잠시 뒤 아무 칸이나 다시 고치면 전부 다시 저장합니다.'); } });
   }, 800);
 }
+let _ppWarned = false;   // 연달아 실패해도 한 번만 알린다
+window.addEventListener('beforeunload', e => { if (_ppSeq !== _ppSaved) e.preventDefault(); });   // 아직 안 올라간 수정이 있으면 닫기 전에 묻는다
 let _ppSeq = 0, _ppSaved = 0; // 다르면 아직 서버에 안 올라간 수정이 이 화면에 있다
 function ppEsc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 function ppNum(v) { const n = parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0; }

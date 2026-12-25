@@ -33,6 +33,8 @@ const srv = http.createServer((q, r) => { const x = path.join(root, q.url.split(
     S.err = '시험 거절'; await p.evaluate(() => { document.getElementById('modal-holding').classList.add('open'); document.getElementById('holdingTicker').value = 'BBB'; saveHolding(); }); await p.waitForTimeout(300);
     ok('저장 거절 → 안내, 창은 그대로', /저장하지 못했습니다/.test(S.dlg.join()) && await p.evaluate(() => document.getElementById('modal-holding').classList.contains('open')), S.dlg); clr(S);
     await p.evaluate(() => { const i = document.createElement('input'); i.value = '1000'; document.body.appendChild(i); svData = [{ id: 's1', name: 'x' }]; try { svSet('s1', 'principal', i); } catch (e) {} }); await p.waitForTimeout(200); ok('저축 칸 저장 거절 → 안내', /저장하지 못했습니다/.test(S.dlg.join()), S.dlg);
+    clr(S); await p.evaluate(() => { S0 = _ppSaved; ppCfg = ppDefaultCfg(); ppSave(); }); await p.waitForTimeout(1100); ok('연금 설정 저장 거절 → 안내', /연금 설정을 서버에 저장하지 못했습니다/.test(S.dlg.join()), S.dlg); clr(S);
+    S.err = null; await p.evaluate(() => ppSave()); await p.waitForTimeout(1100); ok('연금 설정 다시 저장 → 저장됨으로 바뀜', S.dlg.length === 0 && await p.evaluate(() => _ppSeq === _ppSaved), S.posts.map(x => x.action));
   })(), (async () => {
     const [p, S] = await open('m.html');
     await p.evaluate(() => delHolding(D.holdings[0].id)); ok('폰: 분배금 있는 종목 삭제 → 수량 0', S.posts.length === 1 && S.posts[0].quantity === 0, S.dlg); clr(S);
