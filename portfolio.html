@@ -5932,6 +5932,13 @@ function renderMasterCalendar(allData) {
   const _isRak = l => l === '분배락일';
   const _isStd = l => l.indexOf('기준일') >= 0;
   const _isPay = l => /지급일$/.test(l) && l.indexOf('기준') < 0;
+  // 지급일은 운용사마다 하루쯤 갈린다 → 같은 회차(같은 라벨, 첫 지급일부터 7일 안)의 마지막 날까지 범위로 쓴다(2026-12-25: 12월 월말 1/4·1/5).
+  const _payTxt = p => {
+    const lb = marks[`${p.q.m}-${p.q.d}`].filter(x => _isPay(x.label)).map(x => x.label);
+    const last = Object.keys(marks).filter(k => marks[k].some(x => lb.includes(x.label))).map(_md).map(q => ({ q, dt: _dt(q) }))
+      .filter(x => x.dt >= p.dt && x.dt - p.dt <= 7 * 86400000).sort((a, b) => b.dt - a.dt)[0];
+    return _fmt(p.q) + (last.dt > p.dt ? '~' + _fmt(last.q) : '');
+  };
   // 예정(합의·계산)이 하나라도 있으면 아래에 뜻을 적는다 — 안 쓰면 노란 칸을 확정으로 읽는다.
 
   const statusHtml = (() => {
@@ -5939,11 +5946,11 @@ function renderMasterCalendar(allData) {
     const rak = rakToday || _pick(_isRak, new Date(_t0.getTime() + 86400000));
     if (!rak) {
       const pay = _pick(_isPay, _t0);
-      return pay ? `이번 회차 매수는 끝났습니다 · 지급 <b>${_fmt(pay.q)}</b> 예정 — 다음 회차 공지는 아직 없습니다` : '';
+      return pay ? `이번 회차 매수는 끝났습니다 · 지급 <b>${_payTxt(pay)}</b> 예정 — 다음 회차 공지는 아직 없습니다` : '';
     }
     const cut = prevBizDay(rak.q.m, rak.q.d);                 // 매수 마감 = 분배락 직전 영업일
     const std = _pick(_isStd, rak.dt), pay = _pick(_isPay, rak.dt);
-    const tail = `${std ? ` · 기준일 <b>${_fmt(std.q)}</b>` : ''}${pay ? ` · 지급 <b>${_fmt(pay.q)}</b>` : ''}`;
+    const tail = `${std ? ` · 기준일 <b>${_fmt(std.q)}</b>` : ''}${pay ? ` · 지급 <b>${_payTxt(pay)}</b>` : ''}`;
     // ⛔ 예정 회차를 확정처럼 말하면 안 된다 — 그 날의 마크가 전부 예정이면 밝힌다(2026-09-21).
     const _planOn = q => { const a = marks[`${q.m}-${q.d}`] || []; return a.length > 0 && a.every(mk => mk.uncertain); };
     const plan = _planOn(rak.q);
@@ -6192,6 +6199,8 @@ function renderNoticeBoard() {
 
 
 // ⛔ 이 표엔 회색 글자를 쓰지 않는다 — 사용자가 여러 번 지적(2026-10-01 "그냥 검정색해"). ☆/✕ 켜짐·꺼짐 표시만 예외.
+// 본 회차와 따로 나온 분배(_side, 서버 _kindSide: ACE·KIWOOM 국고채3년)는 주기 칸에 기준일을 붙인다 — 없으면 본 회차 날짜로 읽힌다.
+const sideDay = it => { const p = distParseDay(it.sched['기준일']); return p ? `${p.m}/${p.d}` : ''; };
 function renderDistGrid(allData) {
   const grid = document.getElementById('distGrid');
   if (!grid) return;
@@ -6276,7 +6285,7 @@ function renderDistGrid(allData) {
           const cycColor = cyc==='월중' ? '#2563eb' : cyc==='월말' ? '#db2777' : 'var(--text)';
           const rowBg = cyc==='월중' ? 'background:#2563eb0a;' : cyc==='월말' ? 'background:#db27770a;' : '';
           return `<tr style="${rowBg}">
-          <td style="padding:4px 3px;text-align:center;border:1px solid #111827">${cyc?`<span style="display:inline-block;background:${cycColor}1a;color:${cycColor};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px">${cyc}</span>`:'-'}</td>
+          <td style="padding:4px 3px;text-align:center;border:1px solid #111827">${cyc?`<span style="display:inline-block;background:${cycColor}1a;color:${cycColor};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px"${it._side ? ` title="본 회차와 따로 나온 분배 · 기준일 ${it.sched['기준일']} · 지급일 ${it.sched['지급일']} (거래소 공시)"` : ''}>${cyc}${it._side ? ' ' + sideDay(it) : ''}</span>`:'-'}</td>
           <td style="padding:4px 4px;border:1px solid #111827"><span class="ticker" style="font-size:11px">${it.ticker||''}</span></td>
           <td style="padding:4px 4px;font-size:11px;border:1px solid #111827" title="${it.name||''}"><div style="width:var(--dg-name);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it.name||''}</div></td>
           <td class="num" style="padding:4px 4px;font-size:12px;font-weight:600;border:1px solid #111827">${it.amount!=null?Number(it.amount).toLocaleString():'-'}</td>

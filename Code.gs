@@ -1316,7 +1316,7 @@ function getDistribution(source, force) {
       return finishDist(source, result, cache, cacheKey);
     }
     if (source === 'ace') {
-      result = _kindFill('ace', fetchDist_ace());
+      result = _kindSide('ace', _kindFill('ace', fetchDist_ace()));
       if (!result || !result.items || !result.items.length) {
         const aErr = result && result.error;
         const all = fetchDist_smarttoday(force);
@@ -1348,7 +1348,7 @@ function getDistribution(source, force) {
     }
     // HANARO·KIWOOM 은 smarttoday 기사에 안 실린다 — 자사 파서만 쓴다.
     if (source === 'hanaro' || source === 'kiwoom') {
-      result = _kindFill(source, source === 'hanaro' ? fetchDist_hanaro() : fetchDist_kiwoom());
+      result = _kindSide(source, _kindFill(source, source === 'hanaro' ? fetchDist_hanaro() : fetchDist_kiwoom()));
       return finishDist(source, result, cache, cacheKey);
     }
     const all = fetchDist_smarttoday(force);
@@ -2861,6 +2861,36 @@ function _kindFill(source, r) {
              _fallback: 'kind', _siteError: r.error || '', _usedOcr: !!r._usedOcr };
   } catch (e) { console.log(source + ' 거래소 공시 보충 실패: ' + e); return r; }
 }
+// 같은 달 본 회차와 기준일이 다른 작은 회차를 거래소 공시로 덧붙인다(2026-12-25 사용자 결정: ACE·KIWOOM 국고채3년, 기준 12/9).
+// ACE 는 비정기 공지를 일부러 안 읽고, KIWOOM '분배금 정보'는 몇 달 늦다. 운용사 자료에 그 회차가 들어오면 그것을 쓴다.
+// ⚠️ 본 회차가 이미 있을 때만, 맨 뒤에 붙인다 — 먼저 붙이면 화면이 이 날짜를 그 달 '월중'으로 읽고 본 회차 '예정'을 지운다.
+// _side 표시: 화면은 주기 칸에 기준일을 붙이고, 공지 수정 지문·입력칸 칠하기는 건너뛴다.
+const KIND_SIDE_SOURCES = ['ace', 'kiwoom'];
+function _kindSide(source, r) {
+  try {
+    if (KIND_SIDE_SOURCES.indexOf(source) < 0 || !r || !(r.items || []).length) return r;
+    const ko = d => Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일';
+    const mdOf = it => _mdOfSched((it.sched || {})['기준일']);
+    let navs = null;
+    const add = [];
+    _kindRounds(source).forEach(k => {
+      const km = Number(k.record.slice(5, 7)), kd = Number(k.record.slice(8, 10));
+      const main = r.items.filter(it => { const b = mdOf(it); return it.cycle === k.cycle && b && b.m === km; });
+      if (!main.length || k.items.length >= main.length || main.some(it => mdOf(it).d === kd)) return;
+      const d = new Date(Number(k.record.slice(0, 4)), km - 1, kd);
+      do { d.setDate(d.getDate() - 1); } while (_isOffDay(d));
+      k.items.filter(x => !main.some(it => it.ticker === x.ticker)).forEach(x => {
+        if (!navs) { try { navs = getNavMap().navs || {}; } catch (e) { navs = {}; } }
+        const it = { name: x.name, ticker: x.ticker, amount: x.amount, rate: navs[x.ticker] ? Math.round(x.amount / navs[x.ticker] * 10000) / 100 : null, cycle: k.cycle, _side: true,
+          sched: { '공시일': ko(k.pub), '분배락일': (d.getMonth() + 1) + '월 ' + d.getDate() + '일', '기준일': ko(k.record), '지급일': ko(k.pay) } };
+        if (main.every(m => m.hist)) it.hist = true;
+        add.push(it);
+      });
+    });
+    if (add.length) r.items = r.items.concat(add);
+  } catch (e) { console.log(source + ' 따로 나온 회차 보충 실패: ' + e); }
+  return r;
+}
 // 8곳의 공시 회차 ↔ 저장된 분배 자료를 나란히 찍는다(runMaint, 공개 정보만). 금액은 같은 기준일·종목끼리 센다.
 function _diagKind(arg) {
   const out = {};
@@ -2874,7 +2904,8 @@ function _diagKind(arg) {
       let same = 0, diff = [];
       k.items.forEach(x => { const it = items.find(y => y.ticker === x.ticker && md((y.sched || {})['기준일']) === md(k.record.slice(5)));
         if (it) { if (Number(it.amount) === Number(x.amount) && md(it.sched['지급일']) === md(k.pay.slice(5))) same++; else diff.push(x.ticker); } });
-      console.log(' |   ' + k.cycle + ' 공시 ' + k.pub + ' 기준 ' + k.record + ' 지급 ' + k.pay + ' ' + k.items.length + '종목 · 저장분과 같음 ' + same + ' · 다름 ' + diff.length + (diff.length ? ' ' + diff.slice(0, 5).join(',') : ''));
+      console.log(' |   ' + k.cycle + ' 공시 ' + k.pub + ' 기준 ' + k.record + ' 지급 ' + k.pay + ' ' + k.items.length + '종목 · 저장분과 같음 ' + same + ' · 다름 ' + diff.length + (diff.length ? ' ' + diff.slice(0, 5).join(',') : '')
+        + (k.items.length <= 2 ? ' [' + k.items.map(x => x.ticker + ' ' + x.name + ' ' + x.amount + '원').join(', ') + ']' : ''));
     });
     out[s] = ks.length;
   });
@@ -4269,7 +4300,7 @@ function _fingerprint(source, result) {
   const curMonth = parseInt(Utilities.formatDate(new Date(), 'Asia/Seoul', 'M'), 10);
   const cnt = {};
   items.forEach(it => {
-    if (it.cycle !== curCycle) return;
+    if (it.cycle !== curCycle || it._side) return;
     const g = (it.sched && it.sched['공시일']) || '';
     if (g && _pubMonth(g) === curMonth) cnt[g] = (cnt[g] || 0) + 1;
   });
@@ -4278,7 +4309,7 @@ function _fingerprint(source, result) {
   // 이번 회차 내용의 지문. 운용사가 **이미 올린 공지를 수정**했는지 보려고 쓴다.
   // 종목명+금액+지급일만 본다 — 파서가 OCR/텍스트를 오가며 흔들리는 부분(항목 순서, 공백,
   // 회차 미상 건수)은 빼야 '수정'이 아닌데 수정으로 잡히지 않는다.
-  const sig = items.filter(it => it.cycle === curCycle && !it.hist)
+  const sig = items.filter(it => it.cycle === curCycle && !it.hist && !it._side)
     .map(it => [(it.ticker || it.name || ''), (it.amount == null ? '' : it.amount),
                 ((it.sched || {})['지급일'] || '')].join('|'))
     .sort().join(';');
@@ -5597,7 +5628,7 @@ function _payoutCycles() {
                       parseInt(Utilities.formatDate(now, 'Asia/Seoul', 'd'), 10));
   Object.keys(sources).forEach(src => {
     ((sources[src] || {}).items || []).forEach(it => {
-      if (it.hist) return;                                   // 과거 회차 병합분 제외
+      if (it.hist || it._side) return;                       // 과거 회차 병합분·따로 나온 분배(국고채3년) 제외
       const m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})\s*[\/.]\s*(\d{1,2})/
         .exec(String((it.sched || {})['지급일'] || ''));
       if (!m) return;
