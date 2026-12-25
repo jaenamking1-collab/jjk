@@ -103,6 +103,13 @@ jobs:
             dataRounds.map(k => k.split('|')).filter(([w, l]) => l.startsWith(curMon + ' ')).forEach(([w, l]) => {
               if (!nowRows.some(x => x.who === w && x.label.startsWith(l) && !/예정/.test(x.label))) cellBad.push(`${w} ${l} 자료는 있는데 일정 표에 줄 없음`);
               if (!ntRounds.some(x => x.who === w && x.label === l)) cellBad.push(`${w} ${l} 자료는 있는데 공지 표에 줄 없음`); });
+            // 공시 난 회차의 지급일이 달력 칸에도 있어야 한다(2026-12-25: SOL 12월 월말이 표엔 있는데 달력엔 없었다).
+            // 달력은 앞뒤 2주만 보이므로 보이는 날짜 칸만 센다.
+            const calPay = await p.evaluate(() => { const o = {}; document.querySelectorAll('.cal-cell').forEach(c => {
+              const d = ((c.querySelector('.cal-date') || {}).textContent || '').match(/^\d+\/\d+/); if (!d) return;
+              o[d[0]] = [...c.querySelectorAll('.cal-chip .chip-full')].map(x => x.textContent.trim()); }); return o; });
+            nowRows.filter(x => !/예정/.test(x.label) && full(x)).forEach(x => { const d = x.dates[3];
+              if (calPay[d] && !calPay[d].includes(x.who)) cellBad.push(`${x.who} ${x.label} 지급일 ${d} 가 달력에 없음`); });
             try {
               await p.evaluate(() => schedShiftMonth(-1)); await p.waitForTimeout(1500);
               (await rowsOf()).filter(x => /예정/.test(x.label) || !fullV(x)).forEach(x => cellBad.push(`지난달 ${x.who} ${x.label} 빠짐(${x.dates.join(' ')})`));
