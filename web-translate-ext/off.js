@@ -5,6 +5,8 @@ const HAN = /\p{Script=Han}/gu, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]
 const count = (s, re) => (s.match(re) || []).length;
 const NOT_WORDS = /^(\S+@\S+|https?:\S+|www\.\S+|[\w-]+(\.[\w-]+)+|[@#]\S+|\p{L})$/u;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** 정해진 시간 안에 안 끝나면 포기한다 — 하나가 멈춰 뒤가 다 기다리는 일을 막는다 */
+const within = (p, ms, what) => Promise.race([p, wait(ms).then(() => { throw new Error(what + ' 시간 초과'); })]);
 
 // ───────── 언어 ─────────
 let detector;
@@ -48,7 +50,7 @@ function engine(l) {
   if (!engines.has(l)) engines.set(l, (async () => {
     const a = await Translator.availability({ sourceLanguage: l, targetLanguage: 'ko' }).catch(() => 'unavailable');
     if (a === 'unavailable') return null;
-    return Translator.create({ sourceLanguage: l, targetLanguage: 'ko' });
+    return within(Translator.create({ sourceLanguage: l, targetLanguage: 'ko' }), 12000, '번역기');
   })().catch((e) => { engines.delete(l); throw e; }));
   return engines.get(l);
 }
@@ -68,7 +70,7 @@ async function tr(s, hint, latin) {
   for (let i = 0; i < 3; i++) try {
     const e = await engine(l);
     if (!e) { if (l !== 'en' && count(s, LATIN) > count(s, L) * 0.6) { l = 'en'; continue; } return { err: 'lang' }; }
-    let ko = await e.translate(s);
+    let ko = await within(e.translate(s), 15000, '번역');
     // 전부 대문자라 그대로 돌아온 말은 소문자로 한 번 더
     if (ko.trim() === s.trim() && s.length > 3 && s === s.toUpperCase() && s !== s.toLowerCase() && !s.includes('<a')) ko = await e.translate(s[0] + s.slice(1).toLowerCase());
     if (memo.size > 8000) memo.clear();
@@ -89,7 +91,9 @@ function ocr(bmp) {
     worker.onmessage = ({ data }) => { jobs.get(data.id)?.(data); jobs.delete(data.id); };
     worker.onerror = (e) => { for (const j of jobs.values()) j({ err: e.message || 'worker' }); jobs.clear(); worker = null; };
   }
-  return new Promise((r) => { const id = ++seq; jobs.set(id, r); worker.postMessage({ id, bmp }, [bmp]); });
+  const id = ++seq;
+  return within(new Promise((r) => { jobs.set(id, r); worker.postMessage({ id, bmp }, [bmp]); }), 20000, '그림 읽기')
+    .catch((e) => { jobs.clear(); worker?.terminate(); worker = null; throw e; });
 }
 
 const script = (s) => (count(s, KANA) || count(s, HAN) ? 'cjk' : 'other');
@@ -229,7 +233,7 @@ function pictureOnce(m) {
   const k = m.url + '\n' + (m.hint || '');
   if (!shots.has(k)) {
     if (shots.size > 120) shots.delete(shots.keys().next().value);
-    const p = line.then(() => picture(m)).catch((e) => ({ err: String(e?.message || e) }));
+    const p = line.then(() => within(picture(m), 40000, '그림')).catch((e) => { console.warn('모두 한글 그림', m.url.slice(0, 120), e); return { err: String(e?.message || e), missed: /시간 초과/.test(e?.message) ? 1 : 0 }; });
     line = p; shots.set(k, p);
     p.then((r) => { if (r.err || r.need) shots.delete(k); });
   }
