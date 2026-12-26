@@ -112,10 +112,12 @@
     text.set(n, { orig: o, ko, hits: (old?.hits || 0) + 1 });
     if (n.data !== ko) n.data = ko;
   }
+  const topOf = (box, n) => { while (n && n.parentNode !== box) n = n.parentNode; return n; };
+
   /** 링크·시계 바로 뒤에 글 조각을 붙인다(끄면 떼어 낸다) */
   function append(run, n, s) {
-    let at = n; while (at.parentNode && at.parentNode !== run.box) at = at.parentNode;
-    if (!at.parentNode) return;
+    const at = run.tops[run.nodes.indexOf(n)];
+    if (at?.parentNode !== run.box) return;
     const t = document.createTextNode(s); extras.add(t); at.after(t); (run.box.__webkoTail ||= []).push(t);
   }
   const pad = (o, s) => (o.match(/^\s*/)[0] && ' ') + s.trim() + (o.match(/\s*$/)[0] && ' ');
@@ -140,7 +142,7 @@
     const my = gen;
     runs = runs.filter((r) => r.nodes.some((n) => LETTER.test(n.data) && !done(n)) && !r.nodes.some((n) => (text.get(n)?.hits || 0) > 20));
     if (!runs.length) return;
-    runs = runs.map((r) => ({ ...r, src: build(r), was: sig(r), v: inView(r.box) })).sort((a, b) => a.v - b.v);
+    runs = runs.map((r) => ({ ...r, src: build(r), was: sig(r), words: r.nodes.map((n) => LETTER.test(orig(n))), tops: r.nodes.map((n) => topOf(r.box, n)), v: inView(r.box) })).sort((a, b) => a.v - b.v);
     for (const r of runs) r.hint = HAN.test(r.src) ? hanHint(r.nodes[0]) : undefined, HAN.lastIndex = 0;
     const batches = []; for (let i = 0; i < runs.length; i += 30) batches.push(runs.slice(i, i + 30));
     const work = async () => {
@@ -150,7 +152,7 @@
         const again = [];
         quiet(() => b.forEach((r, i) => {
           const o = out[i];
-          if (r.nodes.some((n) => !n.isConnected)) return;
+          if (r.nodes.some((n, k) => !n.isConnected && r.words[k])) return;   // 갈아 끼우는 시계 숫자는 사라져도 된다
           if (sig(r) !== r.was) return;            // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
           if (o.need) needs.add(o.need);
           if (o.err || o.need) { failed.add(r.box); return; }

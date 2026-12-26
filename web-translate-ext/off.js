@@ -60,6 +60,9 @@ async function tr(s, hint, latin) {
   const w = WORDS[key(s)];
   if (w) return { ko: w };
   if (l === '?') return { err: 'lang' };
+  if (/^[A-Z]{2,3}$/.test(s)) return { skip: true };          // ARP 같은 약자는 그대로
+  const bare = s.replace(/<[^>]*>/g, '');
+  if (l === 'en' && bare === bare.toUpperCase() && /\s/.test(bare.trim())) s = s.toLowerCase().replace(/[a-z](?![^<]*>)/, (c) => c.toUpperCase()); // 전부 대문자면 이름으로 오해한다
   const k = l + '\n' + s;
   if (memo.has(k)) return { ko: memo.get(k) };
   for (let i = 0; i < 3; i++) try {
@@ -121,12 +124,25 @@ const median = (xs) => { xs.sort((a, b) => a - b); return xs[xs.length >> 1] ?? 
 /** 네모 가장자리 색 = 바탕, 안쪽에서 바탕과 가장 다른 색 = 글자 */
 function colors(g, r) {
   const n = 24, c = Math.cos(r.a), s = Math.sin(r.a), at = (u, v) => { const x = r.cx + u * c - v * s, y = r.cy + u * s + v * c; return [...g.getImageData(Math.max(0, Math.min(g.canvas.width - 1, x | 0)), Math.max(0, Math.min(g.canvas.height - 1, y | 0)), 1, 1).data]; };
-  const edge = [], inner = [];
-  for (let i = 0; i <= n; i++) { const t = (i / n - 0.5) * 0.98; edge.push(at(t * r.w, -r.h * 0.47), at(t * r.w, r.h * 0.47)); for (const v of [-0.2, -0.1, 0, 0.1, 0.2]) inner.push(at(t * r.w, v * r.h)); }
-  const bg = [0, 1, 2, 3].map((k) => median(edge.map((e) => e[k]))), d = (p) => Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]);
+  const ring = [], inner = [], bins = new Map();
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n - 0.5) * 0.94;
+    ring.push(at(t * r.w, -r.h * 0.36), at(t * r.w, r.h * 0.36));
+    for (const v of [-0.2, -0.1, 0, 0.1, 0.2]) inner.push(at(t * r.w, v * r.h));
+  }
+  // 안쪽에 가장 많은 색 둘 가운데, 글자 둘레에 더 많이 보이는 쪽이 바탕
+  const bin = (p) => p.map((x) => x >> 5).join();
+  for (const p of [...inner, ...ring]) { const b = bin(p); if (!bins.has(b)) bins.set(b, []); bins.get(b).push(p); }
+  const far = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) + Math.abs(p[3] - q[3]);
+  const mid = (ps) => [0, 1, 2, 3].map((k) => median(ps.map((e) => e[k])));
+  const top2 = [...bins.values()].sort((x, y) => y.length - x.length).slice(0, 2).map(mid);
+  const votes = top2.map((q) => ring.filter((p) => far(p, q) < 90).length);
+  let bg = top2.length > 1 && votes[1] > votes[0] ? top2[1] : top2[0];
+  if ([...ring, ...inner].filter((p) => p[3] < 40).length > ring.length * 0.4) bg = [0, 0, 0, 0]; // 투명한 로고
+  const d = (p) => Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]);
+  if (!bg[3]) { const solid = inner.filter((p) => p[3] > 200); return { bg, fg: solid.length ? mid(solid).slice(0, 3) : [255, 255, 255] }; }
   inner.sort((x, y) => d(y) - d(x));
   const top = inner.slice(0, 12); let fg = [0, 1, 2].map((k) => median(top.map((e) => e[k])));
-  if (bg[3] < 40) { bg[3] = 0; return { bg, fg }; }
   if (Math.abs(lum(fg) - lum(bg)) < 70) fg = lum(bg) > 128 ? [20, 20, 20] : [255, 255, 255];
   return { bg, fg };
 }
@@ -166,6 +182,19 @@ async function bitmap(url) {
   finally { URL.revokeObjectURL(u); }
 }
 
+/** 흐린 글씨가 자주 쓰는 말과 한두 글자만 다르면 그 말로 본다 (AATAR → avatar) */
+const KEYS = Object.keys(WORDS).filter((k) => /^[a-z ]{5,}$/.test(k));
+function nearest(t) {
+  const s = key(t); if (!/^[a-z0-9 ]{4,}$/.test(s)) return null;
+  for (const k of KEYS) {
+    const max = k.length >= 8 ? 2 : 1; if (Math.abs(k.length - s.length) > max) continue;
+    let row = Array.from({ length: k.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= s.length; i++) { const nx = [i]; for (let j = 1; j <= k.length; j++) nx[j] = Math.min(nx[j - 1] + 1, row[j] + 1, row[j - 1] + (s[i - 1] !== k[j - 1])); row = nx; }
+    if (row[k.length] <= max) return k;
+  }
+  return null;
+}
+
 async function picture({ url, hint, latin }) {
   const bmp = await bitmap(url);
   if (!bmp || bmp.width < 40 || bmp.height < 16) return {};
@@ -174,9 +203,14 @@ async function picture({ url, hint, latin }) {
   const W = bmp.width, H = bmp.height, o = await ocr(bmp);
   if (o.err) return { err: o.err, missed: 1 };
   const words = o.items.filter((i) => count(i.text, L) >= 2 || /\p{Script=Han}/u.test(i.text));
-  const good = words.filter((i) => i.score >= 0.88);
+  for (const i of words) if (i.score < 0.97 && i.score > 0.5) { const w = nearest(i.text); if (w) { i.text = w; i.score = 1; } }
+  let good = words.filter((i) => i.score >= 0.88);
   // 반쯤만 읽힌 것은 '못 한 곳'. 아주 낮은 점수는 글자가 아닌 무늬로 본다
-  let missed = words.filter((i) => i.score < 0.88 && i.score > 0.6 && count(i.text, L) >= 3).length, need, n = 0;
+  const poor = words.filter((i) => i.score < 0.88 && i.score > 0.6 && count(i.text, L) >= 3);
+  // 옆 글자를 못 읽었으면 한 덩어리 로고다. 반쪽만 바꾸면 더 이상하니 통째로 둔다
+  const beside = (a, b) => Math.abs(a.cy - b.cy) < Math.min(a.h, b.h) * 0.5 && Math.abs(a.cx - b.cx) - (a.w + b.w) / 2 < 3 * Math.max(a.h, b.h);
+  good = good.filter((i) => !poor.some((b) => beside(i, b)));
+  let missed = poor.length, need, n = 0;
   for (const p of paragraphs(good)) {
     const s = p.map((x) => x.text).join(' '), t = await tr(s, hint, latin);
     if (t.need) need = t.need;

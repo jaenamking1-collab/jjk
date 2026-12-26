@@ -92,7 +92,7 @@ function backdrop(bmp) {
 /** 그림 → [{text, score, cx, cy, w, h, a, vert}] (좌표는 원본 그림 픽셀, a 는 기울기) */
 export async function read(bmp, { size = 'small', maxSide = 1600 } = {}) {
   const { det, rec, chars } = await load(size), W = bmp.width, H = bmp.height, long = Math.max(W, H);
-  const k = long < 640 ? Math.min(3, 640 / long) : Math.min(1, maxSide / long);
+  const k = long < 640 ? Math.min(5, 640 / long) : Math.min(1, maxSide / long);
   const w = Math.max(32, Math.round(W * k / 32) * 32), h = Math.max(32, Math.round(H * k / 32) * 32);
   const bg = backdrop(bmp), g = canvas(w, h);
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
