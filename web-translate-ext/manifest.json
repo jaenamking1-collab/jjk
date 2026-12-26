@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "모두 한글",
+  "version": "1.0.0",
+  "description": "어느 사이트든 메뉴·본문·그림 속 글자까지 한글로 봅니다. 번역은 이 PC 안에서만 합니다.",
+  "minimum_chrome_version": "138",
+  "icons": { "16": "icons/on16.png", "48": "icons/on48.png", "128": "icons/on128.png" },
+  "action": { "default_title": "모두 한글: 꺼짐", "default_icon": { "16": "icons/off16.png", "32": "icons/off32.png" } },
+  "background": { "service_worker": "bg.js", "type": "module" },
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "match_about_blank": true, "run_at": "document_idle" }],
+  "host_permissions": ["<all_urls>"],
+  "permissions": ["offscreen", "storage", "contextMenus", "scripting"],
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+K" } } },
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "cross_origin_opener_policy": { "value": "same-origin" },
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'" }
+}

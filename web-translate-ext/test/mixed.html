@@ -1,0 +1,22 @@
+<!doctype html><html lang="en" translate="no"><meta charset="utf-8"><meta name="google" content="notranslate"><title>Winter Sale | 冬のセール</title>
+<style>body{font:17px/1.6 sans-serif;max-width:1000px;margin:20px auto}nav a{margin-right:18px}.hero{width:600px;height:160px;background:url(coupon.png)}.sub{display:none}</style>
+<nav><a href="#">Home</a> <a href="#">Games</a> <a href="#">About us</a> <a href="#">Rewards</a> <a href="#">Contact</a><div class="sub"><a href="#">Hidden menu item</a></div></nav>
+<h1>冬の大感謝セール開催中</h1>
+<p id="p1">続行すると、<a href="#t">利用規約</a>および<a href="#p">プライバシーポリシー</a>に同意したことになります。</p>
+<p>全商品<b>送料無料</b>でお届けします。ご注文は12月31日まで受け付けております。</p>
+<h2>特別限定商品</h2>
+<section><h2>最新消息</h2><p>本店将于一月一日至一月三日休息，<strong>一月四日</strong>恢复正常营业。感谢您的支持与理解！</p><ul><li>首页</li><li>购物车</li><li>联系我们</li></ul></section>
+<section lang="zh-Hant"><p>歡迎光臨我們的網站，這裡提供最新的遊戲資訊與優惠活動。</p></section>
+<p>Welcome to <b>Season 1</b>. By continuing you agree to our <a href="#">Terms of Service</a>.</p>
+<p>Sale ends in <span id="clock">00:00:10</span></p>
+<p>이 문장은 원래 한국어입니다.</p>
+<input placeholder="Search products"> <button>Add to cart</button> <input type="submit" value="Buy now">
+<select><option value="1">Newest first</option><option>Lowest price</option></select>
+<pre><code>const price = getPrice();</code></pre><div contenteditable="true" id="ed">Draft message, do not touch.</div>
+<div id="host"></div><div id="late"></div>
+<p><img src="sale.png" alt=""></p><div class="hero"></div>
+<script>
+let n=10;setInterval(()=>{document.getElementById('clock').firstChild.data='00:00:'+String(n=(n+59)%60).padStart(2,'0')},300);
+document.getElementById('host').attachShadow({mode:'closed'}).innerHTML='<p id=s>This text lives inside a shadow root.</p>';
+setTimeout(()=>{document.getElementById('late').innerHTML='<p>この文章は後から表示されました。</p><p>This one also appeared later.</p>'},2500);
+</script></html>

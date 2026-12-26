@@ -18,11 +18,18 @@
 
   /** 줄 안에서 이어지는 글끼리 한 덩어리로 묶는다. 굵은 글씨·링크로 문장이 끊기지 않게 */
   function collect(root, out, elements) {
-    let run = [];
-    const flush = (box) => { if (run.length) { out.push({ box, nodes: run }); run = []; } };
+    let run = [], sp = new Set();
+    const flush = (box) => {
+      if (run.length) {
+        // 문장이 아니라 링크·단추가 나란히 있는 메뉴면 하나씩 따로
+        const menu = run.length > 1 && !run.some((n) => n.parentNode === box && LETTER.test(n.data)) && run.some((n) => n.parentElement.closest('a,button'));
+        if (menu) for (const n of run) out.push({ box: n.parentElement, nodes: [n], sp: new Set() }); else out.push({ box, nodes: run, sp });
+      }
+      run = []; sp = new Set();
+    };
     const walk = (el, box) => {
       for (const c of el.childNodes) {
-        if (c.nodeType === 3) { if (c.data.trim()) run.push(c); continue; }
+        if (c.nodeType === 3) { if (c.data.trim()) run.push(c); else if (run.length) sp.add(run.length); continue; }
         if (c.nodeType !== 1) continue;
         if (c.tagName === 'BR' || c.tagName === 'HR') { flush(box); continue; }
         elements.push(c);
@@ -65,8 +72,10 @@
   function build(run) {
     const src = run.nodes.map(orig);
     if (run.nodes.length === 1) return clean(src[0]).trim();
-    return run.nodes.map((n, i) => (n.parentNode === run.box ? clean(src[i]) : `<a${i}>${clean(src[i])}</a${i}>`)).join('').trim();
+    return run.nodes.map((n, i) => (run.sp.has(i) ? ' ' : '') + (n.parentNode === run.box ? clean(src[i]) : `<a${i}>${clean(src[i])}</a${i}>`)).join('').trim();
   }
+
+  const sig = (run) => run.nodes.filter((n) => LETTER.test(orig(n))).map(orig).join('\n'); // 시계 숫자가 바뀌는 것은 같은 글로 본다
 
   /** 꼬리표가 붙은 번역을 원래 글 자리들로 나눈다. 순서가 바뀌었거나 꼬리표가 깨졌으면 null */
   function split(run, ko) {
@@ -75,7 +84,7 @@
     const put = (s) => {
       if (!s) return;
       if (open >= 0) { res[open] += s; return; }
-      if (!s.trim()) { if (last >= 0) res[last] += s; return; }
+      if (!s.trim()) { if (last >= 0 && !run.sp.has(last + 1)) res[last] += s; return; }
       const slot = last + 1 < tagged.length && !tagged[last + 1] ? last + 1 : last >= 0 ? last : 0;
       res[slot] = slot === 0 && last < 0 && tagged[0] ? s + res[0] : res[slot] + s;
       if (slot > last) last = slot;
@@ -120,7 +129,7 @@
     const my = gen;
     runs = runs.filter((r) => r.nodes.some((n) => LETTER.test(n.data) && !done(n)) && !r.nodes.some((n) => (text.get(n)?.hits || 0) > 20));
     if (!runs.length) return;
-    runs = runs.map((r) => ({ ...r, src: build(r), v: inView(r.box) })).sort((a, b) => a.v - b.v);
+    runs = runs.map((r) => ({ ...r, src: build(r), was: sig(r), v: inView(r.box) })).sort((a, b) => a.v - b.v);
     for (const r of runs) r.hint = HAN.test(r.src) ? hanHint(r.nodes[0]) : undefined, HAN.lastIndex = 0;
     const batches = []; for (let i = 0; i < runs.length; i += 30) batches.push(runs.slice(i, i + 30));
     const work = async () => {
@@ -131,14 +140,14 @@
         quiet(() => b.forEach((r, i) => {
           const o = out[i];
           if (r.nodes.some((n) => !n.isConnected)) return;
-          if (build(r) !== r.src) return;            // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
+          if (sig(r) !== r.was) return;            // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
           if (o.need) needs.add(o.need);
           if (o.err || o.need) { failed.add(r.box); return; }
           failed.delete(r.box);
           if (o.skip) return;
           if (r.nodes.length === 1) return write(r.nodes[0], pad(orig(r.nodes[0]), o.ko));
           const parts = split(r, o.ko);
-          if (!parts) { for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n] }); return; }
+          if (!parts) { for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n], sp: new Set() }); return; }
           parts[0] = pad(orig(r.nodes[0]), parts[0]).replace(/ $/, parts[0].endsWith(' ') ? ' ' : '');
           r.nodes.forEach((n, k) => write(n, parts[k]));
         }));

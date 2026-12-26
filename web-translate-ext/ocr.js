@@ -120,9 +120,9 @@ export async function read(bmp, { size = 'small', maxSide = 1600 } = {}) {
   return res;
 }
 
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = async ({ data: { id, blob, opt } }) => {
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = async ({ data: { id, bmp, opt } }) => {
   try {
-    const bmp = await createImageBitmap(blob), t0 = performance.now(), items = await read(bmp, opt);
-    self.postMessage({ id, items, w: bmp.width, h: bmp.height, ms: Math.round(performance.now() - t0), th: ort.env.wasm.numThreads });
+    const t0 = performance.now(), items = await read(bmp, opt);
+    self.postMessage({ id, items, ms: Math.round(performance.now() - t0), th: ort.env.wasm.numThreads });
   } catch (e) { self.postMessage({ id, err: String(e?.message || e) }); }
 };
