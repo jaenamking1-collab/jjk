@@ -162,7 +162,9 @@ class Door(BaseHTTPRequestHandler):
         except Rest as e: self.say(503, {'rest': str(e)})
         except (ValueError, KeyError, TypeError): self.say(400, {'err': 'bad'})
 
-class Server(ThreadingHTTPServer): allow_reuse_address, daemon_threads = False, True   # 둘이 같이 뜨지 않게
+class Server(ThreadingHTTPServer):
+    allow_reuse_address, daemon_threads = False, True      # 둘이 같이 뜨지 않게
+    def handle_error(self, *a): pass                       # 답하는 사이 크롬이 닫힌 것
 
 if __name__ == '__main__':
     if '--who' in sys.argv: print(ORIGIN, '\n게임:', game() or '없음', '\n남은 그래픽 메모리', free_mb()); sys.exit()
