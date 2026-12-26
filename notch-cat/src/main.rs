@@ -4023,7 +4023,7 @@ impl App {
         let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{}개 · 확인 {} · 1시간마다", items.len(), steam::hm(ok_ms)) } else { format!("{}개 · 확인 {} · {} 못 받음", items.len(), steam::hm(ok_ms), err) };
         g.text(&alive, &g.f_tiny, l, 26.0, ab[0] - l - 12.0, if stale || (ok_ms == 0 && !busy) { WARN } else { FG }, a * if stale { 1.0 } else { 0.45 }, Align::Right);
         if items.is_empty() {
-            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
+            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
             g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
         }
         let (top, row) = (54.0, 30.0);

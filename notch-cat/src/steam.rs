@@ -73,21 +73,35 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// 누를 수 있는 주소는 스팀 상점·에픽 상점·GamerPower 만
+/// 누를 수 있는 주소는 스팀 상점·에픽 상점·GamerPower·에일리언웨어 아레나만
 pub fn safe_url(u: &str) -> bool {
-    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/")
+    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/") || u.starts_with("https://www.alienwarearena.com/")
 }
 
-/// 스팀 프로그램이 깔려 있으면(steam:// 등록) 상점 주소를 스팀 안에서 연다. 없으면 None(브라우저로).
+/// 스팀·에픽 프로그램이 깔려 있으면(주소 등록) 상점 주소를 그 프로그램 안에서 연다. 없으면 None(브라우저로).
 pub fn client_url(u: &str) -> Option<String> {
+    if let Some(p) = u.strip_prefix("https://store.epicgames.com/") {
+        return epic_installed().then(|| epic_url(p));
+    }
     // steam://openurl 은 지금 스팀에서 창만 띄우고 페이지는 안 바꾼다(2026-12-12 확인) → 게임은 steam://store/번호
     let id = u.strip_prefix("https://store.steampowered.com/app/").and_then(digits_at)?;
     steam_installed().then(|| format!("steam://store/{id}"))
 }
+/// 에픽 상점 주소의 뒷부분 → 에픽 프로그램 주소. 게임 페이지(ko/p/이름)는 그 페이지까지 간다(2026-12-26 두 게임으로 확인).
+/// 무료 게임 모음(ko/free-games, 이름 안 열린 예정 게임)은 프로그램 창만 뜨고 페이지는 안 바뀐다.
+fn epic_url(path: &str) -> String {
+    format!("com.epicgames.launcher://store/{path}")
+}
 fn steam_installed() -> bool {
+    has_command(windows::core::w!("steam\\Shell\\Open\\Command"))
+}
+fn epic_installed() -> bool {
+    has_command(windows::core::w!("com.epicgames.launcher\\shell\\open\\command"))
+}
+fn has_command(key: windows::core::PCWSTR) -> bool {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CLASSES_ROOT, RRF_RT_REG_SZ};
     let mut n = 0u32;
-    unsafe { RegGetValueW(HKEY_CLASSES_ROOT, windows::core::w!("steam\\Shell\\Open\\Command"), None, RRF_RT_REG_SZ, None, None, Some(&mut n)).is_ok() && n > 2 }
+    unsafe { RegGetValueW(HKEY_CLASSES_ROOT, key, None, RRF_RT_REG_SZ, None, None, Some(&mut n)).is_ok() && n > 2 }
 }
 
 // ── 날짜 ──
@@ -307,6 +321,43 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
     out
 }
 
+/// 에일리언웨어 아레나 목록(1쪽은 배열, 2쪽부터 {번호: 항목}) → 게임 본편 키 배포만 (번호, 이름, 주소).
+/// 본편은 제목이 늘 '… Steam Game Key Giveaway' 다. 체험(Playtest)·꾸러미(Pack)·DLC 는 여기서 빠진다.
+pub fn parse_aw(raw: &str) -> Option<Vec<(u64, String, String)>> {
+    let v: Value = serde_json::from_str(raw).ok()?;
+    let all: Vec<&Value> = match &v {
+        Value::Array(a) => a.iter().collect(),
+        Value::Object(o) => o.values().collect(),
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for g in all {
+        let (Some(id), Some(t), Some(u)) = (g["id"].as_u64(), g["title"].as_str(), g["url"].as_str()) else { continue };
+        let Some(name) = t.trim().strip_suffix(" Game Key Giveaway") else { continue };
+        let name = name.strip_suffix(" Steam").unwrap_or(name).trim();
+        if !name.is_empty() && u.starts_with("/ucf/show/") {
+            out.push((id, name.to_string(), format!("https://www.alienwarearena.com{u}")));
+        }
+    }
+    Some(out)
+}
+/// 배포 페이지의 countryKeys → 한국에 남은 키 (필요 등급, 개수). 다 나갔으면 Some(None), 형식이 바뀌었으면 None.
+pub fn aw_keys(h: &str) -> Option<Option<(u32, i64)>> {
+    let at = h.find("countryKeys ")?;
+    let j = &h[at..];
+    let j = &j[j.find('=')? + 1..];
+    let v: Value = serde_json::from_str(j[..j.find(';')?].trim()).ok()?;
+    let mut best: Option<(u32, i64)> = None;
+    for (t, n) in v["KR"].as_object().into_iter().flatten() {
+        if let (Ok(t), Some(n)) = (t.parse::<u32>(), n.as_i64()) {
+            if n > 0 && best.map_or(true, |b| t < b.0) {
+                best = Some((t, n));
+            }
+        }
+    }
+    Some(best)
+}
+
 /// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
@@ -441,6 +492,36 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
             errs.push("에픽");
         }
     }
+    // 에일리언웨어 아레나 키 배포(2026-12-26): GamerPower 가 Machinarium 같은 본편을 빠뜨려 원본에서 직접 받는다.
+    let mut aw_bad = false;
+    for page in ["", "/2"] {
+        match get(&format!("https://www.alienwarearena.com/esi/featured-tile-data/Giveaway{page}")).and_then(|r| parse_aw(&r).ok_or("목록 형식이 다름".into())) {
+            Ok(list) => {
+                any = true;
+                for (id, name, url) in list {
+                    match get(&url).and_then(|h| aw_keys(&h).ok_or("키 수 형식이 다름".into())) {
+                        Ok(Some((tier, n))) => {
+                            let until = if tier > 1 { format!("키 {n}개 · 등급 {tier}↑") } else { format!("키 {n}개 남음") };
+                            steam.push(Item { kind: Kind::Key, name, url, until, key: format!("aw:{id}") });
+                        }
+                        Ok(None) => {} // 한국 키가 다 나감
+                        Err(e) => {
+                            crate::log(&format!("steam: 에일리언웨어 {id} {e}"));
+                            aw_bad = true;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(300));
+                }
+            }
+            Err(e) => {
+                crate::log(&format!("steam: 에일리언웨어 목록 {e}"));
+                aw_bad = true;
+            }
+        }
+    }
+    if aw_bad {
+        errs.push("에일리언웨어");
+    }
     // 스팀 키 배포·체험, GOG·스토브 무료(플랫폼은 parse_gamerpower 가 가른다)
     let gp = match get("https://www.gamerpower.com/api/giveaways") {
         Ok(raw) => {
@@ -477,7 +558,10 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
                     let mut keep: Vec<Item> = Vec::new();
                     if errs.contains(&"GamerPower") {
-                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Key | Kind::Gog | Kind::Ubi | Kind::Stove)).cloned());
+                        keep.extend(s.items.iter().filter(|i| i.key.starts_with("gp:")).cloned());
+                    }
+                    if errs.contains(&"에일리언웨어") {
+                        keep.extend(s.items.iter().filter(|i| i.key.starts_with("aw:") && !items.iter().any(|n| n.key == i.key)).cloned());
                     }
                     if errs.contains(&"에픽") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
@@ -556,7 +640,23 @@ mod tests {
         if steam_installed() {
             assert_eq!(client_url("https://store.steampowered.com/app/1623730/").as_deref(), Some("steam://store/1623730"));
         }
-        println!("steam_installed={}", steam_installed());
+        assert_eq!(epic_url("ko/p/deathloop"), "com.epicgames.launcher://store/ko/p/deathloop");
+        assert_eq!(client_url("https://store.epicgames.com/ko/p/deathloop").is_some(), epic_installed()); // 안 깔린 PC 는 브라우저로
+        println!("steam_installed={} epic_installed={}", steam_installed(), epic_installed());
+    }
+
+    #[test]
+    fn alienware_games_only_with_korean_keys() {
+        let one = r#"[{"id":2176902,"title":"Machinarium Steam Game Key Giveaway","url":"/ucf/show/2176902/x"},{"id":1,"title":"DUNK Closed Playtest Key Giveaway","url":"/ucf/show/1/x"},{"id":2,"title":"World of Warships Alienware Flag Pack Key Giveaway","url":"/ucf/show/2/x"}]"#;
+        let want = vec![(2176902, "Machinarium".to_string(), "https://www.alienwarearena.com/ucf/show/2176902/x".to_string())];
+        assert_eq!(parse_aw(one), Some(want.clone()));
+        let two = r#"{"15":{"id":2176902,"title":"Machinarium Steam Game Key Giveaway","url":"/ucf/show/2176902/x"},"more":true}"#; // 2쪽부터는 {번호: 항목}
+        assert_eq!(parse_aw(two), Some(want));
+        assert_eq!(parse_aw("<html>"), None);
+        assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":{"3":5,"1":1182}};"#), Some(Some((1, 1182))));
+        assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":[]};"#), Some(None)); // 다 나감
+        assert_eq!(aw_keys("<html>"), None);
+        assert!(safe_url("https://www.alienwarearena.com/ucf/show/1") && client_url("https://www.alienwarearena.com/ucf/show/1").is_none());
     }
 
     #[test]
