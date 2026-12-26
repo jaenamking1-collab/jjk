@@ -1,0 +1,208 @@
+// 보이지 않는 작업실 — 언어 알아내기, 번역(크롬 내장), 그림 글자 읽기와 한글 얹기. 밖으로 보내는 것은 없다.
+import { WORDS } from './words.js';
+
+const HAN = /\p{Script=Han}/gu, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu, HANGUL = /\p{Script=Hangul}/gu, LATIN = /\p{Script=Latin}/gu, L = /\p{L}/gu;
+const count = (s, re) => (s.match(re) || []).length;
+const NOT_WORDS = /^(\S+@\S+|https?:\S+|www\.\S+|[\w-]+(\.[\w-]+)+|[@#]\S+|\p{L})$/u;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ───────── 언어 ─────────
+let detector;
+async function guess(s) {
+  detector ||= LanguageDetector.create().catch(() => { detector = null; return null; });
+  const d = await detector; if (!d) return [];
+  const r = await d.detect(s).catch(() => []);
+  return r[0] ? [r[0].detectedLanguage, r[0].confidence] : [];
+}
+const latinCache = new Map();
+async function latinOf(sample) {
+  if (!sample || sample.length < 60) return 'en';
+  if (!latinCache.has(sample)) { if (latinCache.size > 50) latinCache.clear(); latinCache.set(sample, guess(sample).then(([l, c]) => (c > 0.7 && !/^(ko|ja|zh)/.test(l) ? l : 'en'))); }
+  return latinCache.get(sample);
+}
+const TRAD = /[們這個來時會說對開關門問間為國學長東車馬語話請讀寫買賣錢錄選擇繼續隱權條戲獎勵領實際點擊頁觀體驗]/;
+
+/** 글 하나의 언어. 번역할 필요가 없으면 null, 모르겠으면 '?' */
+async function lang(raw, hint, latin) {
+  const s = raw.replace(/<\/?a\d+>/g, ' ').trim(), all = count(s, L);
+  if (!all || NOT_WORDS.test(s)) return null;
+  if (count(s, HANGUL) / all >= 0.3) return null;
+  if (count(s, KANA)) return 'ja';
+  const han = count(s, HAN);
+  if (han / all > 0.3) {
+    if (han >= 8) { const [l, c] = await guess(s); if (c > 0.8 && /^(ja|zh)/.test(l)) return l === 'zh-Hans' ? 'zh' : l; }
+    if (hint === 'ja') return 'ja';
+    return TRAD.test(s) ? 'zh-Hant' : 'zh';
+  }
+  if (count(s, LATIN) / all > 0.6) {
+    if (s.length >= 24) { const [l, c] = await guess(s); if (c > 0.6 && !/^(ko|ja|zh)/.test(l)) return l; }
+    return latinOf(latin);
+  }
+  const [l, c] = await guess(s);
+  return c > 0.4 ? l : '?';
+}
+
+// ───────── 번역 ─────────
+const engines = new Map(), memo = new Map();
+function engine(l) {
+  if (!engines.has(l)) engines.set(l, (async () => {
+    const a = await Translator.availability({ sourceLanguage: l, targetLanguage: 'ko' }).catch(() => 'unavailable');
+    if (a === 'unavailable') return null;
+    return Translator.create({ sourceLanguage: l, targetLanguage: 'ko' });
+  })().catch((e) => { engines.delete(l); throw e; }));
+  return engines.get(l);
+}
+const key = (s) => s.toLowerCase().replace(/[\s:：!.。…]+$/u, '').trim();
+
+async function tr(s, hint, latin) {
+  const l = await lang(s, hint, latin);
+  if (!l) return { skip: true };
+  const w = WORDS[key(s)];
+  if (w) return { ko: w };
+  if (l === '?') return { err: 'lang' };
+  const k = l + '\n' + s;
+  if (memo.has(k)) return { ko: memo.get(k) };
+  for (let i = 0; i < 3; i++) try {
+    const e = await engine(l);
+    if (!e) return { err: 'lang' };
+    let ko = await e.translate(s);
+    // 전부 대문자라 그대로 돌아온 말은 소문자로 한 번 더
+    if (ko.trim() === s.trim() && s.length > 3 && s === s.toUpperCase() && s !== s.toLowerCase() && !s.includes('<a')) ko = await e.translate(s[0] + s.slice(1).toLowerCase());
+    if (memo.size > 8000) memo.clear();
+    memo.set(k, ko);
+    return { ko };
+  } catch (e) {
+    if (e.name === 'NotAllowedError') return { need: l };
+    engines.delete(l); await wait(150 * (i + 1));
+  }
+  return { err: 'fail' };
+}
+
+// ───────── 그림 ─────────
+let worker, seq = 0; const jobs = new Map();
+function ocr(bmp) {
+  if (!worker) {
+    worker = new Worker('ocr.js', { type: 'module' });
+    worker.onmessage = ({ data }) => { jobs.get(data.id)?.(data); jobs.delete(data.id); };
+    worker.onerror = (e) => { for (const j of jobs.values()) j({ err: e.message || 'worker' }); jobs.clear(); worker = null; };
+  }
+  return new Promise((r) => { const id = ++seq; jobs.set(id, r); worker.postMessage({ id, bmp }, [bmp]); });
+}
+
+/** 이어지는 줄끼리 한 문단으로 */
+function paragraphs(items) {
+  const out = [];
+  for (const it of [...items].sort((a, b) => a.cy - b.cy)) {
+    const p = out.find((o) => {
+      const z = o.at(-1), r = z.h / it.h;
+      if (it.vert || z.vert || Math.abs(z.a - it.a) > 0.06 || r < 0.7 || r > 1.4 || z.text.length < 8) return false;
+      const gap = it.cy - z.cy - (it.h + z.h) / 2, over = Math.min(it.cx + it.w / 2, z.cx + z.w / 2) - Math.max(it.cx - it.w / 2, z.cx - z.w / 2);
+      const wide = Math.max(...o.map((x) => x.w));
+      return gap < it.h * 0.5 && gap > -it.h * 0.6 && over > 0.6 * Math.min(it.w, z.w) && z.w > wide * 0.6;
+    });
+    if (p) p.push(it); else out.push([it]);
+  }
+  return out;
+}
+
+/** 문단을 감싸는 (기울기를 지킨) 네모 */
+function around(ls) {
+  const a = ls[0].a, c = Math.cos(a), s = Math.sin(a);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const l of ls) { const u = l.cx * c + l.cy * s, v = l.cy * c - l.cx * s; x0 = Math.min(x0, u - l.w / 2); x1 = Math.max(x1, u + l.w / 2); y0 = Math.min(y0, v - l.h / 2); y1 = Math.max(y1, v + l.h / 2); }
+  const u = (x0 + x1) / 2, v = (y0 + y1) / 2;
+  return { cx: u * c - v * s, cy: u * s + v * c, w: x1 - x0, h: y1 - y0, a };
+}
+
+const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+const median = (xs) => { xs.sort((a, b) => a - b); return xs[xs.length >> 1] ?? 0; };
+
+/** 네모 가장자리 색 = 바탕, 안쪽에서 바탕과 가장 다른 색 = 글자 */
+function colors(g, r) {
+  const n = 24, c = Math.cos(r.a), s = Math.sin(r.a), at = (u, v) => { const x = r.cx + u * c - v * s, y = r.cy + u * s + v * c; return [...g.getImageData(Math.max(0, Math.min(g.canvas.width - 1, x | 0)), Math.max(0, Math.min(g.canvas.height - 1, y | 0)), 1, 1).data]; };
+  const edge = [], inner = [];
+  for (let i = 0; i <= n; i++) { const t = (i / n - 0.5) * 0.98; edge.push(at(t * r.w, -r.h * 0.47), at(t * r.w, r.h * 0.47)); for (const v of [-0.2, -0.1, 0, 0.1, 0.2]) inner.push(at(t * r.w, v * r.h)); }
+  const bg = [0, 1, 2, 3].map((k) => median(edge.map((e) => e[k]))), d = (p) => Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]);
+  inner.sort((x, y) => d(y) - d(x));
+  const top = inner.slice(0, 12); let fg = [0, 1, 2].map((k) => median(top.map((e) => e[k])));
+  if (bg[3] < 40) { bg[3] = 0; return { bg, fg }; }
+  if (Math.abs(lum(fg) - lum(bg)) < 70) fg = lum(bg) > 128 ? [20, 20, 20] : [255, 255, 255];
+  return { bg, fg };
+}
+
+function wrap(g, s, max) {
+  const lines = []; let cur = '';
+  for (const w of s.split(/\s+/)) {
+    if (g.measureText(cur ? cur + ' ' + w : w).width <= max || !cur) cur = cur ? cur + ' ' + w : w; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function draw(g, r, ko, lineH) {
+  const { bg, fg } = colors(g, r);
+  g.save(); g.translate(r.cx, r.cy); g.rotate(r.a);
+  g.beginPath(); g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, Math.min(r.h * 0.12, 8));
+  if (bg[3]) { g.fillStyle = `rgb(${bg.slice(0, 3)})`; g.fill(); } else { g.save(); g.clip(); g.clearRect(-r.w / 2, -r.h / 2, r.w, r.h); g.restore(); }
+  let size = Math.min(lineH * 0.78, r.h * 0.8), lines;
+  for (; size > 5; size *= 0.93) {
+    g.font = `700 ${size}px "Malgun Gothic", sans-serif`; lines = wrap(g, ko, r.w * 0.96);
+    if (lines.length * size * 1.18 <= r.h && lines.every((x) => g.measureText(x).width <= r.w * 0.98)) break;
+  }
+  g.fillStyle = `rgb(${fg})`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((x, i) => g.fillText(x, 0, (i - (lines.length - 1) / 2) * size * 1.18 + size * 0.04));
+  g.restore();
+}
+
+async function bitmap(url) {
+  const res = await fetch(url, { credentials: 'include', cache: 'force-cache' }).catch(() => fetch(url));
+  if (!res.ok) throw new Error('그림 ' + res.status);
+  const blob = await res.blob();
+  if (/gif/.test(blob.type)) return null;
+  if (!/svg/.test(blob.type)) return createImageBitmap(blob);
+  const u = URL.createObjectURL(blob), im = new Image(); im.src = u;
+  try { await im.decode(); const k = Math.min(4, Math.max(1, 800 / (im.naturalWidth || 800))); return await createImageBitmap(im, { resizeWidth: Math.round((im.naturalWidth || 300) * k), resizeHeight: Math.round((im.naturalHeight || 150) * k) }); }
+  finally { URL.revokeObjectURL(u); }
+}
+
+async function picture({ url, hint, latin }) {
+  const bmp = await bitmap(url);
+  if (!bmp || bmp.width < 40 || bmp.height < 16) return {};
+  const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0);
+  const W = bmp.width, H = bmp.height, o = await ocr(bmp);
+  if (o.err) return { err: o.err, missed: 1 };
+  const words = o.items.filter((i) => count(i.text, L) >= 2 || /\p{Script=Han}/u.test(i.text));
+  const good = words.filter((i) => i.score >= 0.88);
+  // 반쯤만 읽힌 것은 '못 한 곳'. 아주 낮은 점수는 글자가 아닌 무늬로 본다
+  let missed = words.filter((i) => i.score < 0.88 && i.score > 0.6 && count(i.text, L) >= 3).length, need, n = 0;
+  for (const p of paragraphs(good)) {
+    const s = p.map((x) => x.text).join(' '), t = await tr(s, hint, latin);
+    if (t.need) need = t.need;
+    if (t.err || t.need) { missed++; continue; }
+    if (t.skip || !t.ko || t.ko.trim() === s.trim() || !/\p{Script=Hangul}/u.test(t.ko)) continue;
+    draw(g, around(p), t.ko.trim(), median(p.map((x) => (x.vert ? x.w : x.h)))); n++;
+  }
+  if (!n) return { missed, need };
+  const blob = await c.convertToBlob({ type: 'image/webp', quality: 0.92 });
+  const data = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+  return { data, w: W, h: H, missed, need, n, ms: o.ms };
+}
+
+const shots = new Map(); let line = Promise.resolve();
+function pictureOnce(m) {
+  const k = m.url + '\n' + (m.hint || '');
+  if (!shots.has(k)) {
+    if (shots.size > 120) shots.delete(shots.keys().next().value);
+    const p = line.then(() => picture(m)).catch((e) => ({ err: String(e?.message || e) }));
+    line = p; shots.set(k, p);
+    p.then((r) => { if (r.err || r.need) shots.delete(k); });
+  }
+  return shots.get(k);
+}
+
+chrome.runtime.onMessage.addListener((m, _s, reply) => {
+  if (m.t === 'tr') { Promise.all(m.items.map((i) => tr(i.s, i.hint, m.latin))).then((out) => reply({ out })); return true; }
+  if (m.t === 'img') { pictureOnce(m).then(reply); return true; }
+  if (m.t === 'offping') { reply(true); return false; }
+});

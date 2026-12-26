@@ -1,0 +1,330 @@
+// 페이지 안에서 도는 부분 — 글 덩어리를 모아 보내고, 돌아온 한글을 끼워 넣고, 끄면 되돌린다.
+(() => {
+  if (globalThis.__webko) return; globalThis.__webko = true;
+
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE', 'KBD', 'SAMP', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'CANVAS', 'VIDEO', 'AUDIO', 'SELECT', 'MATH', 'HEAD']);
+  const LETTER = /\p{L}/u, HAN = /\p{Script=Han}/gu, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu, HANGUL = /\p{Script=Hangul}/gu;
+  const ICON = /icon|symbol|glyph/i;
+  const count = (s, re) => (s.match(re) || []).length;
+  const send = (m) => chrome.runtime.sendMessage(m).catch(() => undefined);
+
+  let on = false, gen = 0, koreanPage = false, latin = '', cjk = 'zh', shown = false;
+  let text = new WeakMap(), attrs = new WeakMap(), pics = new Map();   // 원래 값 보관
+  let textRefs = [], attrRefs = [], failed = new Set(), needs = new Set();
+  const roots = new Map(); // 살피는 뿌리(문서·그림자) → 감시자
+
+  // ───────── 글 모으기 ─────────
+  const isIcon = (el) => ICON.test(el.className?.baseVal ?? el.className ?? '') && el.childElementCount === 0 && ICON.test(getComputedStyle(el).fontFamily);
+
+  /** 줄 안에서 이어지는 글끼리 한 덩어리로 묶는다. 굵은 글씨·링크로 문장이 끊기지 않게 */
+  function collect(root, out, elements) {
+    let run = [];
+    const flush = (box) => { if (run.length) { out.push({ box, nodes: run }); run = []; } };
+    const walk = (el, box) => {
+      for (const c of el.childNodes) {
+        if (c.nodeType === 3) { if (c.data.trim()) run.push(c); continue; }
+        if (c.nodeType !== 1) continue;
+        if (c.tagName === 'BR' || c.tagName === 'HR') { flush(box); continue; }
+        elements.push(c);
+        if (SKIP.has(c.tagName.toUpperCase()) || c.isContentEditable || isIcon(c)) { if (c.isContentEditable) flush(box); continue; }
+        const inline = getComputedStyle(c).display === 'inline';
+        if (!inline) flush(box);
+        const sh = c.shadowRoot || chrome.dom?.openOrClosedShadowRoot?.(c);
+        if (sh) { flush(box); watch(sh); walk(sh, c); flush(c); }
+        walk(c, inline ? box : c);
+        if (!inline) flush(c);
+      }
+    };
+    const el = root.nodeType === 1 ? root : root.host || root.body || root;
+    if (root.nodeType === 1 && (SKIP.has(root.tagName.toUpperCase()) || root.isContentEditable || root.closest('code,pre,textarea,[contenteditable=""],[contenteditable="true"]'))) return;
+    if (root.nodeType === 1) elements.push(root);
+    walk(root, el); flush(el);
+  }
+
+  const orig = (n) => { const e = text.get(n); return e && n.data === e.ko ? e.orig : n.data; };
+  const done = (n) => { const e = text.get(n); return !!e && n.data === e.ko; };
+
+  /** 한자만 있는 글이 일본어인지 중국어인지: 가까운 둘레부터 넓혀 가며 가나가 섞였는지 본다 */
+  const near = new WeakMap();
+  function hanHint(node) {
+    for (let p = node.parentElement, i = 0; p && i < 12; p = p.parentElement, i++) {
+      let r = near.get(p);
+      if (r === undefined) {
+        const s = p.textContent.slice(0, 4000), k = count(s, KANA), h = count(s, HAN);
+        r = k + h < 24 ? null : k / (k + h) > 0.08 ? 'ja' : 'zh';
+        near.set(p, r);
+      }
+      if (r) return r;
+    }
+    return cjk;
+  }
+
+  const TAGGED = /<\s*(\/?)\s*[aA]\s*(\d+)\s*>/g;
+  const clean = (s) => s.replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›')).replace(/\s+/g, ' ');
+
+  function build(run) {
+    const src = run.nodes.map(orig);
+    if (run.nodes.length === 1) return clean(src[0]).trim();
+    return run.nodes.map((n, i) => (n.parentNode === run.box ? clean(src[i]) : `<a${i}>${clean(src[i])}</a${i}>`)).join('').trim();
+  }
+
+  /** 꼬리표가 붙은 번역을 원래 글 자리들로 나눈다. 순서가 바뀌었거나 꼬리표가 깨졌으면 null */
+  function split(run, ko) {
+    const tagged = run.nodes.map((n) => n.parentNode !== run.box), res = run.nodes.map(() => '');
+    let pos = 0, open = -1, last = -1; const seen = [];
+    const put = (s) => {
+      if (!s) return;
+      if (open >= 0) { res[open] += s; return; }
+      if (!s.trim()) { if (last >= 0) res[last] += s; return; }
+      const slot = last + 1 < tagged.length && !tagged[last + 1] ? last + 1 : last >= 0 ? last : 0;
+      res[slot] = slot === 0 && last < 0 && tagged[0] ? s + res[0] : res[slot] + s;
+      if (slot > last) last = slot;
+    };
+    for (const m of ko.matchAll(TAGGED)) {
+      put(ko.slice(pos, m.index)); pos = m.index + m[0].length;
+      const i = +m[2];
+      if (m[1]) { if (open !== i) return null; open = -1; last = i; }
+      else { if (open >= 0 || !tagged[i] || seen.some((x) => x >= i)) return null; open = i; seen.push(i); }
+    }
+    if (open >= 0) return null;
+    put(ko.slice(pos));
+    return seen.length === tagged.filter(Boolean).length ? res : null;
+  }
+
+  function write(n, ko) {
+    if (!LETTER.test(orig(n))) return;           // 숫자·시계는 건드리지 않는다
+    const old = text.get(n), o = orig(n);
+    if (!old) textRefs.push(new WeakRef(n));
+    text.set(n, { orig: o, ko, hits: (old?.hits || 0) + 1 });
+    if (n.data !== ko) n.data = ko;
+  }
+  const pad = (o, s) => (o.match(/^\s*/)[0] && ' ') + s.trim() + (o.match(/\s*$/)[0] && ' ');
+
+  /** 페이지가 바꾼 것은 챙기고, 우리가 바꾼 것은 감시에서 뺀다 */
+  function quiet(fn) {
+    for (const [, ob] of roots) onMutations(ob.takeRecords());
+    fn();
+    for (const [, ob] of roots) ob.takeRecords();
+  }
+
+  const inView = (el) => { const r = el.getBoundingClientRect?.(); return r && r.width && r.bottom > -100 && r.top < innerHeight + 100 ? 0 : 1; };
+
+  async function ask(items) {
+    const m = { t: 'tr', items, latin };
+    let r = await send(m);
+    if (!r) { await send({ t: 'wake' }); r = await send(m); }
+    return r?.out || items.map(() => ({ err: 'dead' }));
+  }
+
+  async function translateRuns(runs) {
+    const my = gen;
+    runs = runs.filter((r) => r.nodes.some((n) => LETTER.test(n.data) && !done(n)) && !r.nodes.some((n) => (text.get(n)?.hits || 0) > 20));
+    if (!runs.length) return;
+    runs = runs.map((r) => ({ ...r, src: build(r), v: inView(r.box) })).sort((a, b) => a.v - b.v);
+    for (const r of runs) r.hint = HAN.test(r.src) ? hanHint(r.nodes[0]) : undefined, HAN.lastIndex = 0;
+    const batches = []; for (let i = 0; i < runs.length; i += 30) batches.push(runs.slice(i, i + 30));
+    const work = async () => {
+      for (let b; (b = batches.shift());) {
+        const out = await ask(b.map((r) => ({ s: r.src, hint: r.hint })));
+        if (my !== gen) return;
+        const again = [];
+        quiet(() => b.forEach((r, i) => {
+          const o = out[i];
+          if (r.nodes.some((n) => !n.isConnected)) return;
+          if (build(r) !== r.src) return;            // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
+          if (o.need) needs.add(o.need);
+          if (o.err || o.need) { failed.add(r.box); return; }
+          failed.delete(r.box);
+          if (o.skip) return;
+          if (r.nodes.length === 1) return write(r.nodes[0], pad(orig(r.nodes[0]), o.ko));
+          const parts = split(r, o.ko);
+          if (!parts) { for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n] }); return; }
+          parts[0] = pad(orig(r.nodes[0]), parts[0]).replace(/ $/, parts[0].endsWith(' ') ? ' ' : '');
+          r.nodes.forEach((n, k) => write(n, parts[k]));
+        }));
+        if (again.length) await translateRuns(again);
+        report();
+      }
+    };
+    await Promise.all([work(), work(), work()]);
+  }
+
+  // 입력 칸 안내말·단추 이름·풍선 도움말
+  async function translateAttrs(els) {
+    const my = gen, list = [];
+    for (const el of els) {
+      const names = ['title', 'placeholder'];
+      if (el.tagName === 'INPUT' && /^(submit|button|reset)$/.test(el.type)) names.push('value');
+      for (const a of names) {
+        const v = el.getAttribute?.(a);
+        if (v && LETTER.test(v) && attrs.get(el)?.[a]?.ko !== v) list.push({ el, a, v });
+      }
+      if (el.tagName === 'SELECT') for (const op of el.options) if (LETTER.test(op.text) && !op.firstElementChild && op.firstChild && !done(op.firstChild)) list.push({ node: op.firstChild, v: op.text, el: op });
+    }
+    for (let i = 0; i < list.length; i += 30) {
+      const b = list.slice(i, i + 30), out = await ask(b.map((x) => ({ s: clean(x.v).trim(), hint: hanHint(x.el) })));
+      if (my !== gen) return;
+      quiet(() => b.forEach((x, k) => {
+        if (!out[k].ko) return;
+        if (x.node) { if (x.el.hasAttribute('value')) write(x.node, out[k].ko); return; } // 값이 따로 없는 항목은 글이 곧 값이라 둔다
+        if (x.el.getAttribute(x.a) !== x.v) return;
+        if (!attrs.has(x.el)) { attrs.set(x.el, {}); attrRefs.push(new WeakRef(x.el)); }
+        attrs.get(x.el)[x.a] = { orig: x.v, ko: out[k].ko };
+        x.el.setAttribute(x.a, out[k].ko);
+      }));
+    }
+  }
+
+  // ───────── 그림 ─────────
+  const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); picture(e.target); } }, { rootMargin: '400px' });
+  const bgUrl = (el) => { const m = /^url\("([^"]+)"\)$/.exec(getComputedStyle(el).backgroundImage); return m && m[1]; };
+
+  function findPictures(els) {
+    if (koreanPage) return;
+    for (const el of els) if (!pics.has(el) && (el.tagName === 'IMG' || (el.namespaceURI?.endsWith('xhtml') && bgUrl(el)))) seen.observe(el);
+  }
+
+  const asData = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+
+  async function picture(el) {
+    const my = gen, isImg = el.tagName === 'IMG';
+    if (!on || !el.isConnected) return;
+    if (isImg && !(el.complete && el.naturalWidth)) { el.addEventListener('load', () => on && picture(el), { once: true }); return; }
+    const src = isImg ? el.currentSrc || el.src : bgUrl(el), box = el.getBoundingClientRect();
+    if (!src || /\.gif($|\?)/i.test(src) || box.width < 60 || box.height < 20) return;
+    if (pics.get(el)?.src === src) return;
+    const p = { src, shown: false }; pics.set(el, p);
+    let url = src;
+    if (/^(blob|data):/.test(src)) try { url = await asData(await (await fetch(src)).blob()); } catch { return; }
+    const r = await send({ t: 'img', url, latin, hint: hanHint(el) });
+    if (my !== gen || pics.get(el) !== p) return;
+    if (r?.need) needs.add(r.need);
+    p.missed = r?.missed || 0; p.err = r?.err;
+    if (r?.data) {
+      const blob = await (await fetch(r.data).catch(() => null))?.blob().catch(() => null) || toBlob(r.data);
+      p.blob = URL.createObjectURL(blob); p.density = isImg ? r.w / (el.naturalWidth || r.w) : 1; p.isImg = isImg;
+      const test = new Image(); test.src = p.blob;
+      if (await test.decode().then(() => true, () => false)) quiet(() => paint(el, p));
+      else { p.missed += r.n; URL.revokeObjectURL(p.blob); p.blob = null; }
+    }
+    report();
+  }
+  const toBlob = (d) => { const [h, b] = d.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Blob([u], { type: /:(.*?);/.exec(h)[1] }); };
+
+  /** 원본 주소는 그대로 두고, 보이는 모습만 한글판으로 바꾼다 */
+  function paint(el, p) {
+    if (!p.blob || p.shown) return;
+    p.had = el.hasAttribute('style');
+    const k = p.isImg ? 'content' : 'background-image';
+    p.prev = [el.style.getPropertyValue(k), el.style.getPropertyPriority(k)];
+    el.style.setProperty(k, p.isImg ? `image-set(url("${p.blob}") ${p.density}x)` : `url("${p.blob}")`, 'important');
+    p.shown = true;
+  }
+  function unpaint(el, p) {
+    if (!p.shown) return;
+    const k = p.isImg ? 'content' : 'background-image';
+    if (p.prev[0]) el.style.setProperty(k, ...p.prev); else el.style.removeProperty(k);
+    if (!p.had && !el.getAttribute('style')) el.removeAttribute('style');
+    p.shown = false;
+  }
+
+  // 그림 위에 마우스를 잠깐 올려 두면 원래 그림
+  let rest, peek;
+  addEventListener('mousemove', (e) => {
+    if (!on || !pics.size) return;
+    clearTimeout(rest);
+    const at = () => document.elementsFromPoint(e.clientX, e.clientY).find((x) => pics.get(x)?.blob);
+    if (peek && at() !== peek) { const p = pics.get(peek), el = peek; peek = null; if (p) quiet(() => paint(el, p)); }
+    if (!peek) rest = setTimeout(() => { const el = on && at(); if (el) { peek = el; quiet(() => unpaint(el, pics.get(el))); } }, 600);
+  }, { passive: true, capture: true });
+
+  // ───────── 바뀌는 내용 따라가기 ─────────
+  let dirty = new Set(), timer;
+  function onMutations(recs) {
+    for (const m of recs) {
+      if (m.type === 'characterData') { if (LETTER.test(m.target.data) && !done(m.target) && m.target.parentElement) dirty.add(m.target.parentElement); }
+      else if (m.type === 'attributes') { const p = pics.get(m.target); if (p && !p.shown) pics.delete(m.target); else if (p) { quietDrop(m.target, p); } dirty.add(m.target); }
+      else for (const n of m.addedNodes) { const e = n.nodeType === 1 ? n : n.nodeType === 3 && LETTER.test(n.data) ? n.parentElement : null; if (e) dirty.add(e); }
+    }
+    if (dirty.size && !timer) timer = setTimeout(() => { timer = 0; const d = [...dirty]; dirty = new Set(); if (on) scan(d); }, 150);
+  }
+  function quietDrop(el, p) { unpaint(el, p); if (p.blob) URL.revokeObjectURL(p.blob); pics.delete(el); }
+
+  function watch(root) {
+    if (roots.has(root)) return;
+    const ob = new MutationObserver(onMutations);
+    ob.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'srcset'] });
+    roots.set(root, ob);
+  }
+
+  /** 고친 곳에서 가장 가까운 덩어리 상자까지 올라가 다시 훑는다 */
+  const boxOf = (el) => { while (el.parentElement && getComputedStyle(el).display === 'inline') el = el.parentElement; return el; };
+
+  function scan(list) {
+    const tops = new Set(list.filter((e) => e.isConnected).map(boxOf));
+    const runs = [], els = [];
+    for (const e of tops) { let p = e.parentElement, inner = false; while (p) { if (tops.has(p)) { inner = true; break; } p = p.parentElement; } if (!inner) collect(e, runs, els); }
+    findPictures(els);
+    translateRuns(runs).then(() => translateAttrs(els)).then(report);
+  }
+
+  // ───────── 켜고 끄기 ─────────
+  function start() {
+    if (on || !document.body) return;
+    on = true; gen++;
+    const s = (document.body.innerText || '').slice(0, 20000), ko = count(s, HANGUL), all = count(s, /\p{L}/gu);
+    koreanPage = ko / (all || 1) > 0.4;
+    latin = (s.match(/[\p{Script=Latin}\s,.']{20,}/gu) || []).join(' ').slice(0, 1500);
+    cjk = count(s, KANA) > 0.08 * (count(s, KANA) + count(s, HAN)) && count(s, KANA) ? 'ja' : 'zh';
+    watch(document);
+    scan([document.body]);
+    title();
+  }
+  async function title() {
+    const v = document.title, my = gen; if (!LETTER.test(v)) return;
+    const [o] = await ask([{ s: clean(v), hint: cjk }]);
+    if (my === gen && o?.ko && document.title === v) quiet(() => { document.title = o.ko; titleWas = { orig: v, ko: o.ko }; });
+  }
+  let titleWas;
+
+  function stop() {
+    if (!on) return;
+    mark(false); on = false; gen++; clearTimeout(rest); clearTimeout(timer); timer = 0; dirty = new Set(); peek = null;
+    for (const [, ob] of roots) ob.disconnect();
+    roots.clear(); seen.disconnect();
+    for (const w of textRefs) { const n = w.deref(), e = n && text.get(n); if (e && n.data === e.ko) n.data = e.orig; }
+    for (const w of attrRefs) { const el = w.deref(), e = el && attrs.get(el); if (e) for (const a in e) if (el.getAttribute(a) === e[a].ko) el.setAttribute(a, e[a].orig); }
+    for (const [el, p] of pics) quietDrop(el, p);
+    if (titleWas && document.title === titleWas.ko) document.title = titleWas.orig;
+    titleWas = null; text = new WeakMap(); attrs = new WeakMap(); textRefs = []; attrRefs = []; failed = new Set(); needs = new Set();
+  }
+
+  // ───────── 못 한 곳 ─────────
+  let rt;
+  function report() {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      if (!on) return;
+      for (const el of failed) if (!el.isConnected) failed.delete(el);
+      let img = 0; for (const [el, p] of pics) if (!el.isConnected) quietDrop(el, p); else if (p.missed) img++;
+      send({ t: 'count', text: failed.size, img, needs: [...needs] });
+    }, 300);
+  }
+  let marks = [];
+  function mark(v) {
+    shown = v;
+    quiet(() => {
+      for (const [el, o, had] of marks) { el.style.outline = o; if (!had && !el.getAttribute('style')) el.removeAttribute('style'); }
+      marks = [];
+      if (v) for (const el of [...failed, ...[...pics].filter(([, p]) => p.missed).map(([e]) => e)]) { marks.push([el, el.style.outline, el.hasAttribute('style')]); el.style.outline = '3px dashed #ff5a1f'; }
+    });
+    if (v) marks[0]?.[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  chrome.runtime.onMessage.addListener((m, _s, reply) => {
+    if (m.t === 'set') { m.on ? start() : stop(); }
+    else if (m.t === 'mark') mark(!shown);
+    else if (m.t === 'ping') reply(true);
+  });
+  send({ t: 'state' }).then((r) => r?.on && start());
+})();
