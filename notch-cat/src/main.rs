@@ -4023,7 +4023,7 @@ impl App {
         let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{}개 · 확인 {} · 1시간마다", items.len(), steam::hm(ok_ms)) } else { format!("{}개 · 확인 {} · {} 못 받음", items.len(), steam::hm(ok_ms), err) };
         g.text(&alive, &g.f_tiny, l, 26.0, ab[0] - l - 12.0, if stale || (ok_ms == 0 && !busy) { WARN } else { FG }, a * if stale { 1.0 } else { 0.45 }, Align::Right);
         if items.is_empty() {
-            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
+            let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어·레노버에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
             g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
         }
         let (top, row) = (54.0, 28.0);
@@ -4035,7 +4035,7 @@ impl App {
                 g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
             }
             use steam::Kind as K;
-            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Key => GLOW[0], K::EpicNext => GLOW[1], K::Dlc => UP };
+            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Lenovo | K::Fanatical => GLOW[0], K::LenovoNext => GLOW[1], K::Key => GLOW[0], K::EpicNext => GLOW[1], K::Dlc => UP };
             g.rrect(l, y + 5.0, 74.0, 18.0, 9.0, c, a * 0.9);
             g.text(it.kind.label(), &g.f_tiny, l, y + 8.0, 74.0, BG, a, Align::Center);
             let uw = if it.until.is_empty() { 0.0 } else { 170.0 };

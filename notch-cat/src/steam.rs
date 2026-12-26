@@ -4,6 +4,8 @@
 //! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
 //! - 키 배포: GamerPower(외부 사이트 배포 키). 체험(플레이테스트·오픈 베타)은 2026-12-20 사용자 요청으로 뺐다.
 //! - 에픽 무료·예정(2026-12-18): 에픽 공식 freeGamesPromotions. 예정은 목록에만. GOG·스토브 무료: GamerPower 전체 목록에서 가른다.
+//! - 레노버·파나티컬 스팀 키(2026-12-26): 선착순이라 금방 동난다. 레노버는 예정 날짜를 미리 읽어 시작 전에 알리고(due),
+//!   파나티컬은 예고가 없어 시작 소식이 뜨면 알린다. 레노버 공식 사이트는 자동 접근 403 → 스쿼드투나잇·구글 뉴스·gg.deals 로 읽는다.
 //! 받는 길은 curl.exe(숙소 쪽과 같다). 마지막 확인 시각을 화면에 띄우고, 3시간 넘게 못 받으면 주황으로 바뀐다.
 
 use std::collections::{HashMap, HashSet};
@@ -20,6 +22,9 @@ pub enum Kind {
     Ubi,
     Stove,
     Weekend,
+    Lenovo,
+    LenovoNext,
+    Fanatical,
     Key,
     EpicNext,
     Dlc,
@@ -34,14 +39,17 @@ impl Kind {
             Kind::Ubi => "유비 무료",
             Kind::Stove => "스토브 무료",
             Kind::Weekend => "스팀 주말",
+            Kind::Lenovo => "레노버 키",
+            Kind::LenovoNext => "레노버 예정",
+            Kind::Fanatical => "파나티컬 키",
             Kind::Key => "스팀 키",
             Kind::EpicNext => "에픽 예정",
             Kind::Dlc => "스팀 DLC",
         }
     }
-    /// 알림 없이 목록에만(DLC·아직 안 열린 에픽)
+    /// 새 항목 알림 없이 목록에만(DLC·아직 안 열린 에픽·레노버. 레노버는 due 가 시작 전에 따로 알린다)
     pub fn quiet(self) -> bool {
-        matches!(self, Kind::Dlc | Kind::EpicNext)
+        matches!(self, Kind::Dlc | Kind::EpicNext | Kind::LenovoNext)
     }
 }
 
@@ -75,7 +83,7 @@ pub fn now_ms() -> i64 {
 
 /// 누를 수 있는 주소는 스팀 상점·에픽 상점·GamerPower·에일리언웨어 아레나만
 pub fn safe_url(u: &str) -> bool {
-    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/") || u.starts_with("https://www.alienwarearena.com/")
+    u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/") || u.starts_with("https://www.alienwarearena.com/") || u.starts_with("https://gaming.lenovo.com/") || u.starts_with("https://gg.deals/")
 }
 
 /// 줄을 눌렀을 때 열 주소: 그 가게 프로그램이 깔려 있으면 프로그램, 아니면 브라우저.
@@ -367,6 +375,158 @@ pub fn aw_keys(h: &str) -> Option<Option<(u32, i64)>> {
     Some(best)
 }
 
+// ── 레노버·파나티컬 스팀 키 ──
+const LGC: &str = "https://gaming.lenovo.com/game-key-drops";
+const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/// 글 속 첫 "December 30" → (12, 30)
+fn month_day(s: &str) -> Option<(u32, u32)> {
+    let low = s.to_lowercase();
+    let w: Vec<&str> = low.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    w.windows(2).find_map(|p| {
+        let m = MONTHS.iter().position(|m| *m == p[0] || (p[0].len() == 3 && m.starts_with(p[0])))? as u32 + 1;
+        let d: u32 = p[1].trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse().ok()?;
+        (1..=31).contains(&d).then_some((m, d))
+    })
+}
+/// 미국 동부 낮 12시(레노버 배포는 늘 이 시각) → 유닉스 초. 서머타임 = 3월 둘째 일요일 ~ 11월 첫 일요일
+fn et_noon(y: i32, m: u32, d: u32) -> i64 {
+    let sunday = |mo: u32, nth: u32| { let w = (crate::gcal::days(y, mo, 1) + 4).rem_euclid(7) as u32; 1 + (7 - w) % 7 + (nth - 1) * 7 };
+    let summer = (m, d) >= (3, sunday(3, 2)) && (m, d) < (11, sunday(11, 1));
+    crate::gcal::days(y, m, d) * 86_400 + if summer { 16 } else { 17 } * 3600
+}
+/// "Wed, 23 Dec 2026 17:00:21 +0000" → 유닉스 초
+fn rss_secs(s: &str) -> Option<i64> {
+    let w: Vec<&str> = s.split_whitespace().collect();
+    let m = MONTHS.iter().position(|m| m.starts_with(&w.get(2)?.to_lowercase()))? as u32 + 1;
+    let t: Vec<i64> = w.get(4)?.split(':').filter_map(|x| x.parse().ok()).collect();
+    Some(crate::gcal::days(w[3].parse().ok()?, m, w[1].parse().ok()?) * 86_400 + t.first()? * 3600 + t.get(1)? * 60)
+}
+/// RSS → (제목, 주소, 올린 시각)
+fn rss(raw: &str) -> Vec<(String, String, i64)> {
+    raw.split("<item>").skip(1).filter_map(|i| {
+        let t = unhtml(between(i, "<title>", "</title>")?.trim_start_matches("<![CDATA[").trim_end_matches("]]>"));
+        Some((t, between(i, "<link>", "</link>")?.trim().to_string(), rss_secs(between(i, "<pubDate>", "</pubDate>")?)?))
+    }).collect()
+}
+/// 영어 제목에서 게임 이름: "FREE Prey Steam key drop…" · "Evoland FREE Steam key drop…"
+fn key_game(t: &str) -> Option<String> {
+    let low = t.to_ascii_lowercase(); // 글자 자리가 원문과 같게 ascii 만
+    let head = &t[..low.find(" steam key")?];
+    let hl = &low[..head.len()];
+    let n = if let Some(h) = hl.strip_suffix(" free") { &head[..h.len()] } else { &head[hl.rfind("free ")? + 5..] };
+    let n = n.trim();
+    let nl = n.to_ascii_lowercase();
+    (!n.is_empty() && !["lenovo", "fanatical", "giving"].iter().any(|w| nl.contains(w))).then(|| n.to_string())
+}
+
+/// 스쿼드투나잇의 그 달 무료 게임 글 → 레노버 칸의 (이름, 시작). 레노버 칸이 없으면 None.
+pub fn parse_lgc_month(h: &str, y: i32) -> Option<Vec<(String, i64)>> {
+    let at = h.find("<h2 id=\"lenovo")?;
+    let body = &h[at + 4..];
+    let body = &body[..body.find("<h2").unwrap_or(body.len())];
+    let v = body.split("<h3").skip(1).filter_map(|p| {
+        let head = unhtml(between(p, ">", "</h3>")?);
+        let (name, when) = head.rsplit_once(" (")?;
+        // 이미 시작한 것은 제목에 날짜 대신 'started' 라고 적혀 본문의 첫 날짜를 쓴다
+        let (m, d) = month_day(when).or_else(|| month_day(p.split("<strong>Started").nth(1)?))?;
+        let name = if name.to_lowercase().starts_with("mystery") { "깜짝 게임(이름 미공개)" } else { name };
+        Some((name.to_string(), et_noon(y, m, d)))
+    }).collect::<Vec<_>>();
+    (!v.is_empty()).then_some(v)
+}
+/// 구글 뉴스 제목 → (이름, 시작). 그 달 글이 없을 때만 쓴다(미뤄진 배포의 옛 날짜가 기사에 남기 때문).
+pub fn parse_lgc_news(raw: &str) -> Vec<(String, i64)> {
+    let mut out: Vec<(String, i64)> = Vec::new();
+    for (t, _, pubd) in rss(raw) {
+        let low = t.to_lowercase();
+        if !(low.contains("lenovo") && low.contains("free") && (low.contains("key") || low.contains("game"))) || ["sale", " deal", "until", " ends"].iter().any(|w| low.contains(w)) {
+            continue;
+        }
+        let Some((m, d)) = month_day(&t) else { continue };
+        let (y, _, _) = civil(pubd.div_euclid(86_400));
+        let Some(s) = [y as i32, y as i32 + 1].into_iter().map(|y| et_noon(y, m, d)).find(|s| (-2 * 86_400..60 * 86_400).contains(&(s - pubd))) else { continue };
+        let name = key_game(&t);
+        match out.iter_mut().find(|o| o.1 == s) {
+            Some(o) => if let (Some(n), true) = (name, o.0.starts_with("게임 이름")) { o.0 = n },
+            None => out.push((name.unwrap_or_else(|| "게임 이름은 사이트에서".into()), s)),
+        }
+    }
+    out
+}
+/// 예정·진행 줄. 키가 한 시간 안에 동나므로 시작 뒤 한 시간만 '배포 중'으로 보인다.
+pub fn lgc_items(drops: &[(String, i64)], now_s: i64) -> Vec<Item> {
+    drops.iter().filter(|d| d.1 + 3600 > now_s).map(|(n, s)| {
+        let live = *s <= now_s;
+        Item { kind: if live { Kind::Lenovo } else { Kind::LenovoNext }, name: n.clone(), url: LGC.into(), until: if live { "선착순 배포 중".into() } else { format!("{}부터", kst(*s)) }, key: format!("{}:{s}", if live { "lgcnow" } else { "lgc" }) }
+    }).collect()
+}
+/// gg.deals 무료 소식 → 막 시작한 배포. 레노버는 2시간, 파나티컬은 수만 개를 풀어 3일까지 보인다.
+pub fn parse_gg(raw: &str, now_s: i64) -> Vec<Item> {
+    rss(raw).into_iter().filter_map(|(t, url, at)| {
+        let low = t.to_lowercase();
+        let (kind, tag, keep) = if low.contains("fanatical") && low.contains("free") && !low.contains("bundle") {
+            (Kind::Fanatical, "fan", 3 * 86_400)
+        } else if low.contains("lenovo") && low.contains("now live") {
+            (Kind::Lenovo, "lgcgg", 7200)
+        } else {
+            return None;
+        };
+        let name = key_game(&t)?;
+        (now_s - at < keep && safe_url(&url)).then(|| Item { kind, name, key: format!("{tag}:{url}"), url: if tag == "fan" { url } else { LGC.into() }, until: "선착순 배포 중".into() })
+    }).collect()
+}
+
+/// 시작 전 알림을 지금 띄울 차례인가. 세 번: 하루 안쪽(낮) → 30분 전(그때가 밤이면 그 전 22:30) → 10분 전(밤에는 PC 를 쓰는 중일 때만).
+pub fn due(start: i64, now_s: i64, using: bool) -> Option<&'static str> {
+    let minute = |t: i64| (t.div_euclid(60) + 540).rem_euclid(1440);
+    let night = |t: i64| crate::hotel::quiet(minute(t) as i32);
+    let left = start - now_s;
+    if left <= 0 || left > 86_400 {
+        return None;
+    }
+    if left <= 600 {
+        return (using || !night(now_s)).then_some("10");
+    }
+    if night(now_s) {
+        return None;
+    }
+    let half = start - 1800;
+    let eve = if night(half) { half - (minute(half) - (22 * 60 + 30)).rem_euclid(1440) * 60 } else { half };
+    Some(if now_s >= eve { "eve" } else { "day" })
+}
+fn using_pc() -> bool {
+    use windows::Win32::{System::SystemInformation::GetTickCount, UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO}};
+    let mut i = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe { GetLastInputInfo(&mut i).as_bool() && GetTickCount().wrapping_sub(i.dwTime) < 5 * 60_000 }
+}
+/// 레노버 시작 전 알림. 지금 막 시작한 것이 있으면 true(목록을 다시 받게)
+fn remind(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &std::path::Path) -> bool {
+    let now_s = now_ms() / 1000;
+    let mut started = false;
+    for it in items.iter().filter(|i| i.kind == Kind::LenovoNext) {
+        let Some(start) = it.key.strip_prefix("lgc:").and_then(|s| s.parse::<i64>().ok()) else { continue };
+        started |= start <= now_s;
+        let Some(stage) = due(start, now_s, using_pc()) else { continue };
+        let tag = format!("{}:{stage}", it.key);
+        let seen = std::fs::read_to_string(seen_file).unwrap_or_default();
+        if seen.lines().any(|l| l == tag) {
+            continue;
+        }
+        let _ = std::fs::write(seen_file, format!("{seen}\n{tag}"));
+        let mut nt = notes.lock().unwrap();
+        nt.ver += 1;
+        nt.app = if stage == "10" { "레노버 스팀 키 · 곧 시작".into() } else { "레노버 스팀 키 · 시작 전".into() };
+        nt.title = it.name.clone();
+        nt.body = format!("{} 선착순 · 레노버·트위치 로그인 준비", it.until);
+        nt.icon = None;
+        crate::log(&format!("steam: 시작 전 알림 {tag}"));
+        drop(nt);
+        std::thread::sleep(Duration::from_secs(6));
+    }
+    started
+}
+
 /// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
@@ -531,6 +691,47 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
     if aw_bad {
         errs.push("에일리언웨어");
     }
+    // 레노버 예정(이번 달·다음 달 글, 그 달 글이 없으면 뉴스 제목)
+    let (y, m, _) = civil((now_s + 9 * 3600).div_euclid(86_400));
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    let mut drops: Vec<(String, i64)> = Vec::new();
+    let mut bare = Vec::new(); // 글이 없는 달
+    for (y, m) in [(y, m), (ny, nm)] {
+        match get(&format!("https://squadtonight.com/en/posts/free-games-{}-{y}/", MONTHS[m as usize - 1])).and_then(|h| parse_lgc_month(&h, y as i32).ok_or("레노버 칸 없음".into())) {
+            Ok(v) => drops.extend(v),
+            Err(e) => {
+                if e != "HTTP 404" {
+                    crate::log(&format!("steam: 레노버 {y}-{m} {e}"));
+                }
+                bare.push((y, m));
+            }
+        }
+    }
+    if !bare.is_empty() {
+        match get("https://news.google.com/rss/search?q=Lenovo+free+Steam+key+when:60d&hl=en-US&gl=US&ceid=US:en") {
+            Ok(raw) => drops.extend(parse_lgc_news(&raw).into_iter().filter(|d| { let (y, m, _) = civil(d.1.div_euclid(86_400)); bare.contains(&(y, m)) })),
+            Err(e) => {
+                crate::log(&format!("steam: 레노버 뉴스 {e}"));
+                errs.push("레노버");
+            }
+        }
+    }
+    let mut extra = lgc_items(&drops, now_s);
+    // 파나티컬 시작 소식, 예고 없던 레노버 배포
+    match get("https://gg.deals/news/freebies/feed/").and_then(|r| if rss(&r).is_empty() { Err("형식이 다름".into()) } else { Ok(r) }) {
+        Ok(raw) => {
+            for i in parse_gg(&raw, now_s) {
+                if !extra.iter().any(|e| e.kind == Kind::Lenovo && i.kind == Kind::Lenovo) {
+                    extra.push(i);
+                }
+            }
+        }
+        Err(e) => {
+            crate::log(&format!("steam: gg.deals {e}"));
+            errs.push("파나티컬");
+        }
+    }
+    steam.extend(extra);
     // 스팀 키 배포·체험, GOG·스토브 무료(플랫폼은 parse_gamerpower 가 가른다)
     let gp = match get("https://www.gamerpower.com/api/giveaways") {
         Ok(raw) => {
@@ -571,6 +772,13 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     }
                     if errs.contains(&"에일리언웨어") {
                         keep.extend(s.items.iter().filter(|i| i.key.starts_with("aw:") && !items.iter().any(|n| n.key == i.key)).cloned());
+                    }
+                    if errs.contains(&"레노버") {
+                        let now_s = now_ms() / 1000;
+                        keep.extend(s.items.iter().filter(|i| i.key.strip_prefix("lgc:").and_then(|t| t.parse::<i64>().ok()).is_some_and(|t| t > now_s) && !items.iter().any(|n| n.key == i.key)).cloned());
+                    }
+                    if errs.contains(&"파나티컬") {
+                        keep.extend(s.items.iter().filter(|i| i.key.starts_with("fan:")).cloned());
                     }
                     if errs.contains(&"에픽") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
@@ -619,7 +827,14 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                 }
                 let _ = std::fs::write(&seen_file, keep.join("\n"));
             }
-            let _ = rx.recv_timeout(Duration::from_secs(3600));
+            // 다음 확인까지 1분마다 레노버 시작 전 알림을 본다
+            let next = Instant::now() + Duration::from_secs(3600);
+            while Instant::now() < next {
+                let now = state.lock().unwrap().items.clone();
+                if remind(&now, &notes, &seen_file) || rx.recv_timeout(Duration::from_secs(60)).is_ok() {
+                    break;
+                }
+            }
             while rx.try_recv().is_ok() {}
         }
     });
@@ -681,6 +896,49 @@ mod tests {
         assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":[]};"#), Some(None)); // 다 나감
         assert_eq!(aw_keys("<html>"), None);
         assert!(safe_url("https://www.alienwarearena.com/ucf/show/1") && client_url("https://www.alienwarearena.com/ucf/show/1").is_none());
+    }
+
+    #[test]
+    fn lenovo_schedule_from_month_page_and_news() {
+        let h = r#"<h2 id="lenovo-giveaways">Lenovo giveaways</h2><h3 id="a">Fallout: New Vegas (started, likely out of keys)</h3><p>Update, December 3</p><li><strong>Started</strong>: December 2 at 12 PM ET</li><h3 id="b">Mystery game (starts December 23)</h3><h3 id="c">Evoland 2 (December 30)</h3><p>x</p><h2 id="gog">GOG</h2><h3>Other (December 31)</h3>"#;
+        let v = parse_lgc_month(h, 2026).unwrap();
+        assert_eq!(v.iter().map(|d| (d.0.as_str(), kst(d.1))).collect::<Vec<_>>(), vec![("Fallout: New Vegas", "12월 3일 02:00".into()), ("깜짝 게임(이름 미공개)", "12월 24일 02:00".into()), ("Evoland 2", "12월 31일 02:00".to_string())]);
+        assert_eq!(parse_lgc_month("<h2 id=\"gog\">", 2026), None);
+        assert_eq!(kst(et_noon(2026, 7, 1)), "7월 2일 01:00"); // 서머타임
+        assert_eq!((kst(et_noon(2026, 3, 7)), kst(et_noon(2026, 3, 8))), ("3월 8일 02:00".into(), "3월 9일 01:00".into()));
+        assert_eq!((kst(et_noon(2026, 10, 31)), kst(et_noon(2026, 11, 1))), ("11월 1일 01:00".into(), "11월 2일 02:00".into()));
+        let n = "<item><title>Lenovo Sets December 30 for Free Evoland 2 Steam Key Drop - JournalArta</title><link>x</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item><item><title>Lenovo free game on January 6 - A</title><link>x</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item><item><title>Free Steam game sale at Lenovo ends January 9</title><link>x</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item>";
+        assert_eq!(parse_lgc_news(n), vec![("Evoland 2".into(), et_noon(2026, 12, 30)), ("게임 이름은 사이트에서".into(), et_noon(2027, 1, 6))]);
+        let s = et_noon(2026, 12, 30);
+        let k = |t| lgc_items(&v, t).iter().map(|i| i.kind).collect::<Vec<_>>();
+        assert_eq!((k(s - 60), k(s + 60), k(s + 3601)), (vec![Kind::LenovoNext], vec![Kind::Lenovo], vec![]));
+    }
+
+    #[test]
+    fn gg_feed_live_drops() {
+        let it = |t: &str| format!("<item><title>{t}</title><link>https://gg.deals/freebie/x/</link><pubDate>Wed, 23 Dec 2026 17:00:21 +0000</pubDate></item>");
+        let raw = ["FREE Prey Steam key drop is now live on Lenovo Gaming (updated)", "Fanatical is giving away FREE Letter Quest: Grimm&#39;s Journey Remastered Steam keys!", "FREE Breathedge Steam keys are up for grabs at Fanatical!", "Save an extra 10% on Fanatical bundles for a limited time!", "Epic freebie"].map(it).concat();
+        let at = iso_secs("2026-12-23T17:00:00").unwrap();
+        let names = |t| parse_gg(&raw, t).iter().map(|i| i.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(at + 60), vec!["Prey", "Letter Quest: Grimm's Journey Remastered", "Breathedge"]);
+        assert_eq!(names(at + 86_400).len(), 2);
+        assert!(names(at + 4 * 86_400).is_empty());
+        assert_eq!(key_game("Evoland FREE Steam key drop is now live").as_deref(), Some("Evoland"));
+    }
+
+    #[test]
+    fn lenovo_reminders_before_a_2am_start() {
+        let s = et_noon(2026, 12, 30); // 한국 31일 02:00
+        let ago = |min: i64, using| due(s, s - min * 60, using);
+        assert_eq!(ago(24 * 60 + 1, true), None);
+        assert_eq!(ago(20 * 60, true), None); // 30일 06:00 밤
+        assert_eq!(ago(18 * 60, false), Some("day")); // 08:00
+        assert_eq!(ago(3 * 60 + 31, false), Some("day")); // 22:29
+        assert_eq!(ago(3 * 60 + 30, false), Some("eve")); // 22:30
+        assert_eq!(ago(2 * 60, true), None); // 자정
+        assert_eq!((ago(10, true), ago(10, false), ago(0, true)), (Some("10"), None, None));
+        let noon = s + 10 * 3600; // 낮 12시에 시작한다면
+        assert_eq!((due(noon, noon - 1801, false), due(noon, noon - 1800, false), due(noon, noon - 600, false)), (Some("day"), Some("eve"), Some("10")));
     }
 
     #[test]

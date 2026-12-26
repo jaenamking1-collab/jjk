@@ -26,10 +26,10 @@ export default {
       if (len) h.set('Content-Length', len);
       return new Response(r.body, { headers: h });
     }
-    // 노치 스팀 무료 쪽: 학교 망이 스팀 상점·GamerPower 연결을 끊어서(2026-12-14) 여기로 받는다. 네 곳의 GET 만(2026-12-18 에픽 무료 목록, 12-26 에일리언웨어 추가).
+    // 노치 스팀 무료 쪽: 학교 망이 스팀 상점·GamerPower 연결을 끊어서(2026-12-14) 여기로 받는다. 네 곳의 GET 만(2026-12-18 에픽 무료 목록, 12-26 에일리언웨어·레노버 소식 세 곳 추가).
     if (p === 'steam') {
       const u = url.searchParams.get('u') || '';
-      if (!/^https:\/\/(store\.steampowered\.com|www\.gamerpower\.com|store-site-backend-static-ipv4\.ak\.epicgames\.com|www\.alienwarearena\.com)\//.test(u)) return new Response('Not found', { status: 404 });
+      if (!/^https:\/\/(store\.steampowered\.com|www\.gamerpower\.com|store-site-backend-static-ipv4\.ak\.epicgames\.com|www\.alienwarearena\.com|squadtonight\.com|news\.google\.com|gg\.deals)\//.test(u)) return new Response('Not found', { status: 404 });
       const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) notch-cat', Cookie: 'birthtime=0; wants_mature_content=1; lastagecheckage=1-0-1990', 'Accept-Language': 'ko-KR,ko' }, cf: { cacheTtl: 0 } });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') || 'text/plain', 'Cache-Control': 'no-store' } });
     }
