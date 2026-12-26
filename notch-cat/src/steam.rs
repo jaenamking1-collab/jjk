@@ -398,7 +398,8 @@ fn et_noon(y: i32, m: u32, d: u32) -> i64 {
 /// "Wed, 23 Dec 2026 17:00:21 +0000" → 유닉스 초
 fn rss_secs(s: &str) -> Option<i64> {
     let w: Vec<&str> = s.split_whitespace().collect();
-    let m = MONTHS.iter().position(|m| m.starts_with(&w.get(2)?.to_lowercase()))? as u32 + 1;
+    let mon = w.get(2)?.to_lowercase();
+    let m = MONTHS.iter().position(|m| m.starts_with(&mon))? as u32 + 1;
     let t: Vec<i64> = w.get(4)?.split(':').filter_map(|x| x.parse().ok()).collect();
     Some(crate::gcal::days(w[3].parse().ok()?, m, w[1].parse().ok()?) * 86_400 + t.first()? * 3600 + t.get(1)? * 60)
 }
@@ -516,9 +517,9 @@ fn remind(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &st
         let _ = std::fs::write(seen_file, format!("{seen}\n{tag}"));
         let mut nt = notes.lock().unwrap();
         nt.ver += 1;
-        nt.app = if stage == "10" { "레노버 스팀 키 · 곧 시작".into() } else { "레노버 스팀 키 · 시작 전".into() };
+        nt.app = if stage == "10" { "무료 게임 · 레노버 곧 시작".into() } else { "무료 게임 · 레노버 예정".into() };
         nt.title = it.name.clone();
-        nt.body = format!("{} 선착순 · 레노버·트위치 로그인 준비", it.until);
+        nt.body = format!("{} 시작 · 선착순", kst(start));
         nt.icon = None;
         crate::log(&format!("steam: 시작 전 알림 {tag}"));
         drop(nt);
