@@ -160,15 +160,15 @@
     for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); line.push(...(waiting.get(e.target) || [])); waiting.delete(e.target); }
     while (hands < 4 && line.length) { hands++; better().finally(() => hands--); }
   });
-  function later(r) { if (!waiting.has(r.box)) waiting.set(r.box, []); waiting.get(r.box).push(r); eye.observe(r.box); }
+  function lookAgain(r) { if (!waiting.has(r.box)) waiting.set(r.box, []); waiting.get(r.box).push(r); eye.observe(r.box); }
   async function better() {
     for (let r; (r = line.shift());) {
       const my = gen;
       if (!on || gone(r)) continue;
-      if (inView(r.box)) { later(r); continue; }     // 그사이 화면 밖으로 나갔다
+      if (inView(r.box)) { lookAgain(r); continue; }     // 그사이 화면 밖으로 나갔다
       const o = await send({ t: 'big', k: r.k });
       if (my !== gen) continue;
-      if (o?.rest) { if (!/none|error/.test(o.rest) || (r.tries = (r.tries || 0) + 1) < 4) setTimeout(() => my === gen && later(r), 60000); }
+      if (o?.rest) { if (!/none|error/.test(o.rest) || (r.tries = (r.tries || 0) + 1) < 4) setTimeout(() => my === gen && lookAgain(r), 60000); }
       else if (o?.ko && !gone(r)) quiet(() => place(r, o.ko));
       report();
     }
@@ -203,7 +203,7 @@
         }));
         if (--front === 0) firstDone();
         if (again.length) await translateRuns(again, false);
-        if (my === gen) long.forEach(later);
+        if (my === gen) long.forEach(lookAgain);
         report();
       }
     };

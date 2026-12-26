@@ -62,6 +62,13 @@ pub struct Item {
     pub key: String, // 알림을 한 번만 띄우려고 기억하는 이름표
 }
 
+impl Item {
+    /// 이름표: 키는 어디서 나눠 주는지로 적는다(2026-12-26 사용자: "어디발 스팀키 몇 ARP(조건)")
+    pub fn label(&self) -> &'static str {
+        if self.key.starts_with("aw:") { "에일리언 키" } else { self.kind.label() }
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     pub items: Vec<Item>,
@@ -337,6 +344,14 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
         if name.is_empty() || !safe_url(&url) {
             continue;
         }
+        if kind == Kind::Key {
+            // 키는 어디서 주는지와 조건을 적는다(설명문에서 읽는다. 모르면 비워 두지 않고 안내를 보라고 적는다)
+            let how = format!("{} {}", g["instructions"].as_str().unwrap_or(""), g["description"].as_str().unwrap_or(""));
+            let low = how.to_lowercase();
+            let from = [("alienware", "에일리언웨어"), ("fanatical", "파나티컬"), ("lenovo", "레노버"), ("steelseries", "스틸시리즈"), ("indiegala", "인디갈라"), ("gleam", "글림")].iter().find(|f| low.contains(f.0)).map_or("받는 곳 안내 보기", |f| f.1);
+            let arp = how.match_indices(" ARP").find_map(|(i, _)| how[..i].rsplit(|c: char| !c.is_ascii_digit()).next().filter(|d| !d.is_empty()).map(|d| format!(" {d} ARP"))).unwrap_or_default();
+            until = format!("{from}{arp}{}{until}", if until.is_empty() { "" } else { " · " });
+        }
         out.push(Item { kind, name, url, until, key: format!("gp:{}", g["id"]) });
     }
     out
@@ -528,6 +543,14 @@ fn remind(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &st
     started
 }
 
+/// 배포 페이지의 "Requires 1000 ARP to claim" → 키를 받는 데 쓰는 에일리언웨어 포인트. 없으면 None.
+pub fn aw_arp(h: &str) -> Option<u32> {
+    h.match_indices("ARP to claim").find_map(|(i, _)| {
+        let d: String = h[..i].trim_end().chars().rev().take_while(|c| c.is_ascii_digit() || *c == ',').filter(|c| *c != ',').collect();
+        d.chars().rev().collect::<String>().parse().ok()
+    })
+}
+
 /// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
@@ -664,17 +687,19 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
     }
     // 에일리언웨어 아레나 키 배포(2026-12-26): GamerPower 가 Machinarium 같은 본편을 빠뜨려 원본에서 직접 받는다.
     let mut aw_bad = false;
-    for page in ["", "/2"] {
+    for page in ["", "/2", "/3"] {
         match get(&format!("https://www.alienwarearena.com/esi/featured-tile-data/Giveaway{page}")).and_then(|r| parse_aw(&r).ok_or("목록 형식이 다름".into())) {
             Ok(list) => {
                 any = true;
                 for (id, name, url) in list {
-                    match get(&url).and_then(|h| aw_keys(&h).ok_or("키 수 형식이 다름".into())) {
-                        Ok(Some((tier, n))) => {
-                            let until = if tier > 1 { format!("키 {n}개 · 등급 {tier}↑") } else { format!("키 {n}개 남음") };
+                    match get(&url).and_then(|h| aw_keys(&h).map(|k| (k, aw_arp(&h))).ok_or("키 수 형식이 다름".into())) {
+                        Ok((Some((tier, n)), arp)) => {
+                            // 공짜지만 사이트 포인트를 써야 받는다(2026-12-26 사용자: 1000 ARP 가 필요했음)
+                            let cost = arp.map_or("ARP 확인".to_string(), |a| format!("{a} ARP"));
+                            let until = if tier > 1 { format!("{cost} · 등급 {tier}↑") } else { format!("{cost} · 키 {n}개") };
                             steam.push(Item { kind: Kind::Key, name, url, until, key: format!("aw:{id}") });
                         }
-                        Ok(None) => {} // 한국 키가 다 나감
+                        Ok((None, _)) => {} // 한국 키가 다 나감
                         Err(e) => {
                             crate::log(&format!("steam: 에일리언웨어 {id} {e}"));
                             aw_bad = true;
@@ -811,7 +836,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     {
                         let mut nt = notes.lock().unwrap();
                         nt.ver += 1;
-                        nt.app = format!("무료 게임 · {}", it.kind.label());
+                        nt.app = format!("무료 게임 · {}", it.label());
                         nt.title = it.name.clone();
                         nt.body = if it.until.is_empty() { "노치의 '무료 게임' 쪽에서 눌러 받기".into() } else { it.until.clone() };
                         nt.icon = None;
@@ -850,7 +875,7 @@ mod tests {
     fn steam_round_live() {
         let (items, errs, _) = super::round(&mut super::Cache { apps: Default::default() });
         for i in &items {
-            println!("{} | {} | {} | {}", i.kind.label(), i.name, i.until, super::open_target(i));
+            println!("{} | {} | {} | {}", i.label(), i.name, i.until, super::open_target(i));
         }
         println!("{}개, 못 받은 곳 {:?}", items.len(), errs);
         assert!(errs.is_empty() && !items.is_empty());
@@ -896,6 +921,8 @@ mod tests {
         assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":{"3":5,"1":1182}};"#), Some(Some((1, 1182))));
         assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":[]};"#), Some(None)); // 다 나감
         assert_eq!(aw_keys("<html>"), None);
+        assert_eq!(aw_arp("<p>Requires redeeming 10&nbsp;ARP to claim a key.</p> Requires 1000 ARP to claim"), Some(1000));
+        assert_eq!((aw_arp("Requires 2,000 ARP to claim"), aw_arp("20 ARP Day 1")), (Some(2000), None));
         assert!(safe_url("https://www.alienwarearena.com/ucf/show/1") && client_url("https://www.alienwarearena.com/ucf/show/1").is_none());
     }
 
@@ -976,7 +1003,7 @@ mod tests {
 
     #[test]
     fn gamerpower_keeps_games_drops_tests_dlc_and_expired() {
-        let raw = r#"[{"id":1,"type":"Game","platforms":"PC, Steam","title":"Dwarven Realms (Steam) Key Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
+        let raw = r#"[{"id":1,"type":"Game","platforms":"PC, Steam","title":"Dwarven Realms (Steam) Key Giveaway","instructions":"1. Log in to your free Alienware account and click the button to unlock your key (10 ARP required).","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/x"},
         {"id":2,"type":"DLC","platforms":"PC, Steam","title":"Pack Steam Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/y"},
         {"id":3,"type":"Early Access","platforms":"PC, Steam","title":"Zero King (Beta) Steam Key Giveaway","end_date":"2026-12-29 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/z"},
         {"id":4,"type":"Game","platforms":"PC, Steam","title":"Old Steam Giveaway","end_date":"2020-05-31 23:59:00","open_giveaway_url":"https://www.gamerpower.com/open/o"},
@@ -988,7 +1015,7 @@ mod tests {
         {"id":10,"type":"Game","platforms":"PC, Ubisoft","title":"Far Cry 3 (Ubisoft Connect) Giveaway","end_date":"N/A","open_giveaway_url":"https://www.gamerpower.com/open/u"}]"#;
         let now = crate::gcal::days(2026, 12, 12) * 86_400;
         let v = parse_gamerpower(raw, now);
-        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", ""),(Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
+        assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", "에일리언웨어 10 ARP"),(Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
     }
 
     #[test]
