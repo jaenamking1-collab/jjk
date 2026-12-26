@@ -28,15 +28,15 @@ pub enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Keep => "영구 소장",
+            Kind::Keep => "스팀 소장",
             Kind::Epic => "에픽 무료",
             Kind::Gog => "GOG 무료",
             Kind::Ubi => "유비 무료",
             Kind::Stove => "스토브 무료",
-            Kind::Weekend => "무료 주말",
-            Kind::Key => "키 배포",
+            Kind::Weekend => "스팀 주말",
+            Kind::Key => "스팀 키",
             Kind::EpicNext => "에픽 예정",
-            Kind::Dlc => "DLC 소장",
+            Kind::Dlc => "스팀 DLC",
         }
     }
     /// 알림 없이 목록에만(DLC·아직 안 열린 에픽)
@@ -78,6 +78,16 @@ pub fn safe_url(u: &str) -> bool {
     u.starts_with("https://store.steampowered.com/") || u.starts_with("https://www.gamerpower.com/") || u.starts_with("https://store.epicgames.com/") || u.starts_with("https://www.alienwarearena.com/")
 }
 
+/// 줄을 눌렀을 때 열 주소: 그 가게 프로그램이 깔려 있으면 프로그램, 아니면 브라우저.
+/// 스팀 키는 키를 나눠 주는 사이트에서 받아야 해서 늘 브라우저다.
+pub fn open_target(it: &Item) -> String {
+    if it.kind == Kind::Stove && stove_installed() {
+        // 스토브는 게임 번호를 줘도 그 페이지로 안 간다(2026-12-26, dest=번호·game_id·packagehome 시험) → 상점 첫 화면
+        return "sgup://util/move?dest=indiemain".into();
+    }
+    client_url(&it.url).unwrap_or_else(|| it.url.clone())
+}
+
 /// 스팀·에픽 프로그램이 깔려 있으면(주소 등록) 상점 주소를 그 프로그램 안에서 연다. 없으면 None(브라우저로).
 pub fn client_url(u: &str) -> Option<String> {
     if let Some(p) = u.strip_prefix("https://store.epicgames.com/") {
@@ -97,6 +107,9 @@ fn steam_installed() -> bool {
 }
 fn epic_installed() -> bool {
     has_command(windows::core::w!("com.epicgames.launcher\\shell\\open\\command"))
+}
+fn stove_installed() -> bool {
+    has_command(windows::core::w!("sgup\\shell\\open\\command"))
 }
 fn has_command(key: windows::core::PCWSTR) -> bool {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CLASSES_ROOT, RRF_RT_REG_SZ};
@@ -621,7 +634,7 @@ mod tests {
     fn steam_round_live() {
         let (items, errs, _) = super::round(&mut super::Cache { apps: Default::default() });
         for i in &items {
-            println!("{} | {}", i.name, i.until);
+            println!("{} | {} | {} | {}", i.kind.label(), i.name, i.until, super::open_target(i));
         }
         println!("{}개, 못 받은 곳 {:?}", items.len(), errs);
         assert!(errs.is_empty() && !items.is_empty());
@@ -639,6 +652,22 @@ mod tests {
         assert_eq!(epic_url("ko/p/deathloop"), "com.epicgames.launcher://store/ko/p/deathloop");
         assert_eq!(client_url("https://store.epicgames.com/ko/p/deathloop").is_some(), epic_installed()); // 안 깔린 PC 는 브라우저로
         println!("steam_installed={} epic_installed={}", steam_installed(), epic_installed());
+    }
+
+    #[test]
+    fn rows_name_the_store_and_open_its_program() {
+        let it = |kind, url: &str| Item { kind, name: "x".into(), url: url.into(), until: String::new(), key: "k".into() };
+        for k in [Kind::Keep, Kind::Weekend, Kind::Key, Kind::Dlc] {
+            assert!(k.label().starts_with("스팀"), "{}", k.label());
+        }
+        let web = "https://www.gamerpower.com/open/x";
+        assert_eq!(open_target(&it(Kind::Stove, web)), if stove_installed() { "sgup://util/move?dest=indiemain" } else { web });
+        assert_eq!(open_target(&it(Kind::Key, web)), web); // 키는 사이트에서 받는다
+        assert_eq!(open_target(&it(Kind::Gog, web)), web);
+        if steam_installed() {
+            assert_eq!(open_target(&it(Kind::Dlc, "https://store.steampowered.com/app/24010/")), "steam://store/24010");
+        }
+        println!("stove_installed={}", stove_installed());
     }
 
     #[test]

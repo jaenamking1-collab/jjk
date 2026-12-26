@@ -4026,8 +4026,8 @@ impl App {
             let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
             g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
         }
-        let (top, row) = (54.0, 30.0);
-        let max = 10;
+        let (top, row) = (54.0, 28.0);
+        let max = 11;
         for (k, it) in items.iter().enumerate().take(max) {
             let y = top + k as f32 * row;
             let b = [l - 6.0, y, r + 6.0, y + row - 2.0];
@@ -5158,9 +5158,9 @@ impl App {
                 return self.tick();
             }
             Hit::SteamOpen(k) => {
-                let url = self.steam.lock().unwrap().items.get(k).map(|i| i.url.clone());
-                if let Some(u) = url.filter(|u| steam::safe_url(u)) {
-                    shelf::open(&steam::client_url(&u).unwrap_or(u)); // 스팀이 깔려 있으면 스팀 프로그램에서
+                let it = self.steam.lock().unwrap().items.get(k).cloned();
+                if let Some(it) = it.filter(|i| steam::safe_url(&i.url)) {
+                    shelf::open(&steam::open_target(&it)); // 스팀·에픽·스토브가 깔려 있으면 그 프로그램에서
                     self.face.happy(500);
                 }
                 return self.tick();
