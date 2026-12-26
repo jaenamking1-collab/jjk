@@ -69,7 +69,15 @@ assert.strictEqual(r.items.length, 5);
 assert.deepStrictEqual(r.items[4], { name: 'x', ticker: 'T0', amount: 9, rate: 1, cycle: '월중', _side: true, sched: { '공시일': '12월 7일', '분배락일': '12월 8일', '기준일': '12월 9일', '지급일': '12월 11일' } });
 assert.strictEqual(side('ace', [it('월말', '11월 30일', 'a'), it('월말', '11월 30일', 'b')], [s9]).items.length, 2);   // 본 회차 공지 전 → 안 붙인다
 assert.strictEqual(side('kiwoom', main4().concat(it('월중', '12월 9일', 'T0')), [s9]).items.length, 5);               // 운용사 자료에 이미 있음
-assert.strictEqual(side('rise', main4(), [s9]).items.length, 4);                                                    // 정한 두 곳만
+assert.strictEqual(side('sol', main4(), [s9]).items.length, 4);                                                     // 정한 네 곳만
+// 2026-12-26 추가: RISE 월초 5종목(본 회차 21종목), KODEX 배당귀족커버드콜 1종목(기준 12/23 '월말' — 월말 본 공지가 난 뒤에만)
+const many = (n, c, d) => Array.from({ length: n }, (_, i) => it(c, d, 'M' + i));
+r = side('rise', many(21, '월중', '12월 15일'), [R('2026-12-15', '2026-12-11', '2026-12-17', 16), R('2026-12-09', '2026-12-07', '2026-12-11', 5)]);
+assert.strictEqual(r.items.filter(x => x._side && x.sched['지급일'] === '12월 11일').length, 5); assert.strictEqual(r.items.length, 26);
+const s23 = R('2026-12-23', '2026-12-21', '2026-12-28', 1);
+assert.strictEqual(side('kodex', many(32, '월중', '12월 15일').concat(many(29, '월말', '11월 30일')), [s23]).items.length, 61);
+r = side('kodex', many(32, '월중', '12월 15일').concat(many(30, '월말', '12월 30일')), [s23]);
+assert.deepStrictEqual([r.items.length, r.items[62].cycle, r.items[62]._side, r.items[62].sched['분배락일']], [63, '월말', true, '12월 22일']);
 assert.strictEqual(side('kiwoom', main4().map(x => Object.assign(x, { hist: true })), [s9]).items[4].hist, true);     // 지난달 회차면 이것도 지난 회차
 
 // ⑨ 대체 자료 알림: 두 번 연속일 때 한 번만, 원본으로 두 번 연속 돌아온 뒤 또 넘어가면 다시
@@ -77,4 +85,4 @@ const step = new Function(cut('function _fbStep', '\n// 6개 운용사 파싱 �
 let st = ''; const seq = 'bb.bbb..bb.b'.split('').map(c => { const o = step(st, c === 'b' ? { _fallback: 'blog' } : {}); st = o.state; return o.send ? 1 : 0; }).join('');
 assert.strictEqual(seq, '010000000100');
 assert.strictEqual(step('1,0,0', { fallback: true, _fallback: 'news' }).send, false);   // 뉴스 우회는 따로 알림이 있다
-console.log('OK — 거래소 공시 보충 8가지 + 따로 나온 회차 5가지 + 대체 자료 알림 통과');
+console.log('OK — 거래소 공시 보충 8가지 + 따로 나온 회차 8가지 + 대체 자료 알림 통과');

@@ -1271,7 +1271,7 @@ function getDistribution(source, force) {
   let result;
   try {
     if (source === 'kodex') {
-      result = _kindFill('kodex', fetchDist_kodex());
+      result = _kindSide('kodex', _kindFill('kodex', fetchDist_kodex()));
       if (!result || !result.items || !result.items.length) {
         const kErr = result && result.error;
         const all = fetchDist_smarttoday(force);
@@ -1326,7 +1326,7 @@ function getDistribution(source, force) {
       return finishDist(source, result, cache, cacheKey);
     }
     if (source === 'rise') {
-      result = _kindFill('rise', fetchDist_rise());
+      result = _kindSide('rise', _kindFill('rise', fetchDist_rise()));
       if (!result || !result.items || !result.items.length) {
         const rErr = result && result.error;
         const all = fetchDist_smarttoday(force);
@@ -2861,11 +2861,12 @@ function _kindFill(source, r) {
              _fallback: 'kind', _siteError: r.error || '', _usedOcr: !!r._usedOcr };
   } catch (e) { console.log(source + ' 거래소 공시 보충 실패: ' + e); return r; }
 }
-// 같은 달 본 회차와 기준일이 다른 작은 회차를 거래소 공시로 덧붙인다(2026-12-25 사용자 결정: ACE·KIWOOM 국고채3년, 기준 12/9).
+// 같은 달 본 회차와 기준일이 다른 작은 회차를 거래소 공시로 덧붙인다(2026-12-25 사용자 결정: ACE·KIWOOM 국고채3년, 기준 12/9.
+// 12/26 사용자 결정으로 RISE 월초 5종목(기준 12/9)·KODEX 미국S&P500배당귀족커버드콜(기준 12/23) 추가).
 // ACE 는 비정기 공지를 일부러 안 읽고, KIWOOM '분배금 정보'는 몇 달 늦다. 운용사 자료에 그 회차가 들어오면 그것을 쓴다.
 // ⚠️ 본 회차가 이미 있을 때만, 맨 뒤에 붙인다 — 먼저 붙이면 화면이 이 날짜를 그 달 '월중'으로 읽고 본 회차 '예정'을 지운다.
 // _side 표시: 화면은 주기 칸에 기준일을 붙이고, 공지 수정 지문·입력칸 칠하기는 건너뛴다.
-const KIND_SIDE_SOURCES = ['ace', 'kiwoom'];
+const KIND_SIDE_SOURCES = ['ace', 'kiwoom', 'rise', 'kodex'];
 function _kindSide(source, r) {
   try {
     if (KIND_SIDE_SOURCES.indexOf(source) < 0 || !r || !(r.items || []).length) return r;

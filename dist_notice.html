@@ -1413,7 +1413,7 @@ function clearHidden(){
 }
 
 // ⛔ 이 표엔 회색 글자를 쓰지 않는다 — 사용자가 여러 번 지적(2026-10-01 "그냥 검정색해"). ☆/✕ 켜짐·꺼짐 표시만 예외.
-// 본 회차와 따로 나온 분배(_side, 서버 _kindSide: ACE·KIWOOM 국고채3년)는 주기 칸에 기준일을 붙인다 — 없으면 본 회차 날짜로 읽힌다.
+// 본 회차와 따로 나온 분배(_side, 서버 _kindSide: ACE·KIWOOM 국고채3년, RISE 월초, KODEX 배당귀족커버드콜)는 주기 칸에 기준일을 붙인다 — 없으면 본 회차 날짜로 읽힌다.
 const sideDay = it => { const p = parseDay(it.sched['기준일']); return p ? `${p.m}/${p.d}` : ''; };
 function renderDistGrid(allData){
   const grid = document.getElementById('distGrid');
