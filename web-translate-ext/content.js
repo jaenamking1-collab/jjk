@@ -24,8 +24,8 @@
     let run = [], sp = new Set();
     const flush = (box) => {
       if (run.length) {
-        // 문장이 아니라 링크·단추가 나란히 있는 메뉴면 하나씩 따로
-        const menu = run.length > 1 && !run.some((n) => n.parentNode === box && LETTER.test(n.data)) && run.some((n) => n.parentElement.closest('a,button'));
+        // 링크·단추만 나란히 있는 메뉴면 하나씩 따로. 링크 밖에 글자가 있으면(span 으로 감쌌어도) 문장이다
+        const menu = run.length > 1 && run.every((n) => n.parentNode !== box && (n.parentElement.closest('a,button') || !LETTER.test(n.data)));
         if (menu) for (const n of run) out.push({ box: n.parentElement, nodes: [n], sp: new Set() }); else out.push({ box, nodes: run, sp });
       }
       run = []; sp = new Set();
