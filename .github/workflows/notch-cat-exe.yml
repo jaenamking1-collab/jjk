@@ -8,6 +8,11 @@ on:
     paths: ['notch-cat/**', '.github/workflows/notch-cat-exe.yml']
   workflow_dispatch:
 
+# 잇달아 푸시하면 옛 빌드를 취소한다(2026-12-26: 두 빌드가 겹쳐 고치기 전 exe 가 릴리스를 덮어썼다)
+concurrency:
+  group: notch-cat-exe
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
