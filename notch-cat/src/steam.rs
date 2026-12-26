@@ -321,15 +321,11 @@ pub fn parse_gamerpower(raw: &str, now_s: i64) -> Vec<Item> {
     out
 }
 
-/// 에일리언웨어 아레나 목록(1쪽은 배열, 2쪽부터 {번호: 항목}) → 게임 본편 키 배포만 (번호, 이름, 주소).
+/// 에일리언웨어 아레나 목록(`data` 칸에 15개씩) → 게임 본편 키 배포만 (번호, 이름, 주소).
 /// 본편은 제목이 늘 '… Steam Game Key Giveaway' 다. 체험(Playtest)·꾸러미(Pack)·DLC 는 여기서 빠진다.
 pub fn parse_aw(raw: &str) -> Option<Vec<(u64, String, String)>> {
     let v: Value = serde_json::from_str(raw).ok()?;
-    let all: Vec<&Value> = match &v {
-        Value::Array(a) => a.iter().collect(),
-        Value::Object(o) => o.values().collect(),
-        _ => return None,
-    };
+    let all = v["data"].as_array().filter(|a| !a.is_empty())?; // 비었으면 형식이 바뀐 것 — 조용히 0건으로 두지 않는다
     let mut out = Vec::new();
     for g in all {
         let (Some(id), Some(t), Some(u)) = (g["id"].as_u64(), g["title"].as_str(), g["url"].as_str()) else { continue };
@@ -647,11 +643,10 @@ mod tests {
 
     #[test]
     fn alienware_games_only_with_korean_keys() {
-        let one = r#"[{"id":2176902,"title":"Machinarium Steam Game Key Giveaway","url":"/ucf/show/2176902/x"},{"id":1,"title":"DUNK Closed Playtest Key Giveaway","url":"/ucf/show/1/x"},{"id":2,"title":"World of Warships Alienware Flag Pack Key Giveaway","url":"/ucf/show/2/x"}]"#;
+        let one = r#"{"id":2176523,"title":"Aimlabs 30 Day Trial Key Giveaway","data":[{"id":2176902,"title":"Machinarium Steam Game Key Giveaway","url":"/ucf/show/2176902/x"},{"id":1,"title":"DUNK Closed Playtest Key Giveaway","url":"/ucf/show/1/x"},{"id":2,"title":"World of Warships Alienware Flag Pack Key Giveaway","url":"/ucf/show/2/x"}]}"#;
         let want = vec![(2176902, "Machinarium".to_string(), "https://www.alienwarearena.com/ucf/show/2176902/x".to_string())];
-        assert_eq!(parse_aw(one), Some(want.clone()));
-        let two = r#"{"15":{"id":2176902,"title":"Machinarium Steam Game Key Giveaway","url":"/ucf/show/2176902/x"},"more":true}"#; // 2쪽부터는 {번호: 항목}
-        assert_eq!(parse_aw(two), Some(want));
+        assert_eq!(parse_aw(one), Some(want));
+        assert_eq!(parse_aw(r#"{"data":[]}"#), None);
         assert_eq!(parse_aw("<html>"), None);
         assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":{"3":5,"1":1182}};"#), Some(Some((1, 1182))));
         assert_eq!(aw_keys(r#"var countryKeys           = {"JP":{"1":9},"KR":[]};"#), Some(None)); // 다 나감
