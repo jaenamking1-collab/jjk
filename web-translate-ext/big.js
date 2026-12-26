@@ -34,7 +34,7 @@ export function wrong(src, ko, small, nameKo = {}) {
 }
 
 const memo = new Map(), going = new Map();
-export const known = (k) => memo.get(k) || null;
+export const known = (k) => memo.get(k); // 글 = 옮긴 것, false = 버린 것
 export const state = { why: '', last: 0, at: 0 };      // why: '' 정상 · game · memory · loading · error · none(문지기 없음)
 let restUntil = 0;
 

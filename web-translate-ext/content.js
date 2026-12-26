@@ -9,7 +9,7 @@
   const send = (m) => chrome.runtime.sendMessage(m).catch(() => undefined);
 
   let firstDone = () => {}, textFirst = Promise.resolve(); // 그림은 보이는 글이 끝난 다음에
-  let on = false, gen = 0, koreanPage = false, latin = '', cjk = 'zh', shown = false;
+  let on = false, big = false, gen = 0, koreanPage = false, latin = '', cjk = 'zh', shown = false;
   let text = new WeakMap(), attrs = new WeakMap(), pics = new Map();   // 원래 값 보관
   let values = [];
   const extras = new Set(); // 번역하며 새로 붙인 글 조각
@@ -139,7 +139,42 @@
     return r?.out || items.map(() => ({ err: 'dead' }));
   }
 
-  async function translateRuns(runs) {
+  /** 번역 하나를 글 자리들에 넣는다. 자리에 안 맞으면 false */
+  function place(r, ko) {
+    if (r.nodes.length === 1) { write(r.nodes[0], pad(orig(r.nodes[0]), ko)); return true; }
+    const parts = split(r, ko);
+    if (!parts) return false;
+    for (const t of r.box.__webkoTail || []) { t.remove(); extras.delete(t); }
+    r.box.__webkoTail = null;
+    const { res, tail } = parts, z = res.length - 1, first = orig(r.nodes[0]), end = orig(r.nodes[z]);
+    res[0] = (/^\s/.test(first) ? ' ' : '') + res[0].trimStart(); res[z] = res[z].trimEnd() + (/\s$/.test(end) ? ' ' : '');
+    r.nodes.forEach((n, k) => { write(n, res[k]); if (tail[k]) append(r, n, tail[k]); });
+    return true;
+  }
+  const gone = (r) => r.nodes.some((n, k) => !n.isConnected && r.words[k]) || sig(r) !== r.was; // 갈아 끼우는 시계 숫자는 사라져도 된다
+
+  // ───────── 긴 문장 다시 옮기기(큰 번역기) ─────────
+  // 화면에 보이는 것만 부탁한다. 답이 어긋나거나 번역기가 쉬면 지금 번역을 그대로 둔다
+  const waiting = new Map(); let line = [], hands = 0; // 상자 → 그 안의 긴 글
+  const eye = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); line.push(...(waiting.get(e.target) || [])); waiting.delete(e.target); }
+    while (hands < 4 && line.length) { hands++; better().finally(() => hands--); }
+  });
+  function later(r) { if (!waiting.has(r.box)) waiting.set(r.box, []); waiting.get(r.box).push(r); eye.observe(r.box); }
+  async function better() {
+    for (let r; (r = line.shift());) {
+      const my = gen;
+      if (!on || gone(r)) continue;
+      if (inView(r.box)) { later(r); continue; }     // 그사이 화면 밖으로 나갔다
+      const o = await send({ t: 'big', k: r.k });
+      if (my !== gen) continue;
+      if (o?.rest) { if (!/none|error/.test(o.rest) || (r.tries = (r.tries || 0) + 1) < 4) setTimeout(() => my === gen && later(r), 60000); }
+      else if (o?.ko && !gone(r)) quiet(() => place(r, o.ko));
+      report();
+    }
+  }
+
+  async function translateRuns(runs, whole = true) {
     const my = gen;
     runs = runs.filter((r) => r.nodes.some((n) => LETTER.test(n.data) && !done(n)) && !r.nodes.some((n) => (text.get(n)?.hits || 0) > 20));
     if (!runs.length) return firstDone();
@@ -154,26 +189,21 @@
       for (let b; (b = batches.shift());) {
         const out = await ask(b.map((r) => ({ s: r.src, hint: r.hint })));
         if (my !== gen) return;
-        const again = [];
+        const again = [], long = [];
         quiet(() => b.forEach((r, i) => {
           const o = out[i];
-          if (r.nodes.some((n, k) => !n.isConnected && r.words[k])) return;   // 갈아 끼우는 시계 숫자는 사라져도 된다
-          if (sig(r) !== r.was) return;            // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
+          if (gone(r)) return;                     // 그사이 페이지가 글을 바꿨다 → 감시자가 다시 보낸다
           if (o.need) needs.add(o.need);
           if (o.err || o.need) { failed.add(r.box); return; }
           failed.delete(r.box);
           if (o.skip) return;
-          if (r.nodes.length === 1) return write(r.nodes[0], pad(orig(r.nodes[0]), o.ko));
-          const parts = split(r, o.ko);
-          if (!parts) { for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n], sp: new Set() }); return; }
-          for (const t of r.box.__webkoTail || []) { t.remove(); extras.delete(t); }
-          r.box.__webkoTail = null;
-          const { res, tail } = parts, z = res.length - 1, first = orig(r.nodes[0]), end = orig(r.nodes[z]);
-          res[0] = (/^\s/.test(first) ? ' ' : '') + res[0].trimStart(); res[z] = res[z].trimEnd() + (/\s$/.test(end) ? ' ' : '');
-          r.nodes.forEach((n, k) => { write(n, res[k]); if (tail[k]) append(r, n, tail[k]); });
+          if (whole && big && o.k) long.push({ ...r, k: o.k });
+          if (place(r, o.ko) || (o.small && place(r, o.small))) return;
+          for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n], sp: new Set() });
         }));
         if (--front === 0) firstDone();
-        if (again.length) await translateRuns(again);
+        if (again.length) await translateRuns(again, false);
+        if (my === gen) long.forEach(later);
         report();
       }
     };
@@ -338,7 +368,7 @@
     if (!on) return;
     mark(false); on = false; gen++; clearTimeout(rest); clearTimeout(timer); timer = 0; dirty = new Set(); peek = null;
     for (const [, ob] of roots) ob.disconnect();
-    roots.clear(); seen.disconnect();
+    roots.clear(); seen.disconnect(); eye.disconnect(); waiting.clear(); line = [];
     for (const t of extras) t.remove();
     extras.clear();
     for (const w of textRefs) { const n = w.deref(), e = n && text.get(n); if (e && n.data === e.ko) n.data = e.orig; }
@@ -372,9 +402,9 @@
   }
 
   chrome.runtime.onMessage.addListener((m, _s, reply) => {
-    if (m.t === 'set') { m.on ? start() : stop(); }
+    if (m.t === 'set') { big = m.big; m.on ? start() : stop(); }
     else if (m.t === 'mark') mark(!shown);
     else if (m.t === 'ping') reply(true);
   });
-  send({ t: 'state' }).then((r) => r?.on && start());
+  send({ t: 'state' }).then((r) => { if (r?.on) { big = r.big; start(); } });
 })();

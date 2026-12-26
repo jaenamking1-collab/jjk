@@ -10,12 +10,23 @@
   button { width: 100%; padding: 18px; border: 0; border-radius: 14px; background: #F2630C; color: #100800; font: 700 21px "Malgun Gothic", sans-serif; cursor: pointer; transition: transform .12s ease-out; }
   button:active { transform: scale(.98); }
   button:disabled { background: #100800; color: #FBF7F1; cursor: default; }
-  button:focus-visible { outline: 3px solid #100800; outline-offset: 3px; }
+  section { margin-top: 44px; }
+  h2 { font-size: 26px; margin: 0 0 8px; }
+  label { font-weight: 700; cursor: pointer; }
+  input { width: 20px; height: 20px; accent-color: #F2630C; vertical-align: -3px; }
+  #bigstate { margin-top: 8px; font-weight: 700; color: #B94700; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #100800; outline-offset: 3px; }
 </style>
 <main>
   <h1>언어를 한 번만 받아 둡니다</h1>
   <p>크롬이 언어마다 허락을 따로 받아서, 아래 단추를 차례로 눌러 주셔야 합니다. 받은 뒤에는 번역이 이 PC 안에서만 됩니다.</p>
   <ol id="list"></ol>
   <button id="go">첫 언어 받기</button>
+  <section>
+    <h2>큰 번역기</h2>
+    <p>긴 문장을 더 자연스럽게 다시 옮깁니다. 이 PC 안에서만 돌고, 게임 중에는 쉽니다. 번역을 켜 둔 채 이 칸을 끄면 다음에 여는 페이지부터 쓰지 않습니다.</p>
+    <label><input type="checkbox" id="big"> 큰 번역기 쓰기</label>
+    <p id="bigstate" role="status"></p>
+  </section>
 </main>
 <script type="module" src="setup.js"></script></html>

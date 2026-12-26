@@ -1,5 +1,6 @@
 // 보이지 않는 작업실 — 언어 알아내기, 번역(크롬 내장), 그림 글자 읽기와 한글 얹기. 밖으로 보내는 것은 없다.
 import { WORDS } from './words.js';
+import { improve, isLong, known, state as big } from './big.js';
 
 const HAN = /\p{Script=Han}/gu, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu, HANGUL = /\p{Script=Hangul}/gu, LATIN = /\p{Script=Latin}/gu, L = /\p{L}/gu;
 const count = (s, re) => (s.match(re) || []).length;
@@ -66,7 +67,9 @@ async function tr(s, hint, latin) {
   const bare = s.replace(/<[^>]*>/g, '');
   if (l === 'en' && bare === bare.toUpperCase() && /\s/.test(bare.trim())) s = s.toLowerCase().replace(/[a-z](?![^<]*>)/, (c) => c.toUpperCase()); // 전부 대문자면 이름으로 오해한다
   const k = l + '\n' + s;
-  if (memo.has(k)) return { ko: memo.get(k) };
+  /** 긴 문장이면 큰 번역기에 맡길 열쇠(k)를 같이 주고, 이미 옮겨 둔 것이 있으면 그것을 준다(small = 자리에 안 맞을 때 쓸 지금 번역) */
+  const give = (ko) => { const b = known(k); return b ? { ko: b, small: ko } : isLong(s) && b !== false ? { ko, k } : { ko }; };
+  if (memo.has(k)) return give(memo.get(k));
   for (let i = 0; i < 3; i++) try {
     const e = await engine(l);
     if (!e) { if (l !== 'en' && count(s, LATIN) > count(s, L) * 0.6) { l = 'en'; continue; } return { err: 'lang' }; }
@@ -75,7 +78,7 @@ async function tr(s, hint, latin) {
     if (ko.trim() === s.trim() && s.length > 3 && s === s.toUpperCase() && s !== s.toLowerCase() && !s.includes('<a')) ko = await e.translate(s[0] + s.slice(1).toLowerCase());
     if (memo.size > 8000) memo.clear();
     memo.set(k, ko);
-    return { ko };
+    return give(ko);
   } catch (e) {
     if (e.name === 'NotAllowedError') return { need: l };
     engines.delete(l); await wait(150 * (i + 1));
@@ -242,6 +245,12 @@ function pictureOnce(m) {
 
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m.t === 'tr') { Promise.all(m.items.map((i) => tr(i.s, i.hint, m.latin))).then((out) => reply({ out })); return true; }
+  if (m.t === 'big') {
+    const small = memo.get(m.k);
+    if (!small) { reply({}); return false; }
+    improve(m.k, small, async (s, l) => (await engine(l))?.translate(s)).then((r) => { chrome.runtime.sendMessage({ t: 'bigstate', ...big }).catch(() => {}); reply(r); });
+    return true;
+  }
   if (m.t === 'img') { pictureOnce(m).then(reply); return true; }
   if (m.t === 'offping') { reply(true); return false; }
 });

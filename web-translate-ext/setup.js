@@ -24,3 +24,15 @@ go.onclick = async () => {
   try { await job; state[l] = '준비됨'; } catch (e) { state[l] = '받아야 함'; show(); go.textContent = `다시 누르기: ${name(l)}`; return; }
   show();
 };
+
+// ───── 큰 번역기 ─────
+const box = document.querySelector('#big'), line = document.querySelector('#bigstate');
+const WHY = { game: '게임 중이라 쉽니다', memory: '그래픽 메모리가 모자라 쉽니다', loading: '켜는 중입니다', error: '켜지 못했습니다' };
+box.checked = (await chrome.storage.local.get({ big: true })).big;
+box.onchange = () => chrome.runtime.sendMessage({ t: 'bigset', big: box.checked }).catch(() => {});
+async function look() {
+  let s; try { s = await (await fetch('http://127.0.0.1:11556/status', { method: 'POST', body: '{}', signal: AbortSignal.timeout(3000) })).json(); } catch {}
+  line.textContent = !s ? '지금: 이 PC 에 없거나 멈춰 있습니다. 번역은 원래 방식으로 됩니다'
+    : '지금: ' + (WHY[s.why] || (s.on ? '켜져 있습니다' : '쉬는 중입니다. 긴 문장이 보이면 켜집니다')) + (s.last ? ` · 마지막 응답 ${new Date(s.last * 1000).toLocaleTimeString('ko')}` : '');
+}
+look(); setInterval(look, 2000);
