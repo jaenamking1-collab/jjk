@@ -89,13 +89,14 @@ function ocr(bmp) {
   return new Promise((r) => { const id = ++seq; jobs.set(id, r); worker.postMessage({ id, bmp }, [bmp]); });
 }
 
+const script = (s) => (count(s, KANA) || count(s, HAN) ? 'cjk' : 'other');
 /** 이어지는 줄끼리 한 문단으로 */
 function paragraphs(items) {
   const out = [];
   for (const it of [...items].sort((a, b) => a.cy - b.cy)) {
     const p = out.find((o) => {
       const z = o.at(-1), r = z.h / it.h;
-      if (it.vert || z.vert || Math.abs(z.a - it.a) > 0.06 || r < 0.7 || r > 1.4 || z.text.length < 8) return false;
+      if (it.vert || z.vert || Math.abs(z.a - it.a) > 0.06 || script(z.text) !== script(it.text) || r < 0.7 || r > 1.4 || z.text.length < 8) return false;
       const gap = it.cy - z.cy - (it.h + z.h) / 2, over = Math.min(it.cx + it.w / 2, z.cx + z.w / 2) - Math.max(it.cx - it.w / 2, z.cx - z.w / 2);
       const wide = Math.max(...o.map((x) => x.w));
       return gap < it.h * 0.5 && gap > -it.h * 0.6 && over > 0.6 * Math.min(it.w, z.w) && z.w > wide * 0.6;

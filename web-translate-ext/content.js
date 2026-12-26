@@ -10,6 +10,8 @@
 
   let on = false, gen = 0, koreanPage = false, latin = '', cjk = 'zh', shown = false;
   let text = new WeakMap(), attrs = new WeakMap(), pics = new Map();   // 원래 값 보관
+  let values = [];
+  const extras = new Set(); // 번역하며 새로 붙인 글 조각
   let textRefs = [], attrRefs = [], failed = new Set(), needs = new Set();
   const roots = new Map(); // 살피는 뿌리(문서·그림자) → 감시자
 
@@ -29,14 +31,14 @@
     };
     const walk = (el, box) => {
       for (const c of el.childNodes) {
-        if (c.nodeType === 3) { if (c.data.trim()) run.push(c); else if (run.length) sp.add(run.length); continue; }
+        if (c.nodeType === 3) { if (extras.has(c)) continue; if (c.data.trim()) run.push(c); else if (run.length) sp.add(run.length); continue; }
         if (c.nodeType !== 1) continue;
         if (c.tagName === 'BR' || c.tagName === 'HR') { flush(box); continue; }
         elements.push(c);
         if (SKIP.has(c.tagName.toUpperCase()) || c.isContentEditable || isIcon(c)) { if (c.isContentEditable) flush(box); continue; }
         const inline = getComputedStyle(c).display === 'inline';
         if (!inline) flush(box);
-        const sh = c.shadowRoot || chrome.dom?.openOrClosedShadowRoot?.(c);
+        const sh = c instanceof HTMLElement ? c.shadowRoot || chrome.dom?.openOrClosedShadowRoot?.(c) : null; // 벡터 그림에 물으면 오류가 난다
         if (sh) { flush(box); watch(sh); walk(sh, c); flush(c); }
         walk(c, inline ? box : c);
         if (!inline) flush(c);
@@ -79,13 +81,16 @@
 
   /** 꼬리표가 붙은 번역을 원래 글 자리들로 나눈다. 순서가 바뀌었거나 꼬리표가 깨졌으면 null */
   function split(run, ko) {
-    const tagged = run.nodes.map((n) => n.parentNode !== run.box), res = run.nodes.map(() => '');
-    let pos = 0, open = -1, last = -1; const seen = [];
+    const tagged = run.nodes.map((n) => n.parentNode !== run.box), res = run.nodes.map(() => ''), tail = {};
+    const fixed = run.nodes.map((n, i) => tagged[i] && !LETTER.test(orig(n))); // 시계처럼 손대지 않는 칸
+    let pos = 0, open = -1, last = -1, bad = false; const seen = [];
     const put = (s) => {
       if (!s) return;
       if (open >= 0) { res[open] += s; return; }
       if (!s.trim()) { if (last >= 0 && !run.sp.has(last + 1)) res[last] += s; return; }
       const slot = last + 1 < tagged.length && !tagged[last + 1] ? last + 1 : last >= 0 ? last : 0;
+      if (last < 0 && fixed[0]) { bad = true; return; }
+      if (tagged[slot] && last >= 0) { tail[slot] = (tail[slot] || '') + s; return; } // 링크 뒤에 글 자리가 없으면 새로 붙인다
       res[slot] = slot === 0 && last < 0 && tagged[0] ? s + res[0] : res[slot] + s;
       if (slot > last) last = slot;
     };
@@ -97,15 +102,21 @@
     }
     if (open >= 0) return null;
     put(ko.slice(pos));
-    return seen.length === tagged.filter(Boolean).length ? res : null;
+    return !bad && seen.length === tagged.filter(Boolean).length ? { res, tail } : null;
   }
 
   function write(n, ko) {
-    if (!LETTER.test(orig(n))) return;           // 숫자·시계는 건드리지 않는다
+    if (!LETTER.test(orig(n)) && /\d/.test(orig(n))) return;           // 숫자·시계는 건드리지 않는다
     const old = text.get(n), o = orig(n);
     if (!old) textRefs.push(new WeakRef(n));
     text.set(n, { orig: o, ko, hits: (old?.hits || 0) + 1 });
     if (n.data !== ko) n.data = ko;
+  }
+  /** 링크·시계 바로 뒤에 글 조각을 붙인다(끄면 떼어 낸다) */
+  function append(run, n, s) {
+    let at = n; while (at.parentNode && at.parentNode !== run.box) at = at.parentNode;
+    if (!at.parentNode) return;
+    const t = document.createTextNode(s); extras.add(t); at.after(t); (run.box.__webkoTail ||= []).push(t);
   }
   const pad = (o, s) => (o.match(/^\s*/)[0] && ' ') + s.trim() + (o.match(/\s*$/)[0] && ' ');
 
@@ -148,8 +159,11 @@
           if (r.nodes.length === 1) return write(r.nodes[0], pad(orig(r.nodes[0]), o.ko));
           const parts = split(r, o.ko);
           if (!parts) { for (const n of r.nodes) if (LETTER.test(n.data)) again.push({ box: r.box, nodes: [n], sp: new Set() }); return; }
-          parts[0] = pad(orig(r.nodes[0]), parts[0]).replace(/ $/, parts[0].endsWith(' ') ? ' ' : '');
-          r.nodes.forEach((n, k) => write(n, parts[k]));
+          for (const t of r.box.__webkoTail || []) { t.remove(); extras.delete(t); }
+          r.box.__webkoTail = null;
+          const { res, tail } = parts, z = res.length - 1, first = orig(r.nodes[0]), end = orig(r.nodes[z]);
+          res[0] = (/^\s/.test(first) ? ' ' : '') + res[0].trimStart(); res[z] = res[z].trimEnd() + (/\s$/.test(end) ? ' ' : '');
+          r.nodes.forEach((n, k) => { write(n, res[k]); if (tail[k]) append(r, n, tail[k]); });
         }));
         if (again.length) await translateRuns(again);
         report();
@@ -175,7 +189,7 @@
       if (my !== gen) return;
       quiet(() => b.forEach((x, k) => {
         if (!out[k].ko) return;
-        if (x.node) { if (x.el.hasAttribute('value')) write(x.node, out[k].ko); return; } // 값이 따로 없는 항목은 글이 곧 값이라 둔다
+        if (x.node) { if (!x.el.hasAttribute('value')) { x.el.setAttribute('value', x.el.value); values.push(new WeakRef(x.el)); } write(x.node, out[k].ko); return; } // 글이 곧 값인 항목은 값을 적어 두고 바꾼다
         if (x.el.getAttribute(x.a) !== x.v) return;
         if (!attrs.has(x.el)) { attrs.set(x.el, {}); attrRefs.push(new WeakRef(x.el)); }
         attrs.get(x.el)[x.a] = { orig: x.v, ko: out[k].ko };
@@ -212,9 +226,8 @@
     if (r?.data) {
       const blob = await (await fetch(r.data).catch(() => null))?.blob().catch(() => null) || toBlob(r.data);
       p.blob = URL.createObjectURL(blob); p.density = isImg ? r.w / (el.naturalWidth || r.w) : 1; p.isImg = isImg;
-      const test = new Image(); test.src = p.blob;
-      if (await test.decode().then(() => true, () => false)) quiet(() => paint(el, p));
-      else { p.missed += r.n; URL.revokeObjectURL(p.blob); p.blob = null; }
+      p.n = r.n;
+      quiet(() => paint(el, p));
     }
     report();
   }
@@ -224,6 +237,13 @@
   function paint(el, p) {
     if (!p.blob || p.shown) return;
     p.had = el.hasAttribute('style');
+    if (blocked) {
+      if (!p.isImg) { p.missed += p.n; URL.revokeObjectURL(p.blob); p.blob = null; report(); return; }
+      p.set = [[el, 'src', p.blob], [el, 'srcset', Math.abs(p.density - 1) > 0.02 ? `${p.blob} ${p.density}x` : null]];
+      if (el.parentElement?.tagName === 'PICTURE') for (const s of el.parentElement.querySelectorAll('source')) p.set.push([s, 'srcset', null]);
+      p.set = p.set.map(([e, a, v]) => { const was = e.getAttribute(a); if (v === null) e.removeAttribute(a); else e.setAttribute(a, v); return [e, a, was]; });
+      p.shown = true; return;
+    }
     const k = p.isImg ? 'content' : 'background-image';
     p.prev = [el.style.getPropertyValue(k), el.style.getPropertyPriority(k)];
     el.style.setProperty(k, p.isImg ? `image-set(url("${p.blob}") ${p.density}x)` : `url("${p.blob}")`, 'important');
@@ -231,11 +251,20 @@
   }
   function unpaint(el, p) {
     if (!p.shown) return;
+    if (p.set) { for (const [e, a, was] of p.set) if (was === null) e.removeAttribute(a); else e.setAttribute(a, was); p.set = null; p.shown = false; return; }
     const k = p.isImg ? 'content' : 'background-image';
     if (p.prev[0]) el.style.setProperty(k, ...p.prev); else el.style.removeProperty(k);
     if (!p.had && !el.getAttribute('style')) el.removeAttribute('style');
     p.shown = false;
   }
+
+  // 바깥 그림을 막아 둔 사이트: 모습 바꾸기 대신 주소를 바꾼다(확장이 바꾼 주소는 막히지 않는다)
+  let blocked = false;
+  document.addEventListener('securitypolicyviolation', (e) => {
+    if (blocked || !on || !/^blob/.test(e.blockedURI) || !/img-src|default-src/.test(e.effectiveDirective)) return;
+    const mine = [...pics].filter(([, p]) => p.shown);
+    quiet(() => { for (const [el, p] of mine) unpaint(el, p); blocked = true; for (const [el, p] of mine) paint(el, p); });
+  });
 
   // 그림 위에 마우스를 잠깐 올려 두면 원래 그림
   let rest, peek;
@@ -272,9 +301,9 @@
   function scan(list) {
     const tops = new Set(list.filter((e) => e.isConnected).map(boxOf));
     const runs = [], els = [];
-    for (const e of tops) { let p = e.parentElement, inner = false; while (p) { if (tops.has(p)) { inner = true; break; } p = p.parentElement; } if (!inner) collect(e, runs, els); }
+    for (const e of tops) { let p = e.parentElement, inner = false; while (p) { if (tops.has(p)) { inner = true; break; } p = p.parentElement; } if (!inner) try { collect(e, runs, els); } catch (x) { console.warn('모두 한글', x); failed.add(e); } } // 멈춘 곳도 못 한 곳으로 센다
     findPictures(els);
-    translateRuns(runs).then(() => translateAttrs(els)).then(report);
+    translateRuns(runs).then(() => translateAttrs(els)).catch((x) => { console.warn('모두 한글', x); failed.add(document.body); }).then(report);
   }
 
   // ───────── 켜고 끄기 ─────────
@@ -301,11 +330,14 @@
     mark(false); on = false; gen++; clearTimeout(rest); clearTimeout(timer); timer = 0; dirty = new Set(); peek = null;
     for (const [, ob] of roots) ob.disconnect();
     roots.clear(); seen.disconnect();
+    for (const t of extras) t.remove();
+    extras.clear();
     for (const w of textRefs) { const n = w.deref(), e = n && text.get(n); if (e && n.data === e.ko) n.data = e.orig; }
     for (const w of attrRefs) { const el = w.deref(), e = el && attrs.get(el); if (e) for (const a in e) if (el.getAttribute(a) === e[a].ko) el.setAttribute(a, e[a].orig); }
     for (const [el, p] of pics) quietDrop(el, p);
     if (titleWas && document.title === titleWas.ko) document.title = titleWas.orig;
-    titleWas = null; text = new WeakMap(); attrs = new WeakMap(); textRefs = []; attrRefs = []; failed = new Set(); needs = new Set();
+    for (const w of values) w.deref()?.removeAttribute('value');
+    values = []; titleWas = null; text = new WeakMap(); attrs = new WeakMap(); textRefs = []; attrRefs = []; failed = new Set(); needs = new Set();
   }
 
   // ───────── 못 한 곳 ─────────
