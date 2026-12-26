@@ -1,7 +1,7 @@
 // 그림 글자 읽기 — PP-OCRv6 모델(찾기 + 읽기)을 PC 안에서 돌린다. 워커로 실행.
 import * as ort from './lib/ort.wasm.min.mjs';
 ort.env.wasm.wasmPaths = new URL('./lib/', import.meta.url).href;
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 2)) : 1;
 
 let ready;
 const load = (size) => ready ||= (async () => {

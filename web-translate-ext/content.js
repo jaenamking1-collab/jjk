@@ -8,6 +8,7 @@
   const count = (s, re) => (s.match(re) || []).length;
   const send = (m) => chrome.runtime.sendMessage(m).catch(() => undefined);
 
+  let firstDone = () => {}, textFirst = Promise.resolve(); // 그림은 보이는 글이 끝난 다음에
   let on = false, gen = 0, koreanPage = false, latin = '', cjk = 'zh', shown = false;
   let text = new WeakMap(), attrs = new WeakMap(), pics = new Map();   // 원래 값 보관
   let values = [];
@@ -141,10 +142,14 @@
   async function translateRuns(runs) {
     const my = gen;
     runs = runs.filter((r) => r.nodes.some((n) => LETTER.test(n.data) && !done(n)) && !r.nodes.some((n) => (text.get(n)?.hits || 0) > 20));
-    if (!runs.length) return;
+    if (!runs.length) return firstDone();
     runs = runs.map((r) => ({ ...r, src: build(r), was: sig(r), words: r.nodes.map((n) => LETTER.test(orig(n))), tops: r.nodes.map((n) => topOf(r.box, n)), v: inView(r.box) })).sort((a, b) => a.v - b.v);
     for (const r of runs) r.hint = HAN.test(r.src) ? hanHint(r.nodes[0]) : undefined, HAN.lastIndex = 0;
-    const batches = []; for (let i = 0; i < runs.length; i += 30) batches.push(runs.slice(i, i + 30));
+    // 보이는 곳은 조금씩 바로바로, 나머지는 크게
+    const seenRuns = runs.filter((r) => !r.v), later = runs.filter((r) => r.v), batches = [];
+    for (let i = 0; i < seenRuns.length; i += 8) batches.push(seenRuns.slice(i, i + 8));
+    let front = batches.length; if (!front) firstDone();
+    for (let i = 0; i < later.length; i += 24) batches.push(later.slice(i, i + 24));
     const work = async () => {
       for (let b; (b = batches.shift());) {
         const out = await ask(b.map((r) => ({ s: r.src, hint: r.hint })));
@@ -167,11 +172,12 @@
           res[0] = (/^\s/.test(first) ? ' ' : '') + res[0].trimStart(); res[z] = res[z].trimEnd() + (/\s$/.test(end) ? ' ' : '');
           r.nodes.forEach((n, k) => { write(n, res[k]); if (tail[k]) append(r, n, tail[k]); });
         }));
+        if (--front === 0) firstDone();
         if (again.length) await translateRuns(again);
         report();
       }
     };
-    await Promise.all([work(), work(), work()]);
+    await Promise.all([work(), work()]);
   }
 
   // 입력 칸 안내말·단추 이름·풍선 도움말
@@ -221,6 +227,7 @@
     const p = { src, shown: false }; pics.set(el, p);
     let url = src;
     if (/^(blob|data):/.test(src)) try { url = await asData(await (await fetch(src)).blob()); } catch { return; }
+    await textFirst; if (my !== gen) return;
     const r = await send({ t: 'img', url, latin, hint: hanHint(el) });
     if (my !== gen || pics.get(el) !== p) return;
     if (r?.need) needs.add(r.need);
@@ -311,7 +318,7 @@
   // ───────── 켜고 끄기 ─────────
   function start() {
     if (on || !document.body) return;
-    on = true; gen++;
+    on = true; gen++; textFirst = Promise.race([new Promise((r) => { firstDone = r; }), new Promise((r) => setTimeout(r, 6000))]);
     const s = (document.body.innerText || '').slice(0, 20000), ko = count(s, HANGUL), all = count(s, /\p{L}/gu);
     koreanPage = ko / (all || 1) > 0.4;
     latin = (s.match(/[\p{Script=Latin}\s,.']{20,}/gu) || []).join(' ').slice(0, 1500);

@@ -55,11 +55,11 @@ function engine(l) {
 const key = (s) => s.toLowerCase().replace(/[\s:：!.。…]+$/u, '').trim();
 
 async function tr(s, hint, latin) {
-  const l = await lang(s, hint, latin);
+  let l = await lang(s, hint, latin);
   if (!l) return { skip: true };
   const w = WORDS[key(s)];
   if (w) return { ko: w };
-  if (l === '?') return { err: 'lang' };
+  if (l === '?') return count(s, L) < 4 ? { skip: true } : { err: 'lang' };
   if (/^[A-Z]{2,3}$/.test(s)) return { skip: true };          // ARP 같은 약자는 그대로
   const bare = s.replace(/<[^>]*>/g, '');
   if (l === 'en' && bare === bare.toUpperCase() && /\s/.test(bare.trim())) s = s.toLowerCase().replace(/[a-z](?![^<]*>)/, (c) => c.toUpperCase()); // 전부 대문자면 이름으로 오해한다
@@ -67,7 +67,7 @@ async function tr(s, hint, latin) {
   if (memo.has(k)) return { ko: memo.get(k) };
   for (let i = 0; i < 3; i++) try {
     const e = await engine(l);
-    if (!e) return { err: 'lang' };
+    if (!e) { if (l !== 'en' && count(s, LATIN) > count(s, L) * 0.6) { l = 'en'; continue; } return { err: 'lang' }; }
     let ko = await e.translate(s);
     // 전부 대문자라 그대로 돌아온 말은 소문자로 한 번 더
     if (ko.trim() === s.trim() && s.length > 3 && s === s.toUpperCase() && s !== s.toLowerCase() && !s.includes('<a')) ko = await e.translate(s[0] + s.slice(1).toLowerCase());
