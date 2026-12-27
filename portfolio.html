@@ -329,7 +329,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-in { padding:3px 6px; background:transparent; border:1px solid transparent; border-radius:6px;
            color:var(--text); font-size:14px; text-align:center; font-family:var(--mono); }
   .sv-in:hover, .sv-in:focus { background:var(--bg2); border-color:var(--border); outline:none; box-shadow:0 0 0 2px rgba(91,91,240,.14); }
-  .sv-in.nm   { text-align:left; width:110px; font-family:var(--sans); font-weight:600; }
+  .sv-in.nm   { text-align:left; width:84px; font-family:var(--sans); font-weight:600; }
   .sv-in.amt  { text-align:right; width:94px; }
   .sv-in.rt   { width:64px; }
   .sv-in.dt   { width:104px; text-align:center; }
@@ -354,13 +354,13 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-tbl tbody tr.sv-grp.roll td { background:#eef2ff; } .sv-tbl tbody tr.sv-grp.fix td { background:#ecfdf5; } .sv-tbl tbody tr.sv-grp.ask td { background:#fffbeb; } .sv-tbl tbody tr.sv-grp.end td { background:#f5f3ff; }
   .sv-tbl tbody tr.sv-det > td { padding:10px 14px 14px; white-space:normal; background:var(--bg3); }
   .sv-detbox { display:flex; flex-wrap:wrap; gap:16px 22px; align-items:flex-start; }
-  .sv-set { display:grid; grid-template-columns:repeat(2,auto); gap:7px 14px; flex:0 1 auto; }
+  .sv-set { display:grid; grid-template-columns:repeat(2,auto); gap:7px 10px; flex:0 1 auto; }
   .sv-set label, .sv-close label { display:flex; flex-direction:column; gap:2px; font-size:13px; } .sv-set label > span:first-child, .sv-close label > span { font-size:11.5px; font-weight:700; }
   .sv-set .wide, .sv-set-btn { grid-column:1/-1; } .sv-set-btn { display:flex; gap:6px; }
   .sv-sel { font-size:13px; padding:4px 6px; border:1px solid var(--border); border-radius:6px; background:var(--bg2); color:var(--text); }
   .sv-recs { flex:1 1 560px; min-width:0; overflow-x:auto; }
   .sv-rec { border-collapse:collapse; font-size:13px; background:var(--bg2); border:1px solid var(--border); }
-  .sv-rec th, .sv-rec td { padding:4px 7px !important; border-bottom:1px solid var(--border) !important; text-align:center; white-space:nowrap; }
+  .sv-rec th, .sv-rec td { padding:4px 5px !important; border-bottom:1px solid var(--border) !important; text-align:center; white-space:nowrap; }
   .sv-rec th { font-size:12px; font-weight:700; } .sv-rec td.num { text-align:right; }
   .sv-rec tr.sv-due td { background:#fef2f2; }
   .sv-hint { font-size:12px; margin-top:6px; line-height:1.5; }
@@ -5296,10 +5296,10 @@ function svRecs(s, p) {
     return `<tr class="${due ? 'sv-due' : ''}"><td>${x('date', 'dt', e.date)}</td><td>${e.type}</td><td>${x('gross', 'amt', v(g))}</td><td>${x('tax', 'amt s', g == null ? '' : svWon(e.tax))}</td><td>${x('net', 'amt', v(e.net))}</td><td class="num" id="${k}-got" data-p="${e.before}" data-m="${e.months || ''}" data-s="${s.int_kind === '단리' ? 1 : ''}">${e.gotRate ? e.gotRate.toFixed(2) : '-'}</td>
       <td>${e.type === '회전' ? x('rate', 'rt', svRateShow(e.newRate)) : ''}</td><td>${st}</td>
       <td style="white-space:nowrap">${due || sure || p.ended ? `<button class="sv-mini go" onclick="svSaveRec(${a},'확인')">${e.type !== '회전' && !p.ended ? '확인하고 종료' : '확인'}</button>` : `<button class="sv-mini" onclick="svSaveRec(${a},'추정')">추정 저장</button>`}
-        ${e.type === '회전' && !p.ended ? `<button class="sv-mini" title="은행이 이번에 세금을 떼지 않았을 때 누르세요" onclick="svNoTax('${k}')">세금 안 뗌</button>` : ''}
+        ${e.type === '회전' && !p.ended && p.taxUnknown ? `<button class="sv-mini" title="은행이 이번에 세금을 떼지 않았을 때 누르세요" onclick="svNoTax('${k}')">세금 안 뗌</button>` : ''}
         ${e.rec && e.type === '회전' ? `<button class="sv-mini del" title="이 기록을 지우고 예상으로 되돌립니다" onclick="svDelRec('${e.rec.id}')">지우기</button>` : ''}</td></tr>`;
   }).join('');
-  return `<table class="sv-rec"><thead><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th>세후</th><th title="세전 이자에서 거꾸로 계산한 연 이율">끝난 기간 이율(%)</th><th>이날부터 금리(%)</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+  return `<table class="sv-rec"><thead><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th>세후</th><th title="세전 이자에서 거꾸로 계산한 연 이율">그동안<br>이율(%)</th><th>이날부터<br>금리(%)</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     <div class="sv-hint">세후 금액만 아시면 세후 칸에 적어 주세요. 세전 이자·세금·이율이 저절로 채워집니다. 원금은 처음 넣은 금액 그대로 두시면 됩니다.</div>`;
 }
 const svVal = id => (document.getElementById(id) || {}).value || '';

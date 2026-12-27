@@ -1099,7 +1099,7 @@ function viewSavings() {
   const row = ({ s, p }) => {
     const id = 'sv-' + s.id, warn = 'color:#b45309;font-weight:700', end = p.ended ? p.events[p.events.length - 1] : null;
     const show = p.ended ? null : svLeft(p.rolling ? p.next : p.final);
-    const big = !p.ended && p.rolling && show ? `<span style="display:block;font-size:14px;font-weight:800;color:${show.color}">다음 회전 ${p.next} · ${show.text}</span>` : '';
+    const big = !p.ended && p.rolling && show ? `<span style="display:block;font-size:14px;font-weight:800;white-space:nowrap;color:${show.color}">다음 회전 ${p.next}<small style="display:block;font-size:12px">${show.text}</small></span>` : '';
     const sub = p.ended ? `<span class="muted" style="color:var(--text)">${end ? end.date + ' ' + end.type : '종료'}</span>`
       : p.due.length ? `<span class="muted" style="color:#b42318;font-weight:700">${p.due[0].type} 확인 필요 · ${p.due[0].date}</span>`
       : p.unsure ? `<span class="muted" style="${warn}">${p.missing ? '금리·날짜가 비어 있음' : '회전식인지 확인 필요'}</span>`
