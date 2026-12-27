@@ -318,7 +318,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
     .sv-goal tr.sv-line td:not(:first-child):not(:last-child) { padding:0 8px; }
   }
   .sv-goal td b { margin-left:6px; font-weight:800; } .sv-goal .sv-l td:nth-child(2) { min-width:150px; } .sv-over { color:#0f766e; font-weight:800; }
-  @media (max-width:1000px) { .sv-goal tr.sv-line td { padding:4px 8px; white-space:normal; } .sv-goal tr.sv-line b { white-space:nowrap; } }
+  @media (max-width:1000px) { .sv-goal tr.sv-line td { padding:4px 8px; white-space:normal; } .sv-goal tr.sv-line b { white-space:nowrap; } .sv-goal tr.sv-line .sv-tog { text-align:left; word-break:keep-all; } }
   .sv-tog { display:inline-flex; align-items:center; gap:8px; padding:6px 0; border:0; background:transparent; color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
   .sv-tog::before { content:''; width:7px; height:7px; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(-45deg); transition:transform .15s ease-out; }
   .sv-tog[aria-expanded="true"]::before { transform:rotate(45deg); }
