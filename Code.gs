@@ -634,9 +634,9 @@ function deleteDividend(id) { deleteRowById('dividends', id); return { success: 
 // 은경저축 = 예금 한 줄씩, 은경저축회전 = 회전·만기·해지 기록, 연도별과세배당 = 증권사 과세 배당(해마다 한 줄).
 // 계산은 calc.js(Calc.savings) 가 한다. 설계 docs/superpowers/specs/2026-12-27-savings-rollover-design.md
 const SV_COLS = ['id','name','principal','mat_rate','mat_date','mat_amount','early_rate','early_date','early_amount','created_at','memo','join_date',
-  'kind','roll_months','tax_when','int_kind','int_pay','status','end_date','order','final_state'];
+  'kind','roll_months','tax_when','int_kind','int_pay','status','end_date','order','final_state','now_rate'];
 const SV_HEAD = ['id','계좌명','원금','만기이율','만기날짜','만기시금액','중도해지이율','중도해지일','중도해지금액','created_at','비고','가입일',
-  '종류','회전주기(개월)','세금시점','이자방식','이자받기','상태','종료일','순서','최종만기'];
+  '종류','회전주기(개월)','세금시점','이자방식','이자받기','상태','종료일','순서','최종만기','지금금리'];   // 지금금리 = 회전식의 첫 회전 기록 전까지 금리(만기이율 칸은 옛 값 그대로 둔다)
 const SV_DATES = { mat_date:1, early_date:1, join_date:1, end_date:1 };
 function getSavingsSheet() {
   const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -644,8 +644,8 @@ function getSavingsSheet() {
   if (!sheet) {
     sheet = ss.insertSheet('은경저축');
     sheet.appendRow(SV_HEAD);
-  } else if (sheet.getRange(1, 13).getValue() !== SV_HEAD[12]) {
-    // 회전식 칸을 처음 붙이는 날: 먼저 탭 사본을 남기고 오른쪽에만 더한다(앞 12칸은 그대로).
+  } else if (sheet.getRange(1, SV_HEAD.length).getValue() !== SV_HEAD[SV_HEAD.length - 1]) {
+    // 새 칸을 붙이는 날: 먼저 탭 사본을 남기고 오른쪽에만 더한다(앞 12칸은 그대로).
     const bak = '은경저축_사본_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
     if (!ss.getSheetByName(bak)) sheet.copyTo(ss).setName(bak);
     if (sheet.getMaxColumns() < SV_HEAD.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), SV_HEAD.length - sheet.getMaxColumns());

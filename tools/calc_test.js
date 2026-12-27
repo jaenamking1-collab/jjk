@@ -135,6 +135,10 @@ if (process.argv.includes('--update')) {
   p = plan({ tax_when:'모름' }, [rec]);
   eq([p.years[2026], p.taxUnknown, p.due.length, p.events[1].before, p.events[1].rate], [{ lo:31000, hi:31000, open:0 }, false, 0, 1026240, 4], '확인 기록이 우선·새 금리');
   p = plan({ tax_when:'모름' }, [{ ...rec, tax:0 }]); eq([p.years[2026].hi, p.events[1].before], [0, 1031000], '세금 안 뗀 기록');
+  // 회전식의 지금 금리: 첫 기록 전은 '지금금리' 칸, 그 뒤는 마지막 회전에서 정해진 금리. 이자에서 이율을 되짚는다
+  p = plan({ now_rate:2, mat_date:'2027-06-10' }, [], '2026-02-01'); eq([p.rateNow, p.events[0].gross], [2, S.interest(1000000, 2, 12, 0)], '지금 금리');
+  p = plan({ now_rate:2 }, [rec]); eq([p.rateNow, p.rateRec.id, p.events[1].rate], [4, 'r1', 4], '회전 뒤 지금 금리');
+  eq(+S.rateOf(1000000, 30415, 12).toFixed(2), 3, '이율 역산');
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');
   // 최종 만기를 모르면 계속 회전한다

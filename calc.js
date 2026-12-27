@@ -324,13 +324,18 @@ const Calc = (() => {
   function svGross(net) {
     const n = Math.round(net);
     if (!(n > 0)) return 0;
-    for (let g = Math.max(n, Math.floor(n / 0.846) - 30), end = g + 80; g < end; g++) if (g - svTax(g) >= n) return g;
-    return Math.round(n / 0.846);
+    const mid = n / 0.846;   // 같은 세후가 되는 세전이 둘일 수 있다(버림이 바뀌는 자리) → 0.846 으로 나눈 값에 가까운 쪽
+    let best = 0;
+    for (let g = Math.max(n, Math.floor(mid) - 40), end = g + 80; g < end; g++) if (g - svTax(g) === n && (!best || Math.abs(g - mid) < Math.abs(best - mid))) best = g;
+    return best || Math.round(mid);
   }
   function svInterest(p, rate, months, days, simple) {
     const r = rate / 100, v = p * (simple ? r * months / 12 : Math.pow(1 + r / 12, months) - 1);
     return Math.floor(v + (days ? (p + v) * r * days / 365 : 0) + 1e-6);
   }
+  // 받은 이자 → 연 이율(월복리는 달마다, 단리는 그대로). 세후 금액만 알 때 금리를 되짚어 보여 준다
+  const svRateOf = (p, gross, months, simple) => p > 0 && gross > 0 && months > 0 ? (simple ? gross / p / months * 12 : (Math.pow(1 + gross / p, 1 / months) - 1) * 12) * 100 : null;
+  const svRate0 = s => svRolling(s) && svN(s.now_rate) != null ? svN(s.now_rate) : svN(s.mat_rate);   // 첫 회전 기록 전까지의 금리
   // 회전 기록이 예정일과 며칠 어긋나도(휴일) 같은 회차로 본다
   const svTol = roll => Math.min(46, Math.floor(roll * 30 / 2) - 1);
   const svRolling = s => String(s.kind || '').indexOf('회전식') === 0;
@@ -385,7 +390,7 @@ const Calc = (() => {
     if (endAt) list.push(close ? { date: endAt, type: close.type, rec: close } : { date: endAt, type: mat && endAt >= mat ? '만기' : '해지' });
     list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
-    let p = svN(s.principal) || 0, rate = svN(s.mat_rate), deferred = 0;
+    let p = svN(s.principal) || 0, rate = svRate0(s), deferred = 0;
     list.forEach(e => {
       const r = e.rec || {}, sure = r.state === '확인', last = e.type !== '회전';
       e.before = p; e.rate = rate; e.state = sure ? '확인' : '추정';
@@ -393,6 +398,7 @@ const Calc = (() => {
       if (g == null && last && !rolling && !close && svN(s.mat_amount) && e.date === mat) g = svGross(svN(s.mat_amount) - p);
       if (g == null && p && rate != null && e.months != null) g = svInterest(p, rate, e.months, e.days, simple);
       e.gross = g;   // null = 계산할 자료가 없다
+      e.gotRate = e.months ? svRateOf(p, g, e.months + (e.days || 0) / 30.4, simple) : null;
       const recTax = svN(r.tax);
       const taxed = last || payout || (sure && recTax != null ? recTax > 0 : atRoll);
       e.taxable = g == null ? null : !taxed ? 0 : last && !sure ? g + deferred : g;
@@ -433,7 +439,9 @@ const Calc = (() => {
     const events = runs[0] || [], rollEv = svRolling(s) ? events.filter(e => e.type === '회전' && e.date >= today && e.state !== '확인')[0] : null;
     const finalDate = s.final_state === '미확인' && svRolling(s) ? '' : mat;
     const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : finalDate && finalDate >= today ? finalDate : '';
+    const gone = events.filter(e => e.type === '회전' && e.date <= today).pop();   // 지금 금리 = 마지막으로 지난 회전에서 정해진 금리
     return {
+      rateNow: gone ? gone.newRate : svRate0(s), rateRec: gone && gone.rec ? gone.rec : null,
       rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
       events, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
       due: ended ? [] : events.filter(e => e.date <= today && e.state !== '확인'),
@@ -459,7 +467,7 @@ const Calc = (() => {
     if (last.hi || last.div) years.unshift(last);
     return { plans, years, y0, missing: plans.filter(x => x.p.missing).map(x => x.s) };
   }
-  const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rollDates, plan: savingPlan, summary: savingsSummary };
+  const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rateOf: svRateOf, rollDates, plan: savingPlan, summary: savingsSummary };
 
   return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort, distScheds, sellTiming, HOLIDAYS,
            SCORECARD_ASOF, SCORECARD_LATE_PAID, savings };

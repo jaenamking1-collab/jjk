@@ -198,7 +198,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=10"></script>
+<script src="calc.js?v=11"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -1099,14 +1099,15 @@ function viewSavings() {
   const row = ({ s, p }) => {
     const id = 'sv-' + s.id, warn = 'color:#b45309;font-weight:700', end = p.ended ? p.events[p.events.length - 1] : null;
     const show = p.ended ? null : svLeft(p.rolling ? p.next : p.final);
+    const big = !p.ended && p.rolling && show ? `<span style="display:block;font-size:14px;font-weight:800;color:${show.color}">다음 회전 ${p.next} · ${show.text}</span>` : '';
     const sub = p.ended ? `<span class="muted" style="color:var(--text)">${end ? end.date + ' ' + end.type : '종료'}</span>`
       : p.due.length ? `<span class="muted" style="color:#b42318;font-weight:700">${p.due[0].type} 확인 필요 · ${p.due[0].date}</span>`
       : p.unsure ? `<span class="muted" style="${warn}">${p.missing ? '금리·날짜가 비어 있음' : '회전식인지 확인 필요'}</span>`
-      : `<span class="muted" style="color:${show ? show.color : 'var(--text)'};font-weight:700">${show ? (p.rolling ? '회전 ' : '만기 ') + (p.rolling ? p.next : p.final) + ' · ' + show.text : ''}</span>`;
+      : p.rolling ? '' : `<span class="muted" style="color:${show ? show.color : 'var(--text)'};font-weight:700">${show ? '만기 ' + p.final + ' · ' + show.text : ''}</span>`;
     return `<button class="row" onclick="toggle('${id}')">
-        <div class="t"><b>${esc(s.name || '이름없음')}</b>${sub}</div>
+        <div class="t"><b>${esc(s.name || '이름없음')}</b>${big}${sub}</div>
         <div class="a">${won(Calc.savings.num(s.principal))}</div>
-        <div class="c" style="color:var(--accent)">${s.mat_rate ? s.mat_rate + '%' : '-'}</div>
+        <div class="c" style="color:var(--accent)">${p.rateNow != null ? p.rateNow + '%' : '-'}</div>
       </button>
       ${open[id] ? `<div class="detail">${svDueHtml(s, p)}<dl>
         ${p.rolling && !p.ended ? `<dt>다음 회전일</dt><dd>${dt(p.next, p.next && p.next === p.final ? '만기와 같은 날 · ' : '')}</dd>

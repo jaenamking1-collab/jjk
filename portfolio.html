@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<script src="calc.js?v=10"></script>
+<script src="calc.js?v=11"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -345,6 +345,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-tog { width:24px; height:24px; padding:0; margin-right:2px; font-size:11px; background:transparent; border:0; color:var(--accent); cursor:pointer; }
   .sv-stack { text-align:center; } .sv-stack small { display:block; font-size:11.5px; font-weight:700; margin-top:1px; }
   .sv-dt { font-family:var(--mono); }
+  .sv-next .sv-dt { font-size:17px; font-weight:800; } .sv-next small { font-size:13px; }   /* 회전식은 다음 회전일이 가장 중요하다(2026-12-27 사용자) */
   .sv-bdg { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; font-weight:800; font-family:var(--sans); white-space:nowrap; }
   .sv-bdg.est { background:#fef3c7; color:#92400e; } .sv-bdg.sure { background:#dcfce7; color:#166534; } .sv-bdg.due { background:#fee2e2; color:#b42318; }
   .sv-bdg.k-roll { background:#4f46e5; color:#fff; } .sv-bdg.k-fix { background:#0f766e; color:#fff; } .sv-bdg.k-ask { background:#b45309; color:#fff; } .sv-bdg.k-end { background:#7c3aed; color:#fff; }
@@ -5243,9 +5244,9 @@ function svRow(s, p, y0, idx, n) {
   const c = svCells(s, p, y0), id = s.id, moved = svLastMovedId === id, op = svOpen.has(id);
   return `<tr id="svrow-${id}" class="${moved ? 'sv-moved' : ''}${op ? ' sv-op' : ''}">
     <td><button class="sv-tog" aria-expanded="${op}" title="회전 기록과 비고 ${op ? '접기' : '펼치기'}" onclick="svToggle('${id}')">${op ? '▼' : '▶'}</button><input type="text" class="sv-in nm" value="${svEsc(s.name)}" onchange="svSet('${id}','name',this)"></td>
+    <td class="g-join bd-j sv-stack sv-next" id="svc-next-${id}">${c.next}</td>
     <td class="g-prin bd-b"><input type="text" class="sv-in amt" inputmode="numeric" ${SV_SEL} value="${svFmtIn(s.principal)}" onchange="svSet('${id}','principal',this)"></td>
-    <td class="g-prin"><input type="text" class="sv-in rt" inputmode="decimal" ${SV_SEL} value="${svRateShow(s.mat_rate)}" onchange="svSet('${id}','mat_rate',this)"></td>
-    <td class="g-join bd-j sv-stack" id="svc-next-${id}">${c.next}</td>
+    <td class="g-prin"><input type="text" class="sv-in rt" inputmode="decimal" ${SV_SEL} value="${svRateShow(p.rateNow)}" title="${p.rolling ? '다음 회전일까지 적용되는 금리' : '만기까지 금리'}" onchange="svSetRate('${id}',this)"></td>
     <td class="g-mat bd-g sv-stack">${p.finalUnknown || p.ended ? '' : `<input type="text" class="sv-in dt" inputmode="numeric" placeholder="20261101" ${SV_SEL} value="${s.mat_date === '0000-00-00' ? '' : svEsc(s.mat_date)}" onchange="svSet('${id}','mat_date',this)">`}<span id="svc-left-${id}">${c.left}</span></td>
     <td class="g-int bd-a num" id="svc-y0-${id}">${c.y0}</td>
     <td class="g-int num" id="svc-y1-${id}">${c.y1}</td>
@@ -5288,18 +5289,18 @@ function svRecs(s, p) {
     const edit = e.type === '회전' ? (due || (e === nx && !p.ended) || svEditing.has(key)) : due || svEditing.has(key);
     const st = sure ? svBadge('sure', '확인') : due ? svBadge('due', '확인 필요') : svBadge('est', '추정');
     const k = `svx-${s.id}-${i}`, a = `'${s.id}',${i}`, v = x => x == null ? '' : svWon(x);
-    if (!edit) return `<tr><td>${e.date}</td><td>${e.type}</td><td class="num">${v(e.type === '회전' ? e.gross : e.taxable) || '-'}</td><td class="num">${e.tax ? svWon(e.tax) : e.taxable === 0 ? '해지 때' : '-'}</td><td class="num">${v(e.net) || '-'}</td><td class="num">${e.newRate != null ? svRateShow(e.newRate) : ''}</td><td>${st}</td>
+    if (!edit) return `<tr><td>${e.date}</td><td>${e.type}</td><td class="num">${v(e.type === '회전' ? e.gross : e.taxable) || '-'}</td><td class="num">${e.tax ? svWon(e.tax) : e.taxable === 0 ? '해지 때' : '-'}</td><td class="num">${v(e.net) || '-'}</td><td class="num">${e.gotRate ? e.gotRate.toFixed(2) : '-'}</td><td class="num">${e.newRate != null ? svRateShow(e.newRate) : ''}</td><td>${st}</td>
       <td>${sure || p.ended ? `<button class="sv-mini" onclick="svEdit('${key}')">고치기</button>` : ''}</td></tr>`;
     const g = e.type === '회전' ? e.gross : e.taxable;
     const x = (f, cls, val) => `<input type="text" id="${k}-${f}" class="sv-in on ${cls}" inputmode="decimal" ${SV_SEL} value="${val}" oninput="svCalcRec('${k}','${f}')">`;
-    return `<tr class="${due ? 'sv-due' : ''}"><td>${x('date', 'dt', e.date)}</td><td>${e.type}</td><td>${x('gross', 'amt', v(g))}</td><td>${x('tax', 'amt s', g == null ? '' : svWon(e.tax))}</td><td>${x('net', 'amt', v(e.net))}</td>
+    return `<tr class="${due ? 'sv-due' : ''}"><td>${x('date', 'dt', e.date)}</td><td>${e.type}</td><td>${x('gross', 'amt', v(g))}</td><td>${x('tax', 'amt s', g == null ? '' : svWon(e.tax))}</td><td>${x('net', 'amt', v(e.net))}</td><td class="num" id="${k}-got" data-p="${e.before}" data-m="${e.months || ''}" data-s="${s.int_kind === '단리' ? 1 : ''}">${e.gotRate ? e.gotRate.toFixed(2) : '-'}</td>
       <td>${e.type === '회전' ? x('rate', 'rt', svRateShow(e.newRate)) : ''}</td><td>${st}</td>
       <td style="white-space:nowrap">${due || sure || p.ended ? `<button class="sv-mini go" onclick="svSaveRec(${a},'확인')">${e.type !== '회전' && !p.ended ? '확인하고 종료' : '확인'}</button>` : `<button class="sv-mini" onclick="svSaveRec(${a},'추정')">추정 저장</button>`}
         ${e.type === '회전' && !p.ended ? `<button class="sv-mini" title="은행이 이번에 세금을 떼지 않았을 때 누르세요" onclick="svNoTax('${k}')">세금 안 뗌</button>` : ''}
         ${e.rec && e.type === '회전' ? `<button class="sv-mini del" title="이 기록을 지우고 예상으로 되돌립니다" onclick="svDelRec('${e.rec.id}')">지우기</button>` : ''}</td></tr>`;
   }).join('');
-  return `<table class="sv-rec"><thead><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th>세후</th><th>새 금리(%)</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="sv-hint">세후 금액만 아시면 세후 칸에 적어 주세요. 세전 이자와 세금이 저절로 채워집니다. 원금은 처음 넣은 금액 그대로 두시면 됩니다.</div>`;
+  return `<table class="sv-rec"><thead><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th>세후</th><th title="세전 이자에서 거꾸로 계산한 연 이율">끝난 기간 이율(%)</th><th>이날부터 금리(%)</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="sv-hint">세후 금액만 아시면 세후 칸에 적어 주세요. 세전 이자·세금·이율이 저절로 채워집니다. 원금은 처음 넣은 금액 그대로 두시면 됩니다.</div>`;
 }
 const svVal = id => (document.getElementById(id) || {}).value || '';
 function svCalcRec(k, f) {
@@ -5307,6 +5308,8 @@ function svCalcRec(k, f) {
   if (f === 'net') { const g = S.gross(svNum(svVal(k + '-net'))); put('gross', g); put('tax', S.tax(g)); }
   else if (f === 'gross') { const g = svNum(svVal(k + '-gross')); put('tax', S.tax(g)); put('net', g - S.tax(g)); }
   else if (f === 'tax') put('net', svNum(svVal(k + '-gross')) - svNum(svVal(k + '-tax')));
+  const got = el('got');
+  if (got) { const r = S.rateOf(+got.dataset.p, svNum(svVal(k + '-gross')), +got.dataset.m, !!got.dataset.s); got.textContent = r ? r.toFixed(2) : '-'; }
 }
 function svNoTax(k) { document.getElementById(k + '-tax').value = '0'; svCalcRec(k, 'tax'); }
 function svEdit(key) { svEditing.add(key); renderSavings(); }
@@ -5395,14 +5398,14 @@ function renderSavings() {
     <div class="sv-main"><div class="sv-wrap"><div class="sv-inner">
       <table class="sv-tbl">
       <thead><tr>
-        <th class="grp">계좌</th><th class="grp g-prin bd-b">원금</th><th class="grp g-prin">금리(%)</th>
-        <th class="grp g-join bd-j">다음 회전일</th><th class="grp g-mat bd-g">최종 만기</th>
+        <th class="grp">계좌</th><th class="grp g-join bd-j">다음 회전일</th><th class="grp g-prin bd-b">원금</th><th class="grp g-prin">지금 금리(%)</th>
+        <th class="grp g-mat bd-g">최종 만기</th>
         <th class="grp g-int bd-a">올해(${y0}) 이자</th><th class="grp g-int">내년(${y0 + 1}) 이자</th><th class="grp bd-n">순서</th>
       </tr></thead>
       <tbody>${body}</tbody>
       <tfoot><tr>
-        <td>합계 <small>(원금은 보유 중만)</small></td><td class="g-prin bd-b num" id="sv-sum-p"></td><td class="g-prin"></td>
-        <td class="g-join bd-j"></td><td class="g-mat bd-g"></td>
+        <td>합계 <small>(원금은 보유 중만)</small></td><td class="g-join bd-j"></td><td class="g-prin bd-b num" id="sv-sum-p"></td><td class="g-prin"></td>
+        <td class="g-mat bd-g"></td>
         <td class="g-int bd-a num" id="sv-sum-y0"></td><td class="g-int num" id="sv-sum-y1"></td><td class="bd-n"></td>
       </tr></tfoot>
     </table></div></div></div></div>`;
@@ -5412,7 +5415,7 @@ function renderSavings() {
 async function svAdd() {
   const res = await saveOnce(() => apiPost({ action:'addSaving' }));
   if (res && res.id) {
-    svData.push({ id:String(res.id), order:res.order, name:'', principal:'', join_date:'', mat_rate:'', mat_date:'', mat_amount:'', memo:'', kind:'', roll_months:'', tax_when:'모름', int_kind:'월복리', int_pay:'원금에 합침', status:'보유', end_date:'', final_state:'', created_at:new Date().toISOString() });
+    svData.push({ id:String(res.id), order:res.order, name:'', principal:'', join_date:'', mat_rate:'', mat_date:'', mat_amount:'', memo:'', kind:'', roll_months:'', tax_when:'모름', int_kind:'월복리', int_pay:'원금에 합침', status:'보유', end_date:'', final_state:'', now_rate:'', created_at:new Date().toISOString() });
     svLastMovedId = null; svOpen.add(String(res.id)); renderSavings();
     const el = document.querySelector(`#svrow-${res.id} .sv-in.nm`); if (el) el.focus();
   }
@@ -5423,12 +5426,22 @@ function svSet(id, k, el) {
   const s = svData.find(x => x.id === id); if (!s) return;
   const v = el.value;
   if (k === 'principal' || k === 'mat_amount') { s[k] = svNum(v) || ''; el.value = svFmtIn(s[k]); }
-  else if (k === 'mat_rate') { s[k] = svRate(v); el.value = svRateShow(s[k]); }
+  else if (k === 'mat_rate' || k === 'now_rate') { s[k] = svRate(v); el.value = svRateShow(s[k]); }
   else if (k === 'roll_months') { s[k] = Math.round(svNum(v)) || 12; el.value = s[k]; }
   else if (k === 'mat_date' || k === 'join_date') { s[k] = svFmtDate(v); el.value = s[k]; }
   else s[k] = v;
   if (k === 'kind' || k === 'final_state') renderSavings(); else svPaint();
   return apiPost({ action:'updateSaving', v:2, id, [k]: s[k] });
+}
+
+// 금리 칸 = 지금 금리. 회전식은 마지막 회전 기록의 새 금리를, 기록이 없으면 '지금금리' 칸을 고친다. 만기형은 만기이율 그대로.
+function svSetRate(id, el) {
+  const s = svData.find(x => x.id === id), p = svSum().plans.find(x => x.s.id === id).p;
+  if (!p.rolling) return svSet(id, 'mat_rate', el);
+  if (!p.rateRec) return svSet(id, 'now_rate', el);
+  const r = svRolls.find(x => x.id === p.rateRec.id);
+  r.rate = svRate(el.value); el.value = svRateShow(r.rate); svPaint();
+  return apiPost({ action:'saveSavingRoll', ...r });
 }
 
 // 순서 변경: 같은 묶음 안의 위아래 예금과 '순서'만 바꾼다. id 와 내용은 그대로라 회전 기록이 다른 예금에 붙지 않는다.
