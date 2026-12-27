@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<script src="calc.js?v=16"></script>
+<script src="calc.js?v=17"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -302,17 +302,18 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-t tr.sv-det > td { height:auto; padding:4px 14px 18px; white-space:normal; text-align:left; background:var(--bg3); }
   .sv-t tfoot td { font-weight:800; border-top:2px solid var(--text); border-bottom:2px solid var(--text); }
   .sv-yr { margin-bottom:26px; border-top:2px solid var(--text); } .sv-yr td b { font-weight:800; }
-  .sv-news { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:16px; font-size:14px; } .sv-news > b { font-weight:800; margin-right:4px; }
+  .sv-news { display:grid; gap:8px; margin-bottom:16px; font-size:14px; } .sv-news > b { font-weight:800; }
+  .sv-ng { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .sv-ng h4 { margin:0 4px 0 0; min-width:92px; font-size:14px; font-weight:800; }
   .sv-news button { padding:6px 12px; border:0; border-radius:8px; font:inherit; font-weight:700; cursor:pointer; } .sv-news button:focus-visible { outline:2px solid #7c3aed; outline-offset:2px; }
-  .sv-news .n0 { background:#dcfce7; color:#166534; } .sv-news .n1 { background:#fee2e2; color:#b42318; } .sv-news .n2 { background:#ffe8d6; color:#9a3412; } .sv-news .n3 { background:#fdf0d0; color:#854d0e; }
+  .sv-news .n0 { background:#dcfce7; color:#166534; } .sv-news .n1 { background:#fee2e2; color:#b42318; } .sv-news .n2 { background:#ffe8d6; color:#9a3412; } .sv-news .n3 { background:#fdf0d0; color:#854d0e; } .sv-news .ni { background:#ede9fe; color:#5b21b6; }
   .sv-news button span { margin-left:5px; } .sv-key { display:none; }
-  /* 넓은 화면: 만기 알림을 표 왼쪽 판으로(2026-12-27 사용자 "전처럼 왼쪽에"). 표가 들어갈 폭이 안 되면 위 한 줄로 돌아간다 */
+  /* 넓은 화면: 공지를 표 왼쪽 판으로(2026-12-27 사용자 "전처럼 왼쪽에"). 표가 들어갈 폭이 안 되면 위 한 줄로 돌아간다 */
   @media (min-width:1240px) {
     .sv-page { display:grid; grid-template-columns:220px minmax(0,1fr); gap:24px; align-items:start; max-width:1324px; }
-    .sv-news { flex-direction:column; align-items:stretch; margin:0; padding:14px 12px 12px; border:2px solid var(--text); background:var(--bg2); }
-    .sv-news > b { margin:0 0 4px; text-align:center; font-size:15px; }
+    .sv-news { gap:16px; margin:0; padding:14px 12px 12px; border:2px solid var(--text); background:var(--bg2); }
+    .sv-news > b { text-align:center; font-size:15px; } .sv-ng { display:grid; gap:6px; } .sv-ng h4 { margin:0; }
     .sv-news button { padding:9px 12px; text-align:left; line-height:1.45; overflow-wrap:anywhere; } .sv-news button span { display:block; margin:0; }
-    .sv-key { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:4px; padding-top:12px; border-top:1px solid var(--border); font-size:12px; font-weight:700; text-align:center; }
+    .sv-key { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding-top:12px; border-top:1px solid var(--border); font-size:12px; font-weight:700; text-align:center; }
     .sv-key span { padding:3px 0; border-radius:4px; }
     .sv-goal tr.sv-line td:not(:first-child):not(:last-child) { padding:0 8px; }
   }
@@ -5160,8 +5161,8 @@ async function svSetDiv(year, ch) {
   await apiPost({ action:'saveTaxDiv', year, amount:d.amount, state:d.state, memo:d.memo });
 }
 
-// ── 맨 위 📢 만기 알림: 여섯 달 안의 만기·회전. 색은 한 달 빨강·석 달 주황·여섯 달 노랑·지남 초록. 누르면 그 예금이 열린다 ──
-const svNews = sum => `<b>📢 만기 알림</b>${!sum.alerts.length ? '여섯 달 안에 만기나 회전이 오는 예금이 없습니다.' : sum.alerts.map(a => `<button class="n${a.level}" title="${a.date}" onclick="svGo('${a.s.id}')">${svEsc(a.s.name || '이름 없음')}<span>${a.text}</span></button>`).join('') + '<div class="sv-key"><span class="n3">여섯 달 안</span><span class="n2">석 달 안</span><span class="n1">한 달 안</span><span class="n0">지남</span></div>'}`;
+// ── 📢 공지: 만기 / 회전만기(여섯 달 안) / 이자 입금 예정(5일 안). 색은 한 달 빨강·석 달 주황·여섯 달 노랑·지남 초록. 누르면 그 예금이 열린다 ──
+const svNews = sum => `<b>📢 공지</b>${!sum.news.length ? '여섯 달 안에 만기나 회전이 오는 예금이 없습니다.' : sum.news.map(n => `<div class="sv-ng"><h4>${n.name}</h4>${n.list.map(a => `<button class="n${a.level}" title="${a.date}" onclick="svGo('${a.s.id}')">${svEsc(a.s.name || '이름 없음')}<span>${a.text}</span>${a.net ? `<span>세후 약 ${svWon(a.net)}</span>` : ''}</button>`).join('')}</div>`).join('') + '<div class="sv-key"><span class="n3">여섯 달 안</span><span class="n2">석 달 안</span><span class="n1">한 달 안</span><span class="n0">지남</span></div>'}`;
 
 // ── 목표: 기한까지 줄 돈 한 줄. 누르면 언제 얼마씩 모이는지(만기일순 누적). 입력칸은 '고치기'를 눌렀을 때만 — m.html svGoalsHtml 과 같은 말 ──
 const svGoalOpen = new Set(); let svGoalEdit = '';   // 펼친 목표 / 고치는 중인 목표 id('new' = 새 목표)
@@ -5463,7 +5464,7 @@ function renderSavings() {
   }).join('') || '<tbody><tr><td colspan="6" style="text-align:center">추가를 눌러 저축 계좌를 입력하세요</td></tr></tbody>';
   const gb = document.getElementById('sv-goals'), back = gb ? svTyped(gb) : () => {};   // 목표를 고치던 중 다른 예금을 펴도 치던 값은 남긴다
   box.innerHTML = `<div class="sv-page">
-    <aside id="sv-news" class="sv-news" aria-label="만기 알림">${svNews(sum)}</aside>
+    <aside id="sv-news" class="sv-news" aria-label="공지">${svNews(sum)}</aside>
     <div class="sv-main"><div id="sv-summary">${svSummaryHTML(sum)}</div>
     <div id="sv-goals">${svGoalsHTML(sum)}</div>
     <div class="sv-bar"><div class="sv-todo" id="sv-todo">${svTodo(sum)}</div>

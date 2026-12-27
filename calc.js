@@ -462,7 +462,7 @@ const Calc = (() => {
       rateNow: gone ? gone.newRate : svRate0(s), rateRec: gone && gone.rec ? gone.rec : null,
       rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
       events, runs, isDone, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
-      due, nextEv: nextEv || (!svRolling(s) && !unsure && !ended ? events[events.length - 1] : null), nextNet: nextEv ? nextEv.net : null,
+      due, late, nextEv: nextEv || (!svRolling(s) && !unsure && !ended ? events[events.length - 1] : null), nextNet: nextEv ? nextEv.net : null,
       sortDate: next || '9999',   // 회전일 가까운 순. 지난 회전 확인은 배지·알림판이 알린다
       missing: !events.length || events.some(e => e.gross == null),   // 이자를 계산할 자료가 모자란다
     };
@@ -474,8 +474,19 @@ const Calc = (() => {
       const date = p.rolling ? p.next || p.final : p.final;
       if (!date) return null;
       const days = svGap(today, date), type = p.rolling && p.nextEv && p.nextEv.type === '회전' ? '회전' : '만기';
-      return days > 183 ? null : { s, date, days, type, level: days < 0 ? 0 : days <= 30 ? 1 : days <= 91 ? 2 : 3, text: type + (days < 0 ? ' ' + -days + '일 지남' : days === 0 ? ' 오늘' : '까지 ' + days + '일') };
+      return days > 183 ? null : { s, date, days, type, level: days < 0 ? 0 : days <= 30 ? 1 : days <= 91 ? 2 : 3, text: svWhen(date, days) };
     }).filter(Boolean).sort((a, b) => a.days - b.days);
+  }
+  const svWhen = (d, days) => +d.slice(5, 7) + '/' + +d.slice(8, 10) + ' · ' + (days < 0 ? -days + '일 지남' : days ? days + '일 남음' : '오늘');
+  // 이자 입금 예정: 오늘부터 5일 안에 들어올 이자(2026-12-27 사용자). 이자를 해지 때 한꺼번에 받는 예금의 회전은 들어오는 돈이 없어 뺀다. net 은 세후 예상(자료가 모자라면 null)
+  function svIncoming(plans, today) {
+    return plans.filter(({ p }) => !p.ended).flatMap(({ s, p }) => p.events.filter(e => e.state !== '확인' && !(p.late && e.type === '회전')).map(e => ({ s, date: e.paid, days: svGap(today, e.paid), level: 'i', net: e.net })))
+      .filter(x => x.days >= 0 && x.days <= 5).map(x => ({ ...x, text: svWhen(x.date, x.days) })).sort((a, b) => a.days - b.days);
+  }
+  // 📢 공지 묶음(PC·폰 공용): 만기 / 회전만기 / 이자 입금 예정. 빈 묶음은 뺀다
+  function svNews(plans, today) {
+    const al = svAlerts(plans, today);
+    return [['만기', al.filter(a => a.type === '만기')], ['회전만기', al.filter(a => a.type === '회전')], ['이자 입금 예정', svIncoming(plans, today)]].filter(g => g[1].length).map(([name, list]) => ({ name, list }));
   }
 
   // 목표(기한까지 줄 돈) — 기한 안에 최종 만기가 되는 보유 예금의 원금 + 따로 둔 현금 - 필요한 돈 (2026-12-27 사용자)
@@ -544,7 +555,7 @@ const Calc = (() => {
     const all = [];
     for (let y = y0 - 1; y <= last; y++) { const o = year(y); if (y >= y0 || o.hi || o.div) all.push(o); }
     const main = o => o.year === y0 || o.year === y0 + 1 || (o.year < y0 && +today.slice(5, 7) <= 5);
-    return { plans, years: all.filter(main), more: all.filter(o => !main(o)), y0, until, missing: plans.filter(x => x.p.missing).map(x => x.s), alerts: svAlerts(plans, today), goals: (goals || []).map(g => svGoal(g, plans)) };
+    return { plans, years: all.filter(main), more: all.filter(o => !main(o)), y0, until, missing: plans.filter(x => x.p.missing).map(x => x.s), alerts: svAlerts(plans, today), news: svNews(plans, today), goals: (goals || []).map(g => svGoal(g, plans)) };
   }
   const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rateOf: svRateOf, rollDates, plan: savingPlan, summary: savingsSummary };
 
