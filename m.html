@@ -1156,7 +1156,7 @@ function viewSavings() {
         return `<tr><td>${x.date}</td><td class="l">${paid(x, i)}</td><td>${g == null ? '-' : won(g)}</td><td>${p.due.includes(x) ? '<span class="sv-now">확인 필요</span>' : svState(x.state !== '확인')}</td></tr>`; }).join('')}</table>
         <div class="sv-hint">들어온 날은 회전일과 다를 때만 적어 주세요. 연도 합계는 들어온 날을 씁니다. 다른 칸은 PC에서 고칩니다.</div>`}</div>` : ''}`;
   };
-  const groups = [[['회전식', '다음 회전일', '받을 이자(세후)'], p => !p.ended && p.rolling], [['만기형', '만기일', '받을 이자(세후)'], p => !p.ended && !p.rolling && !p.unsure], [['회전식인지 확인 필요', '만기일', '이자'], p => !p.ended && p.unsure], [['종료한 예금', '끝난 날', '받은 이자(세후)'], p => p.ended]].map(([h, f], g) => {
+  const groups = [[['회전식', '다음 회전일', '받을 이자(세후)'], p => !p.ended && p.rolling], [['만기형', '만기일', '받을 이자(세후)'], p => !p.ended && !p.rolling && !p.unsure], [['종류 확인 필요', '만기일', '이자'], p => !p.ended && p.unsure], [['종료한 예금', '끝난 날', '받은 이자(세후)'], p => p.ended]].map(([h, f], g) => {
     const list = sum.plans.filter(x => f(x.p)), end = g === 3, hide = end && !svEndOpen, t = `${h[0]} ${list.length}개`;
     if (!list.length) return '';
     if (!g && svNear) list.sort((a, b) => a.p.sortDate < b.p.sortDate ? -1 : a.p.sortDate > b.p.sortDate ? 1 : 0);
