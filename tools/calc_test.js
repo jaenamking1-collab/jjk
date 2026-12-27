@@ -142,10 +142,10 @@ if (process.argv.includes('--update')) {
   // 회전식은 옛 만기이율·만기금액을 쓰지 않는다. 구간 이율이 없으면 자료 부족으로 알린다
   eq(plan({ mat_rate:9, mat_amount:9999999 }).events, plan({}).events, '회전식은 만기이율·만기금액을 안 쓴다');
   p = plan({ now_rate:'' }); eq([p.rateNow, p.missing, p.nextNet], [null, true, null], '회전식 이율 없음');
-  // 다음 회전일에 받을 세후 이자, 가까운 순(확인이 밀린 것이 먼저)
+  // 다음 회전일에 받을 세후 이자, 가까운 순
   p = plan({}, [{ ...rec, gross:30415, tax:4670, rate:4 }]); let g4 = S.interest(1025745, 4, 12, 0); eq([p.nextNet, p.sortDate], [g4 - S.tax(g4), '2027-06-10'], '다음 회전일 이자');
   p = plan({ mat_date:'2027-06-10' }, [{ ...rec, gross:30415, tax:4670 }]); eq([p.next, p.final, p.nextNet], ['2027-06-10', '2027-06-10', g4 - S.tax(g4)], '마지막 회차 이자');
-  eq(plan({}).sortDate, '2026-06-10', '확인 밀린 것이 먼저');
+  eq(plan({}).sortDate, '2027-06-10', '확인이 밀려도 다음 회전일로 세운다');
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');
   // 최종 만기를 모르면 계속 회전한다

@@ -448,7 +448,7 @@ const Calc = (() => {
       rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
       events, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
       due, nextNet: nextEv ? nextEv.net : null,
-      sortDate: (due[0] || {}).date || next || '9999',   // 회전일 가까운 순(확인이 밀린 것이 맨 위)
+      sortDate: next || '9999',   // 회전일 가까운 순. 지난 회전 확인은 배지·알림판이 알린다
       missing: !events.length || events.some(e => e.gross == null),   // 이자를 계산할 자료가 모자란다
     };
   }
