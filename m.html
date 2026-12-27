@@ -110,6 +110,7 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .sv-l { width:100%; border-collapse:collapse; margin-top:12px; font-size:12.5px; background:#fff; } .sv-l th, .sv-l td { height:32px; padding:0 5px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
   .sv-l th { font-weight:700; } .sv-l th:first-child, .sv-l td:first-child, .sv-l .l { text-align:left; } .sv-l tr.sv-from td { height:26px; background:#eef2ff; font-weight:700; }
   .sv-l input { width:112px; height:28px; padding:0 4px; border:1px solid #cfc7e6; border-radius:6px; background:#fff; color:var(--text); font-size:12px; }
+  .sv-act { display:flex; justify-content:flex-end; margin-bottom:8px; } .sv-act .btn { color:var(--red); border-color:#f3c0ba; }
   .sv-link { padding:8px 0; border:0; background:none; color:var(--accent); font-size:13.5px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
   .sv-bar { display:flex; flex-wrap:wrap; gap:0 14px; margin:0 2px 4px; font-size:13.5px; align-items:center; } .sv-todo { color:var(--red); font-weight:700; } .sv-todo .sv-link { color:var(--red); }
   .sv-est { color:#92400e; font-weight:700; } .sv-sure { color:#166534; font-weight:700; } .sv-now { color:var(--red); font-weight:800; } .sv-hint { margin-top:9px; font-size:12.5px; line-height:1.6; }
@@ -215,7 +216,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=14"></script>
+<script src="calc.js?v=15"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -1122,6 +1123,17 @@ async function svConfirm(id, i, taxed) {
   } finally { svBusy = false; }
   render();
 }
+// 줄과 회전 기록을 지운다(portfolio.html svDel 과 같은 안내)
+async function svDel(id) {
+  const s = savings.list.find(x => x.id === id);
+  if (svBusy || !confirm(`${s.name || '이름 없음'} 줄과 회전 기록을 완전히 지울까요?\n끝난 예금이면 삭제하지 말고 PC에서 [종료]를 눌러야 연간 합계에 남습니다.`)) return;
+  svBusy = true;
+  try {
+    await apiPost({ action:'deleteSaving', id });
+    savings.list = savings.list.filter(x => x.id !== id); savings.rolls = savings.rolls.filter(r => r.saving_id !== id);
+  } finally { svBusy = false; }
+  render();
+}
 // 실제 들어온 날만 고치기(portfolio.html svSetPaid 와 같은 규칙). 비우면 회전일로 셈한다
 async function svSetPaid(id, i, el) {
   const v = el.value, s = savings.list.find(x => x.id === id), p = svSum().plans.find(x => x.s === s).p, e = p.events[i];
@@ -1144,7 +1156,7 @@ function viewSavings() {
     const net = p.unsure ? null : p.ended || !p.rolling ? (end || {}).net : p.nextNet, nx = p.events.find(x => x.date > today && x.state !== '확인');
     const paid = (x, i) => x.rec || (p.rolling && !p.ended && (x === nx || x.date <= today)) ? `<input type="date" aria-label="실제 들어온 날" value="${esc((x.rec || {}).paid_date || '')}" onchange="svSetPaid('${s.id}',${i},this)">` : '';
     return `<button class="sv-row" id="svrow-${s.id}" aria-expanded="${!!open[id]}" onclick="toggle('${id}')"><span class="sv-nm"><span>${esc(s.name || '이름 없음')}</span></span><span>${!date ? dash : l.soon && !p.ended ? `<span class="sv-now">${date}</span>` : date}</span><span>${net == null ? dash : won(net)}</span></button>
-      ${open[id] ? `<div class="sv-det">${svDueHtml(s, p)}<dl>
+      ${open[id] ? `<div class="sv-det"><div class="sv-act"><button class="btn" onclick="svDel('${s.id}')">삭제</button></div>${svDueHtml(s, p)}<dl>
         <dt>원금</dt><dd>${won(Calc.savings.num(s.principal))}</dd>
         ${p.ended ? `<dt>원래 만기일</dt><dd>${p.final || '-'}</dd>` : `<dt>${p.rolling ? '지금 이율' : '이율'}</dt><dd>${p.rateNow != null ? Number(p.rateNow).toFixed(2) + '%' : need('PC에서 적어 주세요')}</dd>
         ${p.rolling ? `<dt>다음 회전일까지</dt><dd>${left(p.next)}</dd>` : ''}

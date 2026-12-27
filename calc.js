@@ -453,7 +453,9 @@ const Calc = (() => {
     const finalDate = s.final_state === '미확인' && svRolling(s) ? '' : mat;
     const fin = finalDate ? (events.filter(e => e.type !== '회전').pop() || {}).date || finalDate : '';
     const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : fin >= today ? fin : '';
-    const due = ended ? [] : events.filter(e => (e.date <= today || e.paid <= today) && e.state !== '확인');   // 회전일보다 먼저 들어온 이자도 바로 확인할 수 있다
+    // 이자를 해지·만기에 한꺼번에 받는 예금은 지난 회전에 들어온 돈이 없으니 확인할 것도 없다(웰컴, 2026-12-27)
+    const late = modes.length === 1 && !modes[0];
+    const due = ended ? [] : events.filter(e => (e.date <= today || e.paid <= today) && e.state !== '확인' && !(late && e.type === '회전'));   // 회전일보다 먼저 들어온 이자도 바로 확인할 수 있다
     const nextEv = next ? rollEv || events.filter(e => e.type !== '회전').pop() : null;   // 다음 회전일(마지막 회차면 만기)에 받을 이자
     const gone = events.filter(e => e.type === '회전' && (e.date <= today || e.state === '확인')).pop();   // 지금 금리 = 마지막으로 지난 회전에서 정해진 금리
     return {

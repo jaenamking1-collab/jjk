@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<script src="calc.js?v=14"></script>
+<script src="calc.js?v=15"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -331,7 +331,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-t .sv-rec tr.sv-due td { background:#fef2f2; }
   .sv-set { display:flex; flex-wrap:wrap; gap:10px 14px; margin-top:16px; }
   .sv-set label, .sv-close label { display:flex; flex-direction:column; gap:3px; font-size:13.5px; } .sv-set label > span:first-child, .sv-close label > span { font-size:12.5px; font-weight:700; }
-  .sv-set .wide { flex:1 1 320px; } .sv-set-btn { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .sv-set .wide { flex:1 1 320px; } .sv-set-btn { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:4px 0 10px; }
   .sv-mini { padding:4px 10px; font-size:13px; font-weight:700; border:1px solid var(--accent); color:var(--accent); background:var(--bg2); border-radius:6px; cursor:pointer; white-space:nowrap; }
   .sv-mini:hover { background:#eef0ff; } .sv-mini.go { background:var(--accent); color:#fff; } .sv-mini.go:hover { filter:brightness(1.08); } .sv-mini.del { border-color:#ef444466; color:var(--red); } .sv-mini:disabled { opacity:.4; cursor:default; }
   .sv-close { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin-top:12px; padding:12px; border:1px solid var(--accent); border-radius:8px; background:var(--bg2); } .sv-close > b { align-self:center; } .sv-close .sv-hint { flex-basis:100%; margin:0; }
@@ -5175,7 +5175,11 @@ const svSel = (id, k, cur, opts) => `<select class="sv-sel" onchange="svSet('${i
 function svDetail(s, p, idx, n, near) {
   const id = s.id, inp = (k, cls, v, ph) => `<input type="text" class="sv-in ${cls}" ${cls === 'nm' || cls === 'memo' ? '' : 'inputmode="decimal" ' + SV_SEL} value="${svEsc(v)}" placeholder="${ph || ''}" onchange="svSet('${id}','${k}',this)">`;
   const f = (t, h, tip) => `<label${tip ? ` title="${tip}"` : ''}><span>${t}</span>${h}</label>`, D8 = '20261101';
-  return `<dl class="sv-facts" id="svc-facts-${id}">${svFacts(s, p)}</dl>
+  return `<div class="sv-set-btn">${near ? '' : `<button class="sv-mini" onclick="svMove('${id}',-1)"${idx === 0 ? ' disabled' : ''}>▲ 위로</button><button class="sv-mini" onclick="svMove('${id}',1)"${idx === n - 1 ? ' disabled' : ''}>▼ 아래로</button>`}
+      ${p.ended ? `<button class="sv-mini" onclick="svReopen('${id}')">보유로 되돌리기</button>` : `<button class="sv-mini" onclick="svCloseForm('${id}')">종료(만기·해지)</button>`}
+      <button class="sv-mini del" onclick="svDel('${id}')" title="잘못 넣은 줄에만 쓰세요. 끝난 예금은 종료를 눌러야 연간 합계에 남습니다.">삭제</button></div>
+    <div id="svclose-${id}"></div>
+    <dl class="sv-facts" id="svc-facts-${id}">${svFacts(s, p)}</dl>
     <div class="sv-recs" id="svc-recs-${id}">${svRecs(s, p)}</div>
     <div class="sv-set">
       ${f('계좌 이름', inp('name', 'nm', s.name, '계좌 이름'))}
@@ -5192,10 +5196,7 @@ function svDetail(s, p, idx, n, near) {
       ${f('가입일', inp('join_date', 'dt', s.join_date, D8))}
       <label class="wide"><span>비고</span>${inp('memo', 'memo', s.memo, '메모')}</label>
     </div>
-    <div class="sv-set-btn">${near ? '' : `<button class="sv-mini" onclick="svMove('${id}',-1)"${idx === 0 ? ' disabled' : ''}>▲ 위로</button><button class="sv-mini" onclick="svMove('${id}',1)"${idx === n - 1 ? ' disabled' : ''}>▼ 아래로</button>`}
-      ${p.ended ? `<button class="sv-mini" onclick="svReopen('${id}')">보유로 되돌리기</button>` : `<button class="sv-mini" onclick="svCloseForm('${id}')">종료(만기·해지)</button>`}
-      <button class="sv-mini del" onclick="svDel('${id}')" title="잘못 넣은 줄에만 쓰세요. 끝난 예금은 종료를 눌러야 연간 합계에 남습니다.">삭제</button></div>
-    <div id="svclose-${id}"></div>`;
+`;
 }
 // 회전 기록: 지난 회차 + 다음 회차까지는 고칠 수 있고, 그 뒤는 예상만 보여 준다. '들어온 날'은 적는 즉시 저장되고 연도 합계가 바뀐다
 function svRecs(s, p) {
@@ -5211,7 +5212,7 @@ function svRecs(s, p) {
     const paid = e.rec || edit || (p.rolling && !p.ended && (e === nx || e.date <= today))
       ? `<input type="text" id="${k}-paid" class="sv-in dt" inputmode="numeric" aria-label="실제 들어온 날" ${SV_SEL} value="${svEsc((e.rec || {}).paid_date || '')}" placeholder="${e.date}" onchange="svSetPaid(${a},this)">` : '';
     if (!edit) return `<tr><td>${e.date}</td><td>${e.type}</td><td>${paid}</td><td class="num">${v(e.type === '회전' ? e.gross : e.taxable) || '-'}</td><td class="num">${e.tax ? svWon(e.tax) : e.taxable === 0 ? '해지 때' : '-'}</td><td class="num">${v(e.net) || '-'}</td><td class="num">${e.gotRate ? e.gotRate.toFixed(2) : '-'}</td><td class="num">${e.newRate != null ? svRateShow(e.newRate) : ''}</td><td>${st}</td>
-      <td style="text-align:left">${sure || p.ended ? `<button class="sv-mini" onclick="svEdit('${key}')">고치기</button>` : ''}</td></tr>`;
+      <td style="text-align:left">${sure || p.ended || e.date <= today ? `<button class="sv-mini" onclick="svEdit('${key}')">고치기</button>` : ''}</td></tr>`;
     const g = e.type === '회전' ? e.gross : e.taxable;
     return `<tr class="${due ? 'sv-due' : ''}"><td>${x('date', 'dt', e.date, '회전일')}</td><td>${e.type}</td><td>${paid}</td><td>${x('gross', 'amt', v(g), '세전 이자')}</td><td>${x('tax', 'amt s', g == null ? '' : svWon(e.tax), '세금')}</td><td>${x('net', 'amt', v(e.net), '세후 이자')}</td><td class="num" id="${k}-got" data-p="${e.before}" data-m="${e.months || ''}" data-s="${s.int_kind === '단리' ? 1 : ''}">${e.gotRate ? e.gotRate.toFixed(2) : '-'}</td>
       <td>${e.type === '회전' ? x('rate', 'rt', svRateShow(e.newRate), '새 이율') : ''}</td><td>${st}</td>

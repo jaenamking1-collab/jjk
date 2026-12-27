@@ -129,6 +129,9 @@ if (process.argv.includes('--update')) {
   p = plan({ tax_when:'해지 때' });
   eq([p.years[2026].hi, p.years[2027].hi, p.events[1].before], [0, 0, 1030415], '해지 때 과세');
   eq(p.years[2028].hi, p.events.reduce((a, e) => a + e.gross, 0), '해지 때 몰아서');
+  // 이자를 끝에 한꺼번에 받는 예금은 지난 회전을 '확인할 이자'로 부르지 않는다. 세금 시점을 모르면 부른다
+  { const old = { ...base, tax_when:'해지 때', join_date:'2024-07-29', mat_date:'2027-07-29' }, at = s => Calc.savings.plan(s, [], '2026-12-27', '2028-12-31').due.length;
+    eq([at(old), at({ ...old, tax_when:'모름' })], [0, 2], '만기 일괄은 지난 회전 확인 없음'); }
   // 모름: 둘 다 계산해 범위. 확인한 기록에 세금이 있으면 그걸로 정해진다
   p = plan({ tax_when:'모름' }); eq([p.years[2026].lo, p.years[2026].hi, p.taxUnknown], [0, 30415, true], '모름은 범위');
   const rec = { id:'r1', saving_id:'s1', date:'2026-06-11', type:'회전', rate:4, gross:31000, tax:4760, state:'확인' };
