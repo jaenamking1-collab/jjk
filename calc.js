@@ -508,7 +508,8 @@ const Calc = (() => {
       const pays = p.runs.map(ev => ev.filter(e => e.type !== '회전').pop()).map(e => e && e.gross != null ? e.before + e.gross - e.tax : null);
       const known = pays.length && pays.every(x => x != null);
       let m = 0; while (m < 600 && svAdd(p.final, m + 1) <= o.due) m++;   // 만기 뒤 기한까지 다시 맡길 수 있는 달 수
-      (p.final <= o.due ? o.items : o.late).push({ s, date: p.final, v, net: known ? Math.min(...pays) : v, known, months: m });
+      (p.final <= o.due ? o.items : o.late).push({ s, date: p.final, v, net: known ? Math.min(...pays) : v, known, months: m,
+        kind: p.unsure ? '모름' : p.rolling ? '회전식' : '만기형', roll: p.rolling && p.nextEv && p.nextEv.type === '회전' ? p.next : '' });   // roll = 다음 회전일. 회전식인데 비면 회전이 끝나 만기만 남은 것
     });
     [o.items, o.late].forEach(l => l.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     let cum = cash;

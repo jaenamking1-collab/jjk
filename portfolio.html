@@ -317,8 +317,8 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
     .sv-key span { padding:3px 0; border-radius:4px; }
     .sv-goal tr.sv-line td:not(:first-child):not(:last-child) { padding:0 8px; }
   }
-  .sv-goal td b { margin-left:6px; font-weight:800; } .sv-goal .sv-l td:nth-child(2) { min-width:150px; } .sv-over { color:#0f766e; font-weight:800; }
-  @media (max-width:1000px) { .sv-goal tr.sv-line td { padding:4px 8px; white-space:normal; } .sv-goal tr.sv-line b { white-space:nowrap; } .sv-goal tr.sv-line .sv-tog { text-align:left; word-break:keep-all; } }
+  .sv-goal td b { margin-left:6px; font-weight:800; } .sv-goal .sv-l td:nth-child(2) { min-width:150px; } .sv-goal .sv-l tr > :nth-child(3) { text-align:left; } .sv-over { color:#0f766e; font-weight:800; }
+  @media (max-width:1000px) { .sv-goal tr.sv-line td { padding:4px 8px; white-space:normal; } .sv-goal tr.sv-line b { white-space:nowrap; } .sv-goal tr.sv-line .sv-tog { text-align:left; word-break:keep-all; } .sv-goal .sv-l { min-width:0; } .sv-goal .sv-l th, .sv-goal .sv-l td { padding:0 8px; } .sv-goal .sv-l th { white-space:normal; word-break:keep-all; } .sv-goal .sv-l td:nth-child(2) { min-width:0; } }
   .sv-tog { display:inline-flex; align-items:center; gap:8px; padding:6px 0; border:0; background:transparent; color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
   .sv-tog::before { content:''; width:7px; height:7px; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(-45deg); transition:transform .15s ease-out; }
   .sv-tog[aria-expanded="true"]::before { transform:rotate(45deg); }
@@ -5181,21 +5181,23 @@ function svGoalsHTML(sum) {
     + (svGoalEdit === 'new' ? `<div style="margin-bottom:22px">${svGoalForm({ id:'new' })}</div>` : sum.goals.length ? '' : `<div class="sv-bar" style="margin-top:-12px;margin-bottom:22px"><button class="sv-link" onclick="svGoalForm1('new')">기한까지 모을 돈 추가</button></div>`);
 }
 function svGoalDetail(o) {
-  const g = o.g, r = o.reach, nm = s => svEsc(s.name || '이름 없음'), line = (d, n, v, c, m) => `<tr><td>${d}</td><td>${n}</td><td>${svWon(v)}</td><td>${c == null ? '' : svWon(c)}</td><td>${m || ''}</td></tr>`, bar = t => `<tr class="sv-from"><td colspan="5">${t}</td></tr>`;
+  const g = o.g, r = o.reach, nm = s => svEsc(s.name || '이름 없음'), line = (d, n, v, c, m, k, t) => `<tr><td>${d}</td><td>${n}</td><td>${k || ''}</td><td>${t || ''}</td><td>${svWon(v)}</td><td>${c == null ? '' : svWon(c)}</td><td>${m || ''}</td></tr>`, bar = t => `<tr class="sv-from"><td colspan="7">${t}</td></tr>`;
+  const one = (i, m) => line(i.date, nm(i.s), i.v, i.cum, m, i.kind, i.kind === '모름' ? '모름' : i.roll || '없음');
   const notes = [];
   if (o.ok) {
     if (o.moved) notes.push(`${o.date}이 ${/[토일]/.test(svDow(o.date)[0]) ? svDow(o.date) : '쉬는 날'}이라 ${o.due} ${svDow(o.due)} 만기까지만 넣었습니다.`);
     if (o.items.length) notes.push(`만기에 받을 세후 이자까지 더하면 <b>${svWon(o.net)}</b>입니다.${o.netMiss ? ' 이자를 모르는 예금은 원금만 넣었습니다.' : ''}`);
+    if (o.items.concat(o.late).some(i => i.kind === '회전식' && !i.roll)) notes.push("회전식인데 다음 회전일이 '없음'인 예금은 회전이 끝나 만기만 남았습니다.");
     if (o.unknown.length) notes.push(`<b>${o.unknown.map(nm).join(', ')}</b>: 만기일이나 원금을 몰라 넣지 않았습니다.`);
     notes.push(`만기된 돈을 다시 맡길 때는 ${o.due} 안에 끝나는 예금으로 넣어야 합니다. 종료한 예금의 돈을 그냥 두고 있으면 '고치기'의 따로 둔 현금에 적어 주세요.`);
   }
   const facts = !o.ok ? '' : `<span>${o.left < 0 ? '기한까지 다 모아도 모자랍니다' : !r.s ? '따로 둔 현금만으로 채웠습니다' : `다 모이는 날<b>${r.date}</b> (${nm(r.s)} 만기)`}</span>`;
   const rows = !o.ok ? '' : (o.cash ? line('지금', '따로 둔 현금', o.cash, o.cash) + (r && !r.s ? bar('여기까지면 필요한 돈이 다 모입니다') : '') : '')
-    + o.items.map(i => line(i.date, nm(i.s), i.v, i.cum, i.months ? i.months + '개월' : '') + (i.reach ? bar('여기까지면 필요한 돈이 다 모입니다') : '')).join('')
-    + (o.late.length ? bar('기한 뒤에 만기되어 넣지 않은 예금') + o.late.map(i => line(i.date, nm(i.s), i.v)).join('') : '');
+    + o.items.map(i => one(i, i.months ? i.months + '개월' : '') + (i.reach ? bar('여기까지면 필요한 돈이 다 모입니다') : '')).join('')
+    + (o.late.length ? bar('기한 뒤에 만기되어 넣지 않은 예금') + o.late.map(i => one(i)).join('') : '');
   return `<div class="sv-top"><div class="sv-facts">${facts}</div><div class="sv-btns"><button class="sv-mini" id="svge-${g.id}" aria-expanded="${svGoalEdit === g.id}" onclick="svGoalForm1('${g.id}')">${svGoalEdit === g.id ? '닫기' : '고치기'}</button><button class="sv-mini del" onclick="svGoalDel('${g.id}')">삭제</button></div></div>
     ${svGoalEdit === g.id ? svGoalForm(g) : ''}
-    ${rows ? `<table class="sv-l" style="margin-top:10px"><thead><tr><th>만기일</th><th>계좌</th><th>원금</th><th>모인 돈</th><th>기한까지 더 맡길 수 있는 기간</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${rows ? `<table class="sv-l" style="margin-top:10px"><thead><tr><th>만기일</th><th>계좌</th><th>종류</th><th>다음 회전일</th><th>원금</th><th>모인 돈</th><th>기한까지 더 맡길 수 있는 기간</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
     ${notes.length ? `<div class="sv-hint">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}`;
 }
 function svGoalForm(g) {

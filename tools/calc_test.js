@@ -218,6 +218,8 @@ if (process.argv.includes('--update')) {
     eq([ids(o.items), o.unknown.map(s => s.id), o.sum, o.left, o.items[0].cum], [['전날'], ['모름', '원금없음', '회전만'], 1000000, 100000, 1600000], '목표 현금·만기일 모름·종료');
     o = goal({ cash:1500000 }, []); eq([o.reach.date, o.reach.s, o.left], ['', null, 0], '현금만으로 채움');
     o = goal({}, [F('회전식', '2028-06-10', { kind:'회전식', tax_when:'회전 때' })]); eq([o.items.length, ids(o.late)], [0, ['회전식']], '회전식은 회전일이 아니라 최종 만기');
+    o = goal({}, [F('회전', '2028-06-10', { kind:'회전식' }), F('끝물', '2027-01-04', { kind:'회전식' }), F('만기', '2027-01-05'), F('모름', '2027-01-06', { kind:'' })]);
+    eq(o.items.concat(o.late).map(i => [i.s.id, i.kind, i.roll]), [['끝물', '회전식', ''], ['만기', '만기형', ''], ['모름', '모름', ''], ['회전', '회전식', '2027-06-10']], '목표 표의 종류·다음 회전일');
     // 세금을 회전 때 떼든 만기에 몰아 떼든, 통장으로 받든 만기에 받을 돈이 맞다
     const run = q => { const x = goal({ date:'2028-12-29' }, [F('r', '2028-06-10', { kind:'회전식', mat_amount:'', ...q })]), v = x.items[0].net, y = S.plan(F('r', '2028-06-10', { kind:'회전식', mat_amount:'', ...q }), [], T, '2029-12-31'); return [v, y]; };
     let [v, y] = run({ tax_when:'회전 때' }); eq(v, 1000000 + y.events.reduce((a, e) => a + e.net, 0), '만기 세후 · 회전 때');
