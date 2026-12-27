@@ -196,6 +196,19 @@ if (process.argv.includes('--update')) {
   eq(tabs['은경저축'].rows[1].slice(0, 14), old[1].concat(['회전식', 12]), '보낸 칸만 고친다');
   const r1 = srv.saveSavingRoll({ saving_id:'11', date:'2026-06-10', type:'회전', gross:30415, tax:4670, state:'확인' });
   eq(srv.saveSavingRoll({ saving_id:'11', date:'2026-06-10', type:'회전', gross:30415, tax:4670, state:'확인' }).id, r1.id, '두 번 눌러도 한 줄');
+  // 실제 들어온 날(2026-12-27): 열 번째 칸. 새 칸을 모르는 옛 화면이 저장해도 지워지지 않는다. ''를 보내면 지운다
+  const paid = () => srv.getSavingsAll().rolls.find(r => r.id === r1.id).paid_date, one = { id:r1.id, saving_id:'11', date:'2026-06-10', type:'회전', gross:30415, tax:4670, state:'확인' };
+  eq(paid(), '', '들어온 날은 비어 시작한다');
+  srv.saveSavingRoll({ ...one, paid_date:'2026-06-09' }); eq(paid(), '2026-06-09', '들어온 날 저장');
+  srv.saveSavingRoll(one); eq(paid(), '2026-06-09', '옛 화면이 저장해도 들어온 날이 남는다');
+  eq(!!srv.saveSavingRoll({ ...one, paid_date:'6월' }).error, true, '들어온 날 모양 확인');
+  srv.saveSavingRoll({ ...one, paid_date:'' }); eq(paid(), '', '들어온 날 지우기');
+  // 이미 있는 9칸 탭: 사본을 남기고 오른쪽에 머리글만 붙는다
+  const nine = [['id','예금id','날짜','구분','적용금리','세전이자','세금','상태','적은날'], ['r1','11','2026-06-10','회전',3,30415,4670,'확인','x']], keepRolls = tabs['은경저축회전'];
+  tabs['은경저축회전'] = sheet(nine.map(r => r.slice()));
+  eq([srv.getSavingsAll().rolls[0].paid_date, tabs['은경저축회전'].rows[0][9], tabs['은경저축회전'].rows[1]], ['', '들어온날', nine[1]], '옛 회전 탭에 칸 더하기');
+  eq(Object.keys(tabs).filter(n => n.startsWith('은경저축회전_사본_')).map(n => tabs[n].rows), [nine], '회전 탭 사본');
+  srv.getSavingsAll(); tabs['은경저축회전'] = keepRolls;
   srv.orderSavings(['22', '11']);
   let all = srv.getSavingsAll();
   eq([all.savings.map(s => s.id + s.name), all.rolls.map(r => r.saving_id)], [['22나', '11가'], ['11']], '순서 바꾼 뒤 기록 주인');

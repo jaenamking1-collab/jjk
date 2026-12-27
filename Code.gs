@@ -659,7 +659,18 @@ function _svTab(name, head) {
   if (!sheet) { sheet = ss.insertSheet(name); sheet.appendRow(head); }
   return sheet;
 }
-function _svRollSheet() { return _svTab('은경저축회전', ['id','예금id','날짜','구분','적용금리','세전이자','세금','상태','적은날']); }
+// 들어온날 = 이자가 실제로 들어와 과세된 날. 비어 있으면 회전일(날짜)과 같다. 연도 합산만 이 날을 쓰고 회차·알림은 '날짜'를 쓴다(2026-12-27)
+const SV_ROLL_HEAD = ['id','예금id','날짜','구분','적용금리','세전이자','세금','상태','적은날','들어온날'];
+function _svRollSheet() {
+  const sheet = _svTab('은경저축회전', SV_ROLL_HEAD), n = SV_ROLL_HEAD.length;
+  if (sheet.getRange(1, n).getValue() !== SV_ROLL_HEAD[n - 1]) {   // 9칸이던 탭: 사본을 남기고 맨 오른쪽에만 더한다
+    const ss = SpreadsheetApp.openById(SHEET_ID), bak = '은경저축회전_사본_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
+    if (!ss.getSheetByName(bak)) sheet.copyTo(ss).setName(bak);
+    if (sheet.getMaxColumns() < n) sheet.insertColumnsAfter(sheet.getMaxColumns(), n - sheet.getMaxColumns());
+    sheet.getRange(1, n).setValue(SV_ROLL_HEAD[n - 1]);
+  }
+  return sheet;
+}
 function _svDivSheet() { return _svTab('연도별과세배당', ['연도','금액','상태','메모']); }
 // 시트에서 손으로 고친 날짜 칸은 Date 로 온다 → 화면이 쓰는 'yyyy-MM-dd' 로 맞춘다
 function _svStr(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : v == null ? '' : v; }
@@ -681,7 +692,7 @@ function _svAll() {
 }
 function _svRolls() {
   return _svRollSheet().getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({
-    id: String(r[0]), saving_id: String(r[1]), date: _svStr(r[2]), type: r[3], rate: r[4], gross: r[5], tax: r[6], state: r[7]
+    id: String(r[0]), saving_id: String(r[1]), date: _svStr(r[2]), type: r[3], rate: r[4], gross: r[5], tax: r[6], state: r[7], paid_date: _svStr(r[9])
   }));
 }
 // 옛 화면용(배열) — 종료한 예금은 뺀다
@@ -747,6 +758,7 @@ function deleteSaving(id) {
 function _svPutRoll(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))) return { error: '날짜를 확인해 주세요.' };
   if (['회전', '만기', '해지'].indexOf(d.type) < 0 || ['확인', '추정'].indexOf(d.state) < 0) return { error: '구분·상태를 확인해 주세요.' };
+  if (d.paid_date && !/^\d{4}-\d{2}-\d{2}$/.test(String(d.paid_date))) return { error: '들어온 날을 확인해 주세요.' };
   if (!_svRowOf(getSavingsSheet(), d.saving_id)) return { error: '그 예금을 찾지 못했습니다. 새로고침해 주세요.' };
   const sheet = _svRollSheet(), rows = sheet.getDataRange().getValues();
   let at = 0;
@@ -754,9 +766,9 @@ function _svPutRoll(d) {
     if (d.id ? String(rows[i][0]) === String(d.id) : String(rows[i][1]) === String(d.saving_id) && _svStr(rows[i][2]) === d.date) { at = i + 1; break; }
   }
   const id = at ? String(rows[at - 1][0]) : 'r' + new Date().getTime() + Math.floor(Math.random() * 1000);
-  const n = v => v == null ? '' : v;
-  sheet.getRange(at || sheet.getLastRow() + 1, 1, 1, 9)
-    .setValues([[id, "'" + d.saving_id, "'" + d.date, d.type, n(d.rate), n(d.gross), n(d.tax), d.state, new Date().toISOString()]]);
+  const n = v => v == null ? '' : v, paid = 'paid_date' in d ? d.paid_date : at ? _svStr(rows[at - 1][9]) : '';   // 안 보낸 화면은 적어 둔 날을 지우지 않는다
+  sheet.getRange(at || sheet.getLastRow() + 1, 1, 1, SV_ROLL_HEAD.length)
+    .setValues([[id, "'" + d.saving_id, "'" + d.date, d.type, n(d.rate), n(d.gross), n(d.tax), d.state, new Date().toISOString(), paid ? "'" + paid : '']]);
   return { success: true, id: id };
 }
 function saveSavingRoll(d) { return _svLock(function() { return _svPutRoll(d); }); }
@@ -978,7 +990,7 @@ function importSavings(arg) {
 function _diagSavings() {
   const a = getSavingsAll(), cnt = (l, k) => JSON.stringify(l.reduce((o, x) => { o[x[k] || '빈칸'] = (o[x[k] || '빈칸'] || 0) + 1; return o; }, {}));
   console.log('예금 ' + a.savings.length + ' 종류 ' + cnt(a.savings, 'kind') + ' 상태 ' + cnt(a.savings, 'status'));
-  console.log('기록 ' + a.rolls.length + ' 구분 ' + cnt(a.rolls, 'type') + ' 상태 ' + cnt(a.rolls, 'state') + ' · 주인 없는 기록 ' + a.rolls.filter(r => !a.savings.some(s => s.id === r.saving_id)).length + ' · 배당 ' + a.divs.length + '해');
+  console.log('기록 ' + a.rolls.length + ' 구분 ' + cnt(a.rolls, 'type') + ' 상태 ' + cnt(a.rolls, 'state') + ' · 들어온날 적은 기록 ' + a.rolls.filter(r => r.paid_date).length + ' · 주인 없는 기록 ' + a.rolls.filter(r => !a.savings.some(s => s.id === r.saving_id)).length + ' · 배당 ' + a.divs.length + '해');
   const ss = SpreadsheetApp.openById(SHEET_ID), bak = ss.getSheets().filter(s => s.getName().indexOf('은경저축_사본_') === 0)[0];
   if (bak) {
     const now = {}; let same = 0; const diff = [];
