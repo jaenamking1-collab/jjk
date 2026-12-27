@@ -78,6 +78,7 @@ function _unauthorized() {
 // ⚠️ resetAllTriggers 는 여기서 도는지 **확인되지 않았다.** 트리거 설치는 스코프 재승인이
 //    필요할 수 있어 실패할 수 있다. 실패하면 종전대로 편집기에서 ▶ 눌러야 한다.
 const MAINT_ALLOW = [
+  '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind'
@@ -7525,6 +7526,36 @@ function _exaoneKeyOnce() {
     sendKakaoMemo('⏰ 엑사원 API 키가 ' + exp.slice(5).replace('-', '/') + '에 만료돼요. 새로 발급받아 DB 시트 config 탭에 exaone_key 줄로 넣어 주세요(분배 공지 대체 읽기용).');
   }
 }
+// 만료되는 토큰 알림(2026-12-27): 깃허브 만료 메일은 '[jjk 알림]' 제목이 아니라 텔레그램·듀엣에 안 떠서
+// video-merge-release 가 끊긴 뒤에야 알았다. 만료일을 속성 TOKEN_EXP 에 두고 7·3·1일 전과 만료 때 한 번씩 알린다.
+// 토큰을 새로 만들면: maint _tokenExpSet (arg = 이름|yyyy-MM-dd|끊기면 안 되는 일). 날짜를 비우면 목록에서 뺀다. 값(토큰)은 넣지 않는다.
+function _tokenExpSet(arg) {
+  const a = String(arg || '').split('|').map(x => x.trim()), pr = PropertiesService.getScriptProperties();
+  if (!a[0] || (a[1] && !/^\d{4}-\d{2}-\d{2}$/.test(a[1]))) { console.log('형식: 이름|yyyy-MM-dd|설명'); return; }
+  const all = JSON.parse(pr.getProperty('TOKEN_EXP') || '{}');
+  if (a[1]) all[a[0]] = { exp: a[1], note: a[2] || '' }; else delete all[a[0]];
+  pr.setProperty('TOKEN_EXP', JSON.stringify(all));
+  console.log('만료 알림 목록: ' + (Object.keys(all).map(k => k + ' ' + all[k].exp).join(' · ') || '없음'));
+}
+function _tokenExpStage(exp, today) {   // 남은 날 → 알릴 단계(7·3·1, 0 = 만료일부터). 아직이면 null
+  const left = Math.round((new Date(exp + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+  return { left: left, stage: left <= 0 ? 0 : left <= 1 ? 1 : left <= 3 ? 3 : left <= 7 ? 7 : null };
+}
+function _tokenExpCheck() {
+  const pr = PropertiesService.getScriptProperties(), all = JSON.parse(pr.getProperty('TOKEN_EXP') || '{}'), now = new Date();
+  const h = +Utilities.formatDate(now, 'Asia/Seoul', 'H'), today = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
+  if (h < 8 || h > 22) return;
+  Object.keys(all).forEach(k => {
+    const t = all[k], r = _tokenExpStage(t.exp, today), mark = t.exp + ':' + r.stage;
+    if (r.stage === null || t.warned === mark) return;
+    t.warned = mark;
+    pr.setProperty('TOKEN_EXP', JSON.stringify(all));   // 먼저 적는다 — 5분마다 도는 함수라 겹쳐 보내지 않게
+    const d = t.exp.slice(5).replace('-', '/');
+    sendKakaoMemo('🔑 토큰 ' + (r.left < 0 ? '만료됨(' + d + ')' : r.left === 0 ? '오늘 만료(' + d + ')' : r.left + '일 뒤 만료(' + d + ')') + ': ' + k
+      + (t.note ? '\n끊기면: ' + t.note : '') + '\n다시 발급: https://github.com/settings/personal-access-tokens');
+    console.log('토큰 만료 알림 보냄: ' + k + ' ' + mark);
+  });
+}
 // 2026-12-10 사용자 결정: 엑사원 그만 씀(30일마다 키 재발급이 사람 몫인데 실제로 대신 읽은 적 없음). 키를 지우면
 // 만료 알림도 안 오고 _exaoneDistCached 는 'EXAONE_KEY 없음' 으로 조용히 건너뛴다. 다시 쓰려면 config 탭에 exaone_key 줄.
 function _exaoneKeyDrop() {
@@ -8140,6 +8171,7 @@ function keepWarm() {
   try { _telegramTestOnce(); } catch (e) { console.log('_telegramTestOnce 실패 — ' + e); }
   try { _molitKeyOnce(); } catch (e) { console.log('_molitKeyOnce 실패 — ' + e); }
   try { _exaoneKeyOnce(); } catch (e) { console.log('_exaoneKeyOnce 실패 — ' + e); }
+  try { _tokenExpCheck(); } catch (e) { console.log('_tokenExpCheck 실패 — ' + e); }
   try { _tigerAiFill(); } catch (e) { console.log('_tigerAiFill 실패 — ' + e); }
   try { _aptGeoOnce(); } catch (e) { _fixLog('단지 좌표 채우기 실패 — ' + e); }
   try { _aptStaleCheck(); } catch (e) { console.log('_aptStaleCheck 실패 — ' + e); }
