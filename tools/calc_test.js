@@ -133,7 +133,7 @@ if (process.argv.includes('--update')) {
   p = plan({ tax_when:'모름' }); eq([p.years[2026].lo, p.years[2026].hi, p.taxUnknown], [0, 30415, true], '모름은 범위');
   const rec = { id:'r1', saving_id:'s1', date:'2026-06-11', type:'회전', rate:4, gross:31000, tax:4760, state:'확인' };
   p = plan({ tax_when:'모름' }, [rec]);
-  eq([p.years[2026], p.taxUnknown, p.due.length, p.events[1].before, p.events[1].rate], [{ lo:31000, hi:31000, open:0 }, false, 0, 1026240, 4], '확인 기록이 우선·새 금리');
+  eq([p.years[2026], p.taxUnknown, p.due.length, p.events[1].before, p.events[1].rate], [{ lo:31000, hi:31000, doneLo:31000, doneHi:31000, restLo:0, restHi:0, open:0 }, false, 0, 1026240, 4], '확인 기록이 우선·새 금리');
   p = plan({ tax_when:'모름' }, [{ ...rec, tax:0 }]); eq([p.years[2026].hi, p.events[1].before], [0, 1031000], '세금 안 뗀 기록');
   // 회전식의 지금 금리: 첫 기록 전은 '지금금리' 칸, 그 뒤는 마지막 회전에서 정해진 금리. 이자에서 이율을 되짚는다
   p = plan({ now_rate:2, mat_date:'2027-06-10' }, [], '2026-02-01'); eq([p.rateNow, p.events[0].gross], [2, S.interest(1000000, 2, 12, 0)], '지금 금리');
@@ -165,9 +165,39 @@ if (process.argv.includes('--update')) {
   // 순서를 바꿔도 기록은 자기 예금에 남고, 합계는 그대로. 과세 배당을 더해 2천만 원과 견준다
   const two = [{ ...base }, { ...base, id:'s2', principal:2000000 }], divs = [{ year:2026, amount:19960000, state:'추정' }];
   const a = S.summary(two, [rec], divs, T), b = S.summary([two[1], two[0]], [rec], divs, T);
-  eq(a.years, b.years, '순서 바꾸기'); eq(b.plans[1].p.years[2026].hi, 31000, '순서 바꾼 뒤 기록');
+  const noItems = m => m.years.map(({ items, ...o }) => [o, items.length]);
+  eq(noItems(a), noItems(b), '순서 바꾸기'); eq(b.plans[1].p.years[2026].hi, 31000, '순서 바꾼 뒤 기록');
   eq([a.years[0].lo, a.years[0].over, a.years[0].leftLo], [31000 + S.interest(2000000, 3, 12, 0), 2, 20000000 - 19960000 - a.years[0].lo], '2천만 원 초과');
   eq(S.summary([{ id:'x', name:'빈', mat_date:'0000-00-00', status:'보유' }], [], [], T).missing.length, 1, '자료 없는 예금 알림');
+
+  // ── 연도별 합산(2026-12-27): 실제 들어온 날(없으면 회전일)이 든 해에 세전으로 센다 ──
+  // 어떤 자료든 연도 합계 = 목록 누적의 마지막 값, 이미 + 앞으로 = 합계(범위가 아닐 때)
+  const sumOf = (list, recs, t, dv) => S.summary(list, recs || [], dv || [], t || T), yOf = (m, y) => m.years.concat(m.more).find(o => o.year === y);
+  const check = (m, w) => { m.years.concat(m.more).forEach(o => { const z = o.items[o.items.length - 1] || { cumLo:0, cumHi:0 }; eq([z.cumLo, z.cumHi], [o.lo, o.hi], w + ' ' + o.year + ' 누적 끝');
+    if (o.items.every(i => i.lo === i.hi)) eq(o.doneLo + o.restLo, o.lo, w + ' ' + o.year + ' 이미+앞으로');
+    if (o.items.some((i, k) => k && i.date < o.items[k - 1].date)) bad('저축 목록이 날짜순이 아니다 ' + w); }); return m; };
+  const J = { ...base, int_pay:'통장으로 받음', mat_date:'2028-01-02', created_at:'2026-02-01T00:00:00Z' };   // 해마다 1/2 회전, 이자는 통장
+  let m = check(sumOf([J]), '1/2 회전'); eq([yOf(m, 2026).hi, yOf(m, 2027).hi, yOf(m, 2028).hi], [0, 30415, 30415], '1/2 회전은 새해에');
+  const jr = { id:'j', saving_id:'s1', date:'2027-01-02', type:'회전', rate:'', gross:'', tax:'', state:'추정' };
+  m = check(sumOf([J], [{ ...jr, paid_date:'2026-12-31' }]), '연말 입금'); eq([yOf(m, 2026).hi, yOf(m, 2027).hi, m.plans[0].p.next], [30415, 0, '2027-01-02'], '들어온 날이 전년이면 전년에, 다음 회전일은 그대로');
+  m = check(sumOf([J], [{ ...jr, paid_date:'' }]), '빈 날'); eq([yOf(m, 2026).hi, yOf(m, 2027).hi], [0, 30415], '비어 있으면 회전일');
+  m = check(sumOf([J], [{ ...jr, date:'2026-01-02', gross:31000, tax:4760, rate:3, state:'확인', paid_date:'2025-12-31' }]), '지난해 입금');
+  eq([yOf(m, 2025).hi, yOf(m, 2026).hi, yOf(m, 2027).hi, m.plans[0].p.rateNow, m.years.map(o => o.year)], [31000, 0, 30415, 3, [2026, 2027]], '전년에 들어온 확인분은 전년에만');
+  const D = { ...base, mat_date:'2027-12-30', int_pay:'통장으로 받음', created_at:'2026-02-01T00:00:00Z' };
+  m = check(sumOf([D]), '12/30 회전'); eq([yOf(m, 2026).hi, yOf(m, 2026).doneHi, yOf(m, 2026).restHi, yOf(m, 2027).hi], [30415, 0, 30415, 30415], '12/30 은 그해, 아직이면 앞으로');
+  m = check(sumOf([D], [], '2026-12-30'), '당일'); eq([yOf(m, 2026).doneHi, yOf(m, 2026).restHi], [30415, 0], '당일부터 이미 과세');
+  // 회전일 전에 먼저 들어온 이자: 들어온 날부터 확인할 수 있고, 확인하면 다음 회차로 넘어간다
+  m = sumOf([J], [{ ...jr, paid_date:'2026-12-31' }], '2026-12-31'); eq([m.plans[0].p.due.length, yOf(m, 2026).doneHi], [1, 30415], '먼저 들어오면 확인 대상');
+  m = check(sumOf([J], [{ ...jr, paid_date:'2026-12-31', gross:30415, tax:4670, rate:4, state:'확인' }], '2026-12-31'), '먼저 확인'); eq([m.plans[0].p.due.length, m.plans[0].p.next, m.plans[0].p.rateNow], [0, '2028-01-02', 4], '먼저 확인하면 다음 회차');
+  // 만기 일괄 과세: 회전 해에는 0, 만기 해에 전부
+  m = check(sumOf([{ ...base, tax_when:'해지 때' }]), '만기 일괄'); eq([yOf(m, 2026).hi, yOf(m, 2027).hi, yOf(m, 2028).hi, yOf(m, 2028).items.length], [0, 0, m.plans[0].p.events.reduce((a, e) => a + e.gross, 0), 1], '만기 해에 한꺼번에');
+  // 모름은 두 가정의 누적을 따로 세어 범위로. 종류 모름·만기형·종료와 섞어도 누적 끝 = 합계
+  m = check(sumOf([{ ...base, tax_when:'모름' }, { ...D, id:'s2' }, { ...base, id:'s3', kind:'', mat_amount:1080000 }, { ...base, id:'s4', kind:'만기형', mat_date:'2027-03-01', mat_amount:1025745 },
+    { ...base, id:'s5', status:'종료', end_date:'2026-09-01' }], [{ id:'z', saving_id:'s5', date:'2026-09-01', type:'해지', gross:5000, tax:760, state:'확인' }], T, [{ year:2026, amount:1000, state:'확인' }]), '섞음');
+  eq([yOf(m, 2026).lo, yOf(m, 2026).hi, yOf(m, 2026).sumHi, yOf(m, 2026).leftLo], [30415 * 2 + 5000, 30415 * 4 + 5000, 30415 * 4 + 6000, 20000000 - 30415 * 4 - 6000], '모름은 범위');
+  eq(m.more.map(o => o.year), [2028], '최종 만기까지의 해는 따로 볼 수 있다');
+  eq(sumOf([D], [], '2027-02-01', [{ year:2026, amount:1, state:'추정' }]).years.map(o => o.year), [2026, 2027, 2028], '1~5월에는 지난해도 위에 보인다');
+  for (let i = 0; i < 12; i++) check(sumOf([{ ...base, tax_when:'모름', roll_months:1 + i, mat_date:'2027-' + String(i + 1).padStart(2, '0') + '-28' }, { ...J, id:'s2' }], [{ ...jr, saving_id:'s2', paid_date:'2026-12-31' }]), '주기 ' + (i + 1));
 
   // Code.gs 의 회전일 계산(알림용)이 여기와 같은가 + 서버 저장 함수(가짜 시트)
   const gs = fs.readFileSync(path.join(root, 'Code.gs'), 'utf8'), cut = (x, y) => gs.slice(gs.indexOf(x), gs.indexOf(y));
