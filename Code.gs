@@ -859,6 +859,7 @@ function _matAlertBody(s, days, bucket) {
     '계좌: ' + (s.name || '-'),
     '원금: ' + won(s.principal),
     '만기일: ' + (s.mat_date || '-')];
+  if (String(s.kind).indexOf('회전식') === 0) return lines.concat('지금 이율과 받을 이자는 앱의 은경 저축에서 확인해 주세요.').join('\n');   // 회전식의 만기이율·만기금액은 가입 때 값이라 안 맞는다
   if (s.mat_rate)   lines.push('만기이율: ' + s.mat_rate + '%');
   if (s.mat_amount) lines.push('만기시 금액: ' + won(s.mat_amount));
   return lines.join('\n');

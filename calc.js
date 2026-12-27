@@ -335,7 +335,8 @@ const Calc = (() => {
   }
   // 받은 이자 → 연 이율(월복리는 달마다, 단리는 그대로). 세후 금액만 알 때 금리를 되짚어 보여 준다
   const svRateOf = (p, gross, months, simple) => p > 0 && gross > 0 && months > 0 ? (simple ? gross / p / months * 12 : (Math.pow(1 + gross / p, 1 / months) - 1) * 12) * 100 : null;
-  const svRate0 = s => svRolling(s) && svN(s.now_rate) != null ? svN(s.now_rate) : svN(s.mat_rate);   // 첫 회전 기록 전까지의 금리
+  // 첫 회전 기록 전까지의 금리. 회전식은 회전마다 금리가 바뀌므로 가입 때 적은 만기이율·만기금액을 쓰지 않는다(2026-12-27 사용자)
+  const svRate0 = s => svN(svRolling(s) ? s.now_rate : s.mat_rate);
   // 회전 기록이 예정일과 며칠 어긋나도(휴일) 같은 회차로 본다
   const svTol = roll => Math.min(46, Math.floor(roll * 30 / 2) - 1);
   const svRolling = s => String(s.kind || '').indexOf('회전식') === 0;
@@ -439,12 +440,15 @@ const Calc = (() => {
     const events = runs[0] || [], rollEv = svRolling(s) ? events.filter(e => e.type === '회전' && e.date >= today && e.state !== '확인')[0] : null;
     const finalDate = s.final_state === '미확인' && svRolling(s) ? '' : mat;
     const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : finalDate && finalDate >= today ? finalDate : '';
+    const due = ended ? [] : events.filter(e => e.date <= today && e.state !== '확인');
+    const nextEv = next ? rollEv || events.filter(e => e.type !== '회전').pop() : null;   // 다음 회전일(마지막 회차면 만기)에 받을 이자
     const gone = events.filter(e => e.type === '회전' && e.date <= today).pop();   // 지금 금리 = 마지막으로 지난 회전에서 정해진 금리
     return {
       rateNow: gone ? gone.newRate : svRate0(s), rateRec: gone && gone.rec ? gone.rec : null,
       rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
       events, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
-      due: ended ? [] : events.filter(e => e.date <= today && e.state !== '확인'),
+      due, nextNet: nextEv ? nextEv.net : null,
+      sortDate: (due[0] || {}).date || next || '9999',   // 회전일 가까운 순(확인이 밀린 것이 맨 위)
       missing: !events.length || events.some(e => e.gross == null),   // 이자를 계산할 자료가 모자란다
     };
   }

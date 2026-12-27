@@ -119,7 +119,7 @@ if (process.argv.includes('--update')) {
   // 기본식: 월복리 3% 1년 = 30,415원, 소득세 4,250 + 지방세 420(각각 10원 미만 버림)
   eq([S.interest(1000000, 3, 12, 0), S.tax(30415), S.gross(30415 - 4670), S.interest(1000000, 3, 12, 0, true)], [30415, 4670, 30415, 30000], '이자·세금');
   for (let g = 1; g < 60000; g += 7) if (Math.abs(S.gross(g - S.tax(g)) - g) > 20) { bad('세후 → 세전 되짚기가 어긋난다 ' + g); break; }
-  const T = '2026-12-27', U = '2027-12-31', base = { id:'s1', principal:1000000, mat_rate:3, mat_date:'2028-06-10', created_at:'2026-01-05T00:00:00Z', kind:'회전식', roll_months:12, tax_when:'회전 때', status:'보유' };
+  const T = '2026-12-27', U = '2027-12-31', base = { id:'s1', principal:1000000, mat_rate:3, now_rate:3, mat_date:'2028-06-10', created_at:'2026-01-05T00:00:00Z', kind:'회전식', roll_months:12, tax_when:'회전 때', status:'보유' };
   const plan = (o, recs, t) => S.plan({ ...base, ...o }, recs || [], t || T, U), ev = p => p.events.map(e => e.date + e.type + (e.taxable || 0));
   // 회전 때 과세: 세후로 굴러간다. 가입일이 없으면 만기에서 거꾸로 — 적은 날(1/5) 바로 앞 회전일부터
   let p = plan({});
@@ -139,6 +139,13 @@ if (process.argv.includes('--update')) {
   p = plan({ now_rate:2, mat_date:'2027-06-10' }, [], '2026-02-01'); eq([p.rateNow, p.events[0].gross], [2, S.interest(1000000, 2, 12, 0)], '지금 금리');
   p = plan({ now_rate:2 }, [rec]); eq([p.rateNow, p.rateRec.id, p.events[1].rate], [4, 'r1', 4], '회전 뒤 지금 금리');
   eq(+S.rateOf(1000000, 30415, 12).toFixed(2), 3, '이율 역산');
+  // 회전식은 옛 만기이율·만기금액을 쓰지 않는다. 구간 이율이 없으면 자료 부족으로 알린다
+  eq(plan({ mat_rate:9, mat_amount:9999999 }).events, plan({}).events, '회전식은 만기이율·만기금액을 안 쓴다');
+  p = plan({ now_rate:'' }); eq([p.rateNow, p.missing, p.nextNet], [null, true, null], '회전식 이율 없음');
+  // 다음 회전일에 받을 세후 이자, 가까운 순(확인이 밀린 것이 먼저)
+  p = plan({}, [{ ...rec, gross:30415, tax:4670, rate:4 }]); let g4 = S.interest(1025745, 4, 12, 0); eq([p.nextNet, p.sortDate], [g4 - S.tax(g4), '2027-06-10'], '다음 회전일 이자');
+  p = plan({ mat_date:'2027-06-10' }, [{ ...rec, gross:30415, tax:4670 }]); eq([p.next, p.final, p.nextNet], ['2027-06-10', '2027-06-10', g4 - S.tax(g4)], '마지막 회차 이자');
+  eq(plan({}).sortDate, '2026-06-10', '확인 밀린 것이 먼저');
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');
   // 최종 만기를 모르면 계속 회전한다

@@ -198,7 +198,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=11"></script>
+<script src="calc.js?v=12"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -1032,7 +1032,7 @@ function plChartHtml() {
 
 // ── 은경 저축 ─────────────────────────────────────────
 // PC(portfolio.html 은경 저축)와 같은 값이다 — 계산은 calc.js(Calc.savings) 한 곳. 폰은 보기와 [확인]만, 나머지 수정은 PC.
-let savings = null, svBusy = false, svEndOpen = false;
+let savings = null, svBusy = false, svEndOpen = false, svNear = localStorage.getItem('svSort') !== 'mine';
 async function loadSavings() {
   try { const r = await api({ action:'getSavingsAll' }); savings = r && Array.isArray(r.savings) ? { list:r.savings, rolls:r.rolls || [], divs:r.divs || [] } : false; }
   catch (e) { savings = false; }   // false = 못 받음(빈 목록과 구분)
@@ -1099,7 +1099,7 @@ function viewSavings() {
   const row = ({ s, p }) => {
     const id = 'sv-' + s.id, warn = 'color:#b45309;font-weight:700', end = p.ended ? p.events[p.events.length - 1] : null;
     const show = p.ended ? null : svLeft(p.rolling ? p.next : p.final);
-    const big = !p.ended && p.rolling && show ? `<span style="display:block;font-size:14px;font-weight:800;white-space:nowrap;color:${show.color}">다음 회전 ${p.next}<small style="display:block;font-size:12px">${show.text}</small></span>` : '';
+    const big = !p.ended && p.rolling && show ? `<span style="display:block;font-size:14px;font-weight:800;white-space:nowrap;color:${show.color}">다음 회전 ${p.next}<small style="display:block;font-size:12px">${show.text}${p.nextNet == null ? '' : ` · 이자 ${won(p.nextNet)}`}</small></span>` : '';
     const sub = p.ended ? `<span class="muted" style="color:var(--text)">${end ? end.date + ' ' + end.type : '종료'}</span>`
       : p.due.length ? `<span class="muted" style="color:#b42318;font-weight:700">${p.due[0].type} 확인 필요 · ${p.due[0].date}</span>`
       : p.unsure ? `<span class="muted" style="${warn}">${p.missing ? '금리·날짜가 비어 있음' : '회전식인지 확인 필요'}</span>`
@@ -1111,11 +1111,13 @@ function viewSavings() {
       </button>
       ${open[id] ? `<div class="detail">${svDueHtml(s, p)}<dl>
         ${p.rolling && !p.ended ? `<dt>다음 회전일</dt><dd>${dt(p.next, p.next && p.next === p.final ? '만기와 같은 날 · ' : '')}</dd>
-        <dt>최종 만기</dt><dd>${p.finalUnknown ? `<span style="${warn}">확인 필요</span>` : dt(p.final)}</dd>` : `<dt>${p.ended ? '원래 만기일' : '만기일'}</dt><dd>${p.ended ? p.final || '-' : dt(p.final)}</dd>`}
+        <dt>최종 만기</dt><dd>${p.finalUnknown ? `<span style="${warn}">확인 필요</span>` : dt(p.final)}</dd>
+        <dt>지금 이율</dt><dd>${p.rateNow != null ? p.rateNow + '% (다음 회전일까지)' : `<span style="${warn}">PC에서 적어 주세요</span>`}</dd>
+        <dt>다음 회전일 이자</dt><dd>${p.nextNet == null ? `<span style="${warn}">자료 부족</span>` : won(p.nextNet)} <span style="font-family:inherit">세후·예상${p.taxUnknown ? '(세금 떼면)' : ''}</span></dd>` : `<dt>${p.ended ? '원래 만기일' : '만기일'}</dt><dd>${p.ended ? p.final || '-' : dt(p.final)}</dd>`}
         ${s.join_date ? `<dt>가입일</dt><dd>${esc(s.join_date)}</dd>` : ''}
         <dt>올해(${y0}) 이자</dt><dd>${yr(p, y0)}</dd>
         <dt>내년(${y0 + 1}) 이자</dt><dd>${yr(p, y0 + 1)}</dd>
-        ${s.mat_amount ? `<dt>만기금액(세후)</dt><dd>${won(Calc.savings.num(s.mat_amount))}</dd>` : ''}
+        ${s.mat_amount && !p.rolling ? `<dt>만기금액(세후)</dt><dd>${won(Calc.savings.num(s.mat_amount))}</dd>` : ''}
         ${s.memo ? `<dt>비고</dt><dd style="font-family:inherit;text-align:left">${esc(s.memo)}</dd>` : ''}
       </dl>${p.unsure || !p.events.length ? '' : `<table class="sv-rec"><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th></th></tr>${p.events.map(e => { const g = e.type === '회전' ? e.gross : e.taxable;
         return `<tr><td>${e.date}</td><td>${e.type}</td><td>${g == null ? '-' : won(g)}</td><td>${e.tax ? won(e.tax) : e.taxable === 0 ? '해지 때' : '-'}</td><td>${svState(e.state !== '확인')}</td></tr>`; }).join('')}</table>`}</div>` : ''}`;
@@ -1123,9 +1125,11 @@ function viewSavings() {
   const groups = [['회전식', '#4f46e5', p => !p.ended && p.rolling], ['만기형', '#0f766e', p => !p.ended && !p.rolling && !p.unsure], ['종류 확인 필요', '#b45309', p => !p.ended && p.unsure], ['종료한 예금', '#7c3aed', p => p.ended]].map(([t, color, f]) => {
     const list = sum.plans.filter(x => f(x.p)), end = t === '종료한 예금', hide = end && !svEndOpen;
     if (!list.length) return '';
+    const roll = t === '회전식';
+    if (roll && svNear) list.sort((a, b) => a.p.sortDate < b.p.sortDate ? -1 : a.p.sortDate > b.p.sortDate ? 1 : 0);
     return `<div class="card"><div class="card-hd" style="background:${color}"${end ? ' onclick="svEndOpen=!svEndOpen;render()"' : ''}>${end ? (hide ? '▶ ' : '▼ ') : ''}${t} ${list.length}개
         <span style="float:right;font-family:var(--mono)">${won(list.reduce((a, x) => a + (Calc.savings.num(x.s.principal) || 0), 0))}</span></div>
-      ${hide ? '' : list.map(row).join('')}</div>`;
+      ${roll ? `<button class="row" style="color:${color};font-size:13px;font-weight:700" onclick="svNear=!svNear;localStorage.setItem('svSort',svNear?'near':'mine');render()">${svNear ? '회전일 가까운 순 · 눌러서 내가 정한 순으로' : '내가 정한 순 · 눌러서 회전일 가까운 순으로'}</button>` : ''}${hide ? '' : list.map(row).join('')}</div>`;
   }).join('');
   const held = sum.plans.filter(x => !x.p.ended), warn = [];
   if (sum.missing.length) warn.push(`이자를 계산할 자료가 모자라 합계에 빠진 예금: <b>${sum.missing.map(s => esc(s.name || '이름없음')).join(', ')}</b>`);
