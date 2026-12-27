@@ -5246,7 +5246,7 @@ function svRow(s, p, y0, idx, n) {
     <td class="g-prin bd-b"><input type="text" class="sv-in amt" inputmode="numeric" ${SV_SEL} value="${svFmtIn(s.principal)}" onchange="svSet('${id}','principal',this)"></td>
     <td class="g-prin"><input type="text" class="sv-in rt" inputmode="decimal" ${SV_SEL} value="${svRateShow(s.mat_rate)}" onchange="svSet('${id}','mat_rate',this)"></td>
     <td class="g-join bd-j sv-stack" id="svc-next-${id}">${c.next}</td>
-    <td class="g-mat bd-g sv-stack">${p.finalUnknown || p.ended ? '' : `<input type="text" class="sv-in dt" inputmode="numeric" placeholder="20261101" ${SV_SEL} value="${svEsc(s.mat_date)}" onchange="svSet('${id}','mat_date',this)">`}<span id="svc-left-${id}">${c.left}</span></td>
+    <td class="g-mat bd-g sv-stack">${p.finalUnknown || p.ended ? '' : `<input type="text" class="sv-in dt" inputmode="numeric" placeholder="20261101" ${SV_SEL} value="${s.mat_date === '0000-00-00' ? '' : svEsc(s.mat_date)}" onchange="svSet('${id}','mat_date',this)">`}<span id="svc-left-${id}">${c.left}</span></td>
     <td class="g-int bd-a num" id="svc-y0-${id}">${c.y0}</td>
     <td class="g-int num" id="svc-y1-${id}">${c.y1}</td>
     <td class="bd-n" style="text-align:center"><span class="sv-act">
