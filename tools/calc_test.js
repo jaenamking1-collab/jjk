@@ -145,6 +145,9 @@ if (process.argv.includes('--update')) {
   // 다음 회전일에 받을 세후 이자, 가까운 순
   p = plan({}, [{ ...rec, gross:30415, tax:4670, rate:4 }]); let g4 = S.interest(1025745, 4, 12, 0); eq([p.nextNet, p.sortDate], [g4 - S.tax(g4), '2027-06-10'], '다음 회전일 이자');
   p = plan({ mat_date:'2027-06-10' }, [{ ...rec, gross:30415, tax:4670 }]); eq([p.next, p.final, p.nextNet], ['2027-06-10', '2027-06-10', g4 - S.tax(g4)], '마지막 회차 이자');
+  // 마지막 회차를 회전 예정으로 적으면 만기 한 건으로 합친다(두 번 세지 않는다). 날짜는 기록, 최종 만기는 시트 날짜
+  p = plan({ mat_date:'2027-05-21' }, [rec, { id:'r9', saving_id:'s1', date:'2027-06-11', type:'회전', rate:'', gross:40000, tax:6160, state:'추정' }]);
+  eq([ev(p), p.next, p.final, p.nextNet, p.due.length], [['2026-06-11회전31000', '2027-06-11만기40000'], '2027-06-11', '2027-05-21', 33840, 0], '최종 만기와 다른 마지막 회전일');
   eq(plan({}).sortDate, '2027-06-10', '확인이 밀려도 다음 회전일로 세운다');
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');

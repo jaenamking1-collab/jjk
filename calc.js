@@ -387,6 +387,10 @@ const Calc = (() => {
         .sort((a, b) => Math.abs(svGap(a.date, d)) - Math.abs(svGap(b.date, d)))[0];
       if (hit) { used.add(hit); hit.rec = r; hit.date = d; }
       else if (r.state === '확인') list.push({ date: d, type: '회전', rec: r });   // 확인한 기록은 예정에 없어도 버리지 않는다
+      else if (rolling && !endAt) {   // 마지막 회차를 회전 예정으로 적어 둔 것: 금액·날짜는 기록을 따른다(최종 만기와 며칠 달라도)
+        const fin = list.filter(e => e.type === '만기' && !e.rec && Math.abs(svGap(e.date, d)) <= tol)[0];
+        if (fin) { fin.rec = r; fin.date = d; }
+      }
     });
     if (endAt) list.push(close ? { date: endAt, type: close.type, rec: close } : { date: endAt, type: mat && endAt >= mat ? '만기' : '해지' });
     list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -439,7 +443,8 @@ const Calc = (() => {
     }));
     const events = runs[0] || [], rollEv = svRolling(s) ? events.filter(e => e.type === '회전' && e.date >= today && e.state !== '확인')[0] : null;
     const finalDate = s.final_state === '미확인' && svRolling(s) ? '' : mat;
-    const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : finalDate && finalDate >= today ? finalDate : '';
+    const fin = finalDate ? (events.filter(e => e.type !== '회전').pop() || {}).date || finalDate : '';
+    const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : fin >= today ? fin : '';
     const due = ended ? [] : events.filter(e => e.date <= today && e.state !== '확인');
     const nextEv = next ? rollEv || events.filter(e => e.type !== '회전').pop() : null;   // 다음 회전일(마지막 회차면 만기)에 받을 이자
     const gone = events.filter(e => e.type === '회전' && e.date <= today).pop();   // 지금 금리 = 마지막으로 지난 회전에서 정해진 금리
