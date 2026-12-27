@@ -911,13 +911,16 @@ function _matAlertBody(s, days, bucket) {
 
 // 회전 알림: 30일 전·7일 전·당일, 지나고도 확인 기록이 없으면 7일 뒤 한 번. 만기날짜와 같은 날은 위 만기 알림이 맡는다.
 function _svRollAlerts(all, rolls, today) {
-  const ms = d => Date.parse(d + 'T00:00:00Z'), until = new Date(ms(today) + 31 * 86400000).toISOString().slice(0, 10), out = [];
+  const ms = d => Date.parse(d + 'T00:00:00Z'), until = new Date(ms(today) + 78 * 86400000).toISOString().slice(0, 10), out = [];   // 78 = 30일 전 알림 + 기록이 당겨질 수 있는 46일
   all.filter(s => s.status !== '종료' && String(s.kind).indexOf('회전식') === 0).forEach(function(s) {
     const recs = rolls.filter(r => r.saving_id === s.id), roll = Math.round(parseFloat(s.roll_months) || 0) || 12;
     const tol = Math.min(46, Math.floor(roll * 30 / 2) - 1);
-    _svRollDates(s, recs, until).slice(1).forEach(function(d) {
+    _svRollDates(s, recs, until).slice(1).forEach(function(d0) {
+      // 휴일로 밀려 다른 날로 적어 둔 예정 기록이 있으면 그 날짜로 알린다(화면과 같게)
+      const est = recs.filter(r => r.type === '회전' && r.state !== '확인' && r.date && Math.abs(ms(r.date) - ms(d0)) <= tol * 86400000).sort((a, b) => Math.abs(ms(a.date) - ms(d0)) - Math.abs(ms(b.date) - ms(d0)))[0];
+      const d = est ? est.date : d0;
       const days = Math.round((ms(d) - ms(today)) / 86400000);
-      const sure = recs.some(r => r.type === '회전' && r.state === '확인' && Math.abs(ms(r.date) - ms(d)) <= tol * 86400000);
+      const sure = recs.some(r => r.type === '회전' && r.state === '확인' && Math.abs(ms(r.date) - ms(d0)) <= tol * 86400000);
       if (sure || days > 30 || days < -14) return;
       const bucket = days > 7 ? '30일 전' : days > 0 ? '7일 전' : days === 0 ? '당일' : days <= -7 ? '확인 필요' : '';
       if (!bucket || (d === s.mat_date && days >= 0)) return;

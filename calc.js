@@ -386,19 +386,18 @@ const Calc = (() => {
     recs.filter(r => r.type === '회전' && svDay(r.date)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(r => {
       const d = svDay(r.date), hit = list.filter(e => e.type === '회전' && !used.has(e) && Math.abs(svGap(e.date, d)) <= tol)
         .sort((a, b) => Math.abs(svGap(a.date, d)) - Math.abs(svGap(b.date, d)))[0];
+      // 마지막 회차를 회전으로 적어 둔 것(예정이든 확인이든)은 만기 한 건으로 본다 — 따로 두면 같은 이자를 두 번 센다. 금액·날짜는 기록을 따른다(최종 만기와 며칠 달라도)
+      const fin = hit || endAt ? null : list.filter(e => e.type === '만기' && !e.rec && Math.abs(svGap(e.date, d)) <= (rolling ? tol : r.state === '확인' ? 0 : -1))[0];
       if (hit) { used.add(hit); hit.rec = r; hit.date = d; }
+      else if (fin) { fin.rec = r; fin.date = d; }
       else if (r.state === '확인') list.push({ date: d, type: '회전', rec: r });   // 확인한 기록은 예정에 없어도 버리지 않는다
-      else if (rolling && !endAt) {   // 마지막 회차를 회전 예정으로 적어 둔 것: 금액·날짜는 기록을 따른다(최종 만기와 며칠 달라도)
-        const fin = list.filter(e => e.type === '만기' && !e.rec && Math.abs(svGap(e.date, d)) <= tol)[0];
-        if (fin) { fin.rec = r; fin.date = d; }
-      }
     });
     if (endAt) list.push(close ? { date: endAt, type: close.type, rec: close } : { date: endAt, type: mat && endAt >= mat ? '만기' : '해지' });
     list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
     let p = svN(s.principal) || 0, rate = svRate0(s), deferred = 0;
     list.forEach(e => {
-      const r = e.rec || {}, sure = r.state === '확인', last = e.type !== '회전';
+      const r = e.rec || {}, sure = r.state === '확인', last = e.type !== '회전', all = sure && !(last && r.type === '회전');   // all = 만기 기록이라 미룬 이자까지 다 든 금액. 회전으로 적은 만기는 그 회차 이자뿐이다
       e.before = p; e.rate = rate; e.state = sure ? '확인' : '추정';
       let g = svN(r.gross);
       if (g == null && last && !rolling && !close && svN(s.mat_amount) && e.date === mat) g = svGross(svN(s.mat_amount) - p);
@@ -407,8 +406,8 @@ const Calc = (() => {
       e.gotRate = e.months ? svRateOf(p, g, e.months + (e.days || 0) / 30.4, simple) : null;
       const recTax = svN(r.tax);
       const taxed = last || payout || (sure && recTax != null ? recTax > 0 : atRoll);
-      e.taxable = g == null ? null : !taxed ? 0 : last && !sure ? g + deferred : g;
-      e.tax = !taxed || g == null ? 0 : recTax != null && (sure || (e.taxable === g && recTax > 0)) ? recTax : svTax(e.taxable);
+      e.taxable = g == null ? null : !taxed ? 0 : last && !all ? g + deferred : g;
+      e.tax = !taxed || g == null ? 0 : recTax != null && (all || (e.taxable === g && recTax > 0)) ? recTax : svTax(e.taxable);
       e.net = g == null ? null : (last ? e.taxable : g) - e.tax;
       if (g != null) {
         if (taxed && !last) p = payout ? p : p + g - e.tax;
@@ -460,6 +459,7 @@ const Calc = (() => {
     const gone = events.filter(e => e.type === '회전' && (e.date <= today || e.state === '확인')).pop();   // 지금 금리 = 마지막으로 지난 회전에서 정해진 금리
     return {
       rateNow: gone ? gone.newRate : svRate0(s), rateRec: gone && gone.rec ? gone.rec : null,
+      roll: nextEv && nextEv.type === '회전' ? next : '',   // 화면의 '다음 회전일'. 회전식인데 비면 회전이 끝나 만기만 남은 것
       rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
       events, runs, isDone, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
       due, late, nextEv: nextEv || (!svRolling(s) && !unsure && !ended ? events[events.length - 1] : null), nextNet: nextEv ? nextEv.net : null,
@@ -473,7 +473,7 @@ const Calc = (() => {
     return plans.filter(({ p }) => !p.ended).map(({ s, p }) => {
       const date = p.rolling ? p.next || p.final : p.final;
       if (!date) return null;
-      const days = svGap(today, date), type = p.rolling && p.nextEv && p.nextEv.type === '회전' ? '회전' : '만기';
+      const days = svGap(today, date), type = p.roll ? '회전' : '만기';
       return days > 183 ? null : { s, date, days, type, level: days < 0 ? 0 : days <= 30 ? 1 : days <= 91 ? 2 : 3, text: svWhen(date, days) };
     }).filter(Boolean).sort((a, b) => a.days - b.days);
   }
@@ -509,7 +509,7 @@ const Calc = (() => {
       const known = pays.length && pays.every(x => x != null);
       let m = 0; while (m < 600 && svAdd(p.final, m + 1) <= o.due) m++;   // 만기 뒤 기한까지 다시 맡길 수 있는 달 수
       (p.final <= o.due ? o.items : o.late).push({ s, date: p.final, v, net: known ? Math.min(...pays) : v, known, months: m,
-        kind: p.unsure ? '모름' : p.rolling ? '회전식' : '만기형', roll: p.rolling && p.nextEv && p.nextEv.type === '회전' ? p.next : '' });   // roll = 다음 회전일. 회전식인데 비면 회전이 끝나 만기만 남은 것
+        kind: p.unsure ? '모름' : p.rolling ? '회전식' : '만기형', roll: p.roll });
     });
     [o.items, o.late].forEach(l => l.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     let cum = cash;

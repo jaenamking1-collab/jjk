@@ -5237,7 +5237,7 @@ function svCells(s, p) {
   const end = p.events[p.events.length - 1], dash = '<span style="color:var(--text3)">-</span>';
   const day = d => !d ? dash : !p.ended && svLeft(d).soon ? `<span class="sv-now">${d}</span>` : d;   // 30일 안이면 빨강
   const net = p.unsure ? null : p.ended || !p.rolling ? (end || {}).net : p.nextNet;
-  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: p.rolling && !p.ended ? day(p.next) : '', m: p.ended ? day((end || {}).date) : p.finalUnknown ? '<span class="sv-est">모름</span>' : day(p.final),
+  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: !p.rolling || p.ended ? '' : p.roll ? day(p.roll) : '없음', m: p.ended ? day((end || {}).date) : p.finalUnknown ? '<span class="sv-est">모름</span>' : day(p.final),
     r: p.ended ? '' : p.rateNow == null ? dash : svRateShow(p.rateNow) + '%', n: net == null ? dash : svWon(net) };
 }
 function svRow(s, p, idx, n, near) {

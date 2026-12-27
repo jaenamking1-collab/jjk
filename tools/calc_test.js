@@ -151,6 +151,11 @@ if (process.argv.includes('--update')) {
   // 마지막 회차를 회전 예정으로 적으면 만기 한 건으로 합친다(두 번 세지 않는다). 날짜는 기록, 최종 만기는 시트 날짜
   p = plan({ mat_date:'2027-05-21' }, [rec, { id:'r9', saving_id:'s1', date:'2027-06-11', type:'회전', rate:'', gross:40000, tax:6160, state:'추정' }]);
   eq([ev(p), p.next, p.final, p.nextNet, p.due.length], [['2026-06-11회전31000', '2027-06-11만기40000'], '2027-06-11', '2027-05-21', 33840, 0], '최종 만기와 다른 마지막 회전일');
+  // 만기일에 '회전·확인'으로 적어도 이자는 한 번만 센다(2026-12-27 독립 검증에서 두 배로 나옴)
+  { const M = { mat_date:'2027-06-10' }, at = (o, r) => { const q = S.plan({ ...base, ...M, ...o }, [{ id:'e', saving_id:'s1', type:'회전', rate:'', date:'2027-06-10', gross:30415, tax:4670, state:'확인', ...r }], '2027-07-02', '2028-12-31'); return [q.events.filter(e => e.date >= '2027').map(e => e.type).join(), q.years[2027].hi, q.roll]; };
+    eq([at({}), at({}, { date:'2027-06-30' }), at({ kind:'만기형' })], [['만기', 30415, ''], ['만기', 30415, ''], ['만기', 30415, '']], '만기일의 확인한 회전은 한 건');
+    eq(at({ tax_when:'해지 때' }, { tax:0 }), ['만기', 60830, ''], '만기 일괄 과세면 미룬 이자까지'); }
+  eq([plan({}).roll, plan({ mat_date:'2027-06-10' }).roll, plan({ mat_date:'2027-06-10' }).next], ['2027-06-10', '', '2027-06-10'], '마지막 회차는 회전일이 아니라 만기');
   eq(plan({}).sortDate, '2027-06-10', '확인이 밀려도 다음 회전일로 세운다');
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');
@@ -300,6 +305,8 @@ if (process.argv.includes('--update')) {
   srv.updateSaving({ v:2, id:'22', kind:'회전식', roll_months:12 }); all = srv.getSavingsAll();
   eq(srv._svRollAlerts(all.savings, all.rolls, '2026-07-01').map(a => a.s.id + a.date + a.bucket), ['222026-07-1030일 전'], '회전 30일 전');
   eq(['2026-07-03', '2026-07-10', '2026-07-12', '2026-07-17', '2026-08-01'].map(d => srv._svRollAlerts(all.savings, all.rolls, d).map(a => a.bucket).join()), ['7일 전', '당일', '', '확인 필요', ''], '회전 알림 시점');
+  { const mv = { id:'m', saving_id:'22', date:'2026-07-13', type:'회전', state:'추정' }, al = (d, r) => srv._svRollAlerts(all.savings.filter(s => s.id === '22'), r, d).map(a => a.date + a.bucket).join();   // 휴일로 밀린 날을 적어 두면 화면처럼 그 날로 알린다
+    eq([al('2026-07-10', [mv]), al('2026-07-13', [mv]), al('2026-07-13', [{ ...mv, state:'확인' }])], ['2026-07-137일 전', '2026-07-13당일', ''], '옮겨 적은 회전일로 알림'); }
   srv.closeSaving({ saving_id:'11', date:'2026-09-01', type:'해지', gross:5000, tax:760, state:'확인' });
   eq([srv.getSavings().map(s => s.id), srv.getSavingsAll().savings.length], [['22'], 2], '종료해도 줄은 남는다');
   srv.reopenSaving('11'); eq([srv.getSavings().length, srv.getSavingsAll().rolls.length], [2, 1], '되돌리기');
