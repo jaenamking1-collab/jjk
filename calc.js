@@ -304,7 +304,164 @@ const Calc = (() => {
   // 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙 9/30, 재남 키움 일반 SCHD 9/29 입금).
   const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09', '1780296953100|2026-09']);
 
+  // ── 은경 저축(회전식 예금) — PC·폰 공용 (2026-12-27, docs/superpowers/specs/2026-12-27-savings-rollover-design.md) ──
+  // 회전식 = 계약은 3년인데 1년마다 이자가 확정되고 금리가 바뀌는 예금. 회전일마다 기록(은경저축회전 탭)이 한 줄씩 쌓인다.
+  // 기록의 '적용 금리'는 **그날부터 새로 적용되는** 금리다. '세전 이자'는 그날 끝난 기간의 이자다.
+  // ⛔ 회전일 계산(svAdd·rollDates)은 Code.gs 의 _svAdd·_svRollDates 와 같아야 한다(calc_test 가 대조한다).
+  const SV_LIMIT = 20000000;   // 금융소득종합과세 기준(이자+배당, 세전)
+  const svN = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[,%\s]/g, '')); return isFinite(n) ? n : null; };
+  const svDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v == null ? '' : v).trim()); return m && +m[1] >= 2000 && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 ? m[0] : ''; };
+  const svMs = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const svGap = (a, b) => Math.round((svMs(b) - svMs(a)) / 86400000);   // a → b 일수
+  // 말일 가입은 그 달 말일로 맞춘다(1/31 + 1개월 = 2/28). 늘 처음 날짜에서 세어야 28일로 굳지 않는다.
+  function svAdd(d, months) {
+    const t = +d.slice(0, 4) * 12 + (+d.slice(5, 7) - 1) + months, y = Math.floor(t / 12), m = t - y * 12;
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(Math.min(+d.slice(8, 10), last)).padStart(2, '0');
+  }
+  const svTax = g => { const a = Math.floor(g * 14 / 100 / 10) * 10; return a + Math.floor(a / 10 / 10) * 10; };   // 소득세 14% + 그 10% 지방세, 각각 10원 미만 버림
+  // 세후 → 세전. 은행이 세후 입금액만 알려 줄 때. 버림 때문에 ÷0.846 은 몇 원 어긋나 원 단위로 되짚는다.
+  function svGross(net) {
+    const n = Math.round(net);
+    if (!(n > 0)) return 0;
+    for (let g = Math.max(n, Math.floor(n / 0.846) - 30), end = g + 80; g < end; g++) if (g - svTax(g) >= n) return g;
+    return Math.round(n / 0.846);
+  }
+  function svInterest(p, rate, months, days, simple) {
+    const r = rate / 100, v = p * (simple ? r * months / 12 : Math.pow(1 + r / 12, months) - 1);
+    return Math.floor(v + (days ? (p + v) * r * days / 365 : 0) + 1e-6);
+  }
+  // 회전 기록이 예정일과 며칠 어긋나도(휴일) 같은 회차로 본다
+  const svTol = roll => Math.min(46, Math.floor(roll * 30 / 2) - 1);
+  const svRolling = s => String(s.kind || '').indexOf('회전식') === 0;
+  const svRoll = s => { const n = Math.round(svN(s.roll_months) || 0); return n > 0 ? n : 12; };
+
+  // 회전 예정일 [시작, 회전1, 회전2, …] — 가입일이 있으면 거기서 앞으로, 없으면 만기날짜에서 거꾸로 센다.
+  // 시작 = 지금 원금이 들어간 날. 가입일이 없으면 '이 예금을 앱에 적은 날(또는 첫 회전 기록)' 바로 앞의 회전일로 본다.
+  function rollDates(s, recs, until) {
+    const roll = svRoll(s), tol = svTol(roll), join = svDay(s.join_date), mat = svDay(s.mat_date), open = s.final_state === '미확인';
+    const out = [];
+    if (mat && !open) until = mat;   // 최종 만기를 아는 예금은 끝까지 센다
+    if (join) {
+      for (let k = 0; k < 600; k++) { const d = svAdd(join, roll * k); if (d > until) break; out.push(d); }
+    } else if (mat) {
+      let ref = svDay(s.created_at) || mat;
+      (recs || []).forEach(r => { const d = svDay(r.date); if (d && r.type === '회전' && svGap(ref, d) - tol < 0) ref = new Date(svMs(d) - tol * 86400000).toISOString().slice(0, 10); });
+      let k = 0;
+      while (k < 600 && svAdd(mat, -roll * k) > ref) k++;
+      for (; k > -600; k--) { const d = svAdd(mat, -roll * k); if (d > until) break; out.push(d); }
+    }
+    // 최종 만기를 넘지 않는다. 만기 바로 앞(휴일로 며칠 밀린 것)은 만기와 같은 회차다.
+    return mat && !open ? out.filter((d, i) => !i || svGap(d, mat) > tol) : out;
+  }
+
+  // 한 가지 가정(회전식인가, 세금을 언제 떼나)으로 끝까지 계산한다.
+  function svRun(s, recs, rolling, atRoll, until) {
+    const mat = svDay(s.mat_date), open = rolling && s.final_state === '미확인', payout = s.int_pay === '통장으로 받음', simple = s.int_kind === '단리';
+    const ended = s.status === '종료' ? (svDay(s.end_date) || mat) : '', roll = svRoll(s), tol = svTol(roll);
+    const used = new Set(), ev = [];
+    let start = svDay(s.join_date);
+    if (rolling) {
+      const ds = rollDates(s, recs, until);
+      start = ds[0] || '';
+      ds.slice(1).forEach(d => ev.push({ date: d, type: '회전', months: roll, days: 0 }));
+    }
+    if (mat && !open) {
+      const e = { date: mat, type: '만기' }, from = ev.length ? ev[ev.length - 1].date : start;
+      if (rolling && from && Math.abs(svGap(svAdd(from, roll), mat)) <= tol) { e.months = roll; e.days = 0; }
+      else if (from && from < mat) { let n = 0; while (svAdd(from, n + 1) <= mat) n++; e.months = n; e.days = svGap(svAdd(from, n), mat); }
+      ev.push(e);
+    }
+    // 기록 붙이기: 가장 가까운 회차 하나에만. 만기·해지 기록은 그 예금의 끝이다.
+    const close = recs.filter(r => r.type !== '회전' && svDay(r.date)).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+    const endAt = close ? svDay(close.date) : ended;
+    let list = endAt ? ev.filter(e => e.type === '회전' && svGap(e.date, endAt) > (close ? tol : -1)) : ev.slice();
+    recs.filter(r => r.type === '회전' && svDay(r.date)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(r => {
+      const d = svDay(r.date), hit = list.filter(e => e.type === '회전' && !used.has(e) && Math.abs(svGap(e.date, d)) <= tol)
+        .sort((a, b) => Math.abs(svGap(a.date, d)) - Math.abs(svGap(b.date, d)))[0];
+      if (hit) { used.add(hit); hit.rec = r; hit.date = d; }
+      else if (r.state === '확인') list.push({ date: d, type: '회전', rec: r });   // 확인한 기록은 예정에 없어도 버리지 않는다
+    });
+    if (endAt) list.push(close ? { date: endAt, type: close.type, rec: close } : { date: endAt, type: mat && endAt >= mat ? '만기' : '해지' });
+    list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+
+    let p = svN(s.principal) || 0, rate = svN(s.mat_rate), deferred = 0;
+    list.forEach(e => {
+      const r = e.rec || {}, sure = r.state === '확인', last = e.type !== '회전';
+      e.before = p; e.rate = rate; e.state = sure ? '확인' : '추정';
+      let g = svN(r.gross);
+      if (g == null && last && !rolling && !close && svN(s.mat_amount) && e.date === mat) g = svGross(svN(s.mat_amount) - p);
+      if (g == null && p && rate != null && e.months != null) g = svInterest(p, rate, e.months, e.days, simple);
+      e.gross = g;   // null = 계산할 자료가 없다
+      const recTax = svN(r.tax);
+      const taxed = last || payout || (sure && recTax != null ? recTax > 0 : atRoll);
+      e.taxable = g == null ? null : !taxed ? 0 : last && !sure ? g + deferred : g;
+      e.tax = !taxed || g == null ? 0 : recTax != null && (sure || (e.taxable === g && recTax > 0)) ? recTax : svTax(e.taxable);
+      e.net = g == null ? null : (last ? e.taxable : g) - e.tax;
+      if (g != null) {
+        if (taxed && !last) p = payout ? p : p + g - e.tax;
+        else if (!last) { p += g; deferred += g; }
+      }
+      e.after = p;
+      if (svN(r.rate) != null) rate = svN(r.rate);
+      e.newRate = last ? null : rate;
+    });
+    return list;
+  }
+
+  // 예금 한 개 → 화면에 쓸 값. today·until 은 'YYYY-MM-DD'. years = { 2026: {lo, hi, open(확인 전 건수)} }
+  function savingPlan(s, allRecs, today, until) {
+    const recs = (allRecs || []).filter(r => String(r.saving_id) === String(s.id));
+    const unsure = !svRolling(s) && s.kind !== '만기형', mat = svDay(s.mat_date), ended = s.status === '종료';
+    // 세금 시점: 정해 둔 값 → 통장 수령(늘 그때 뗀다) → 확인한 기록에 세금이 있었는지 → 그래도 모르면 둘 다 계산
+    const seen = recs.filter(r => r.type === '회전' && r.state === '확인' && svN(r.tax) != null).map(r => svN(r.tax) > 0);
+    const modes = s.int_pay === '통장으로 받음' || s.tax_when === '회전 때' ? [true] : s.tax_when === '해지 때' ? [false]
+      : seen.length ? [seen[seen.length - 1]] : [true, false];
+    const runs = [];
+    if (!svRolling(s)) runs.push(svRun(s, recs, false, true, until));
+    if (svRolling(s) || unsure) modes.forEach(m => runs.push(svRun(s, recs, true, m, until)));
+    const years = {}, sums = runs.map(ev => {
+      const o = {};
+      ev.forEach(e => { const y = +e.date.slice(0, 4); o[y] = o[y] || { v: 0, open: 0 }; o[y].v += e.taxable || 0; if (e.state !== '확인' && (e.taxable || e.gross == null)) o[y].open++; });
+      return o;
+    });
+    sums.forEach(o => Object.keys(o).forEach(y => { years[y] = years[y] || { lo: Infinity, hi: 0, open: 0 }; }));
+    Object.keys(years).forEach(y => sums.forEach(o => {
+      const c = o[y] || { v: 0, open: 0 };
+      years[y].lo = Math.min(years[y].lo, c.v); years[y].hi = Math.max(years[y].hi, c.v); years[y].open = Math.max(years[y].open, c.open);
+    }));
+    const events = runs[0] || [], rollEv = svRolling(s) ? events.filter(e => e.type === '회전' && e.date >= today && e.state !== '확인')[0] : null;
+    const finalDate = s.final_state === '미확인' && svRolling(s) ? '' : mat;
+    const next = ended || !svRolling(s) ? '' : rollEv ? rollEv.date : finalDate && finalDate >= today ? finalDate : '';
+    return {
+      rolling: svRolling(s), unsure, ended, taxUnknown: modes.length > 1 && !ended && (svRolling(s) || unsure),
+      events, years, next, final: finalDate, finalUnknown: svRolling(s) && s.final_state === '미확인',
+      due: ended ? [] : events.filter(e => e.date <= today && e.state !== '확인'),
+      missing: !events.length || events.some(e => e.gross == null),   // 이자를 계산할 자료가 모자란다
+    };
+  }
+
+  // 전체 → 연도별 이자·과세 배당·합계·남은 금액. divs = [{year, amount, state}]
+  function savingsSummary(list, recs, divs, today) {
+    const y0 = +today.slice(0, 4), until = (y0 + 1) + '-12-31';
+    const plans = list.map(s => ({ s, p: savingPlan(s, recs, today, until) }));
+    const year = y => {
+      const o = { year: y, lo: 0, hi: 0, open: 0, div: null, divState: '' };
+      plans.forEach(({ p }) => { const c = p.years[y]; if (c) { o.lo += c.lo; o.hi += c.hi; o.open += c.open; } });
+      const d = (divs || []).filter(x => +x.year === y)[0];
+      if (d && svN(d.amount) != null) { o.div = svN(d.amount); o.divState = d.state || '추정'; if (o.divState !== '확인') o.open++; }
+      o.sumLo = o.lo + (o.div || 0); o.sumHi = o.hi + (o.div || 0);
+      o.leftLo = SV_LIMIT - o.sumHi; o.leftHi = SV_LIMIT - o.sumLo;
+      o.over = o.sumLo > SV_LIMIT ? 2 : o.sumHi > SV_LIMIT ? 1 : 0;   // 2 = 넘는다, 1 = 넘을 수 있다
+      return o;
+    };
+    const years = [y0, y0 + 1].map(year), last = year(y0 - 1);
+    if (last.hi || last.div) years.unshift(last);
+    return { plans, years, y0, missing: plans.filter(x => x.p.missing).map(x => x.s) };
+  }
+  const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rollDates, plan: savingPlan, summary: savingsSummary };
+
   return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort, distScheds, sellTiming, HOLIDAYS,
-           SCORECARD_ASOF, SCORECARD_LATE_PAID };
+           SCORECARD_ASOF, SCORECARD_LATE_PAID, savings };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용
