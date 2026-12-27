@@ -340,6 +340,8 @@ const Calc = (() => {
   const svRate0 = s => svN(svRolling(s) ? s.now_rate : s.mat_rate);
   // 회전 기록이 예정일과 며칠 어긋나도(휴일) 같은 회차로 본다
   const svTol = roll => Math.min(46, Math.floor(roll * 30 / 2) - 1);
+  // 만기가 회전일에서 며칠 안쪽으로 밀린 것(긴 연휴)만 같은 회차다. 그보다 벌어지면 회전 뒤 며칠을 더 맡기는 것이라 따로 센다
+  const svNearEnd = roll => Math.min(10, svTol(roll));
   const svRolling = s => String(s.kind || '').indexOf('회전식') === 0;
   const svRoll = s => { const n = Math.round(svN(s.roll_months) || 0); return n > 0 ? n : 12; };
 
@@ -359,13 +361,13 @@ const Calc = (() => {
       for (; k > -600; k--) { const d = svAdd(mat, -roll * k); if (d > until) break; out.push(d); }
     }
     // 최종 만기를 넘지 않는다. 만기 바로 앞(휴일로 며칠 밀린 것)은 만기와 같은 회차다.
-    return mat && !open ? out.filter((d, i) => !i || svGap(d, mat) > tol) : out;
+    return mat && !open ? out.filter((d, i) => !i || svGap(d, mat) > svNearEnd(roll)) : out;
   }
 
   // 한 가지 가정(회전식인가, 세금을 언제 떼나)으로 끝까지 계산한다.
   function svRun(s, recs, rolling, atRoll, until) {
     const mat = svDay(s.mat_date), open = rolling && s.final_state === '미확인', payout = s.int_pay === '통장으로 받음', simple = s.int_kind === '단리';
-    const ended = s.status === '종료' ? (svDay(s.end_date) || mat) : '', roll = svRoll(s), tol = svTol(roll);
+    const ended = s.status === '종료' ? (svDay(s.end_date) || mat) : '', roll = svRoll(s), tol = svTol(roll), near = svNearEnd(roll);
     const used = new Set(), ev = [];
     let start = svDay(s.join_date);
     if (rolling) {
@@ -375,16 +377,19 @@ const Calc = (() => {
     }
     if (mat && !open) {
       const e = { date: mat, type: '만기' }, from = ev.length ? ev[ev.length - 1].date : start;
-      if (rolling && from && Math.abs(svGap(svAdd(from, roll), mat)) <= tol) { e.months = roll; e.days = 0; }
+      const late = rolling && from ? svGap(svAdd(from, roll), mat) : -1;
+      if (late >= 0 && late <= near) { e.months = roll; e.days = 0; }
       else if (from && from < mat) { let n = 0; while (svAdd(from, n + 1) <= mat) n++; e.months = n; e.days = svGap(svAdd(from, n), mat); }
       ev.push(e);
     }
     // 기록 붙이기: 가장 가까운 회차 하나에만. 만기·해지 기록은 그 예금의 끝이다.
     const close = recs.filter(r => r.type !== '회전' && svDay(r.date)).sort((a, b) => a.date < b.date ? 1 : -1)[0];
     const endAt = close ? svDay(close.date) : ended;
-    let list = endAt ? ev.filter(e => e.type === '회전' && svGap(e.date, endAt) > (close ? tol : -1)) : ev.slice();
+    let list = endAt ? ev.filter(e => e.type === '회전' && svGap(e.date, endAt) > (close ? near : -1)) : ev.slice();
     recs.filter(r => r.type === '회전' && svDay(r.date)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(r => {
-      const d = svDay(r.date), hit = list.filter(e => e.type === '회전' && !used.has(e) && Math.abs(svGap(e.date, d)) <= tol)
+      // 만기에 더 가까운 기록은 만기 것이다(만기 직전 회전을 만기일로 옮기지 않는다)
+      const d = svDay(r.date), toEnd = Math.min(...list.filter(e => e.type === '만기' && !e.rec).map(e => Math.abs(svGap(e.date, d))));
+      const hit = list.filter(e => e.type === '회전' && !used.has(e) && Math.abs(svGap(e.date, d)) <= Math.min(tol, toEnd))
         .sort((a, b) => Math.abs(svGap(a.date, d)) - Math.abs(svGap(b.date, d)))[0];
       // 마지막 회차를 회전으로 적어 둔 것(예정이든 확인이든)은 만기 한 건으로 본다 — 따로 두면 같은 이자를 두 번 센다. 금액·날짜는 기록을 따른다(최종 만기와 며칠 달라도)
       const fin = hit || endAt ? null : list.filter(e => e.type === '만기' && !e.rec && Math.abs(svGap(e.date, d)) <= (rolling ? tol : r.state === '확인' ? 0 : -1))[0];

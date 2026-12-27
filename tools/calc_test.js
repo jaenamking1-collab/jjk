@@ -157,6 +157,18 @@ if (process.argv.includes('--update')) {
     eq(at({ tax_when:'해지 때' }, { tax:0 }), ['만기', 60830, ''], '만기 일괄 과세면 미룬 이자까지'); }
   eq([plan({}).roll, plan({ mat_date:'2027-06-10' }).roll, plan({ mat_date:'2027-06-10' }).next], ['2027-06-10', '', '2027-06-10'], '마지막 회차는 회전일이 아니라 만기');
   eq(plan({}).sortDate, '2027-06-10', '확인이 밀려도 다음 회전일로 세운다');
+  // 만기 20일 전에 회전이 있으면 따로 센다: 회전 이자 + 남은 20일치. 휴일로 열흘 안쪽 밀린 만기만 회전과 한 건이다
+  { const N = { join_date:'2025-06-10', mat_date:'2027-06-30' }, g2 = S.interest(1025745, 3, 12, 0), p2 = 1025745 + g2 - S.tax(g2), g3 = S.interest(p2, 3, 0, 20);
+    const at = (o, r, t) => plan({ ...N, ...o }, (r || []).map((x, i) => ({ id:'n' + i, saving_id:'s1', type:'회전', rate:'', gross:'', tax:'', state:'추정', ...x })), t), days = q => q.events.map(e => e.date + e.type).join(' ');
+    let q = at({}); eq([ev(q), q.roll, q.final], [['2026-06-10회전30415', '2027-06-10회전' + g2, '2027-06-30만기' + g3], '2027-06-10', '2027-06-30'], '만기 20일 전 회전');
+    q = at({}, [], '2027-06-15'); eq([q.roll, q.next, q.nextNet], ['', '2027-06-30', g3 - S.tax(g3)], '그 회전이 지나면 만기만');
+    eq(days(at({ mat_date:'2027-06-17' })), '2026-06-10회전 2027-06-17만기', '휴일로 이레 밀린 만기는 한 건');
+    q = at({ roll_months:1, mat_date:'2025-08-30' }); eq([days(q), q.events[2].gross], ['2025-07-10회전 2025-08-10회전 2025-08-30만기', S.interest(q.events[2].before, 3, 0, 20)], '한 달 회전도 남은 날만큼만');
+    // 기록은 더 가까운 쪽에 붙는다. 만기 기록이 있어도 앞 회전은 남는다
+    eq(days(at({}, [{ date:'2027-06-30', gross:1700, tax:260, state:'확인' }])), '2026-06-10회전 2027-06-10회전 2027-06-30만기', '만기일 기록이 앞 회전을 옮기지 않는다');
+    eq(days(at({}, [{ date:'2027-06-14' }])), '2026-06-10회전 2027-06-14회전 2027-06-30만기', '며칠 밀린 회전은 회전에');
+    eq(days(at({}, [{ date:'2027-06-30', type:'만기', gross:1700, tax:260, state:'확인' }])), '2026-06-10회전 2027-06-10회전 2027-06-30만기', '만기를 확인해도 앞 회전은 남는다');
+    eq(days(at({ mat_date:'', final_state:'미확인' }, [{ date:'2027-06-14', type:'만기', gross:1700, tax:260, state:'확인' }])), '2026-06-10회전 2027-06-14만기', '회전일에서 며칠 밀려 끝난 것은 한 건'); }
   // 이자를 통장으로 받으면 원금 그대로
   p = plan({ int_pay:'통장으로 받음', tax_when:'모름' }); eq([p.events[1].before, p.years[2027].lo], [1000000, 30415], '통장 수령');
   // 최종 만기를 모르면 계속 회전한다
@@ -272,8 +284,11 @@ if (process.argv.includes('--update')) {
     + 'function deleteRowById(n, id) { const s = SpreadsheetApp.openById().getSheetByName(n), r = s.getDataRange().getValues(); for (let i = r.length - 1; i > 0; i--) if (String(r[i][0]) === String(id)) return s.deleteRow(i + 1); }'
     + 'return { getSavingsAll, getSavings, addSaving, updateSaving, orderSavings, saveSavingRoll, closeSaving, reopenSaving, deleteSaving, saveTaxDiv, saveSavingGoal, deleteSavingGoal, importSavings, _svRollDates, _svRollAlerts };')(
     { openById: id => id === 'in' ? { getSheets: () => [tabs.in] } : ss, flush() {} }, { formatDate: d => d.toISOString().slice(0, 10) }, { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, 'x');
-  [{}, { join_date:'2025-08-31', roll_months:6 }, { mat_date:'2026-12-30', final_state:'미확인' }, { mat_date:'2027-02-28', roll_months:1 }, { join_date:'2026-01-31', mat_date:'2026-06-30', roll_months:1 }, { mat_date:'0000-00-00' }]
+  [{ join_date:'2025-06-10', mat_date:'2027-06-30' }, { join_date:'2025-06-10', mat_date:'2027-06-17' }, {}, { join_date:'2025-08-31', roll_months:6 }, { mat_date:'2026-12-30', final_state:'미확인' }, { mat_date:'2027-02-28', roll_months:1 }, { join_date:'2026-01-31', mat_date:'2026-06-30', roll_months:1 }, { mat_date:'0000-00-00' }]
     .forEach((o, i) => [[], [rec]].forEach(rs => eq(srv._svRollDates({ ...base, ...o }, rs, U), S.rollDates({ ...base, ...o }, rs, U), 'Code.gs 회전일 ' + i)));
+  // 만기 20일 전 회전도 메일로 알린다. 만기일에 적은 기록이 그 날짜를 옮기지 않는다
+  { const N = { ...base, join_date:'2025-06-10', mat_date:'2027-06-30' }, at = (r, t) => srv._svRollAlerts([N], r.map(x => ({ saving_id:'s1', type:'회전', state:'추정', ...x })), t).map(x => x.date + ' ' + x.bucket).join();
+    eq([at([], '2027-05-20'), at([{ date:'2027-06-30' }], '2027-05-20'), at([{ date:'2027-06-30', state:'확인' }], '2027-06-05'), at([{ date:'2027-06-10', state:'확인' }], '2027-06-10')], ['2027-06-10 30일 전', '2027-06-10 30일 전', '2027-06-10 7일 전', ''], '만기 20일 전 회전 메일'); }
   // 옛 탭(12칸) → 사본을 남기고 오른쪽만 늘어난다
   const old = [['id','계좌명','원금','만기이율','만기날짜','만기시금액','중도해지이율','중도해지일','중도해지금액','created_at','','가입일'],
     [11, '가', 1000000, 3, '2028-06-10', 1090000, 1.5, '2026-08-14', 1005000, '2026-01-05T00:00:00Z', '메모', ''], [22, '나', 2000000, 3, '2028-07-10', '', '', '', '', '2026-01-05T00:00:00Z', '', '']];

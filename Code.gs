@@ -857,7 +857,7 @@ function _svRollDates(s, recs, until) {
     while (k < 600 && _svAdd(mat, -roll * k) > ref) k++;
     for (; k > -600; k--) { const d = _svAdd(mat, -roll * k); if (d > until) break; out.push(d); }
   }
-  return mat && !open ? out.filter((d, i) => !i || gap(d, mat) > tol) : out;
+  return mat && !open ? out.filter((d, i) => !i || gap(d, mat) > Math.min(10, tol)) : out;   // 10 = calc.js svNearEnd
 }
 
 // ── 만기 알림 이메일 ─────────────────────────
@@ -916,11 +916,12 @@ function _svRollAlerts(all, rolls, today) {
     const recs = rolls.filter(r => r.saving_id === s.id), roll = Math.round(parseFloat(s.roll_months) || 0) || 12;
     const tol = Math.min(46, Math.floor(roll * 30 / 2) - 1);
     _svRollDates(s, recs, until).slice(1).forEach(function(d0) {
+      const off = (r, d) => Math.abs(ms(r.date) - ms(d)), mine = r => r.type === '회전' && r.date && off(r, d0) <= tol * 86400000 && !(s.mat_date && s.final_state !== '미확인' && off(r, s.mat_date) < off(r, d0));   // 만기에 더 가까운 기록은 만기 것
       // 휴일로 밀려 다른 날로 적어 둔 예정 기록이 있으면 그 날짜로 알린다(화면과 같게)
-      const est = recs.filter(r => r.type === '회전' && r.state !== '확인' && r.date && Math.abs(ms(r.date) - ms(d0)) <= tol * 86400000).sort((a, b) => Math.abs(ms(a.date) - ms(d0)) - Math.abs(ms(b.date) - ms(d0)))[0];
+      const est = recs.filter(r => r.state !== '확인' && mine(r)).sort((a, b) => off(a, d0) - off(b, d0))[0];
       const d = est ? est.date : d0;
       const days = Math.round((ms(d) - ms(today)) / 86400000);
-      const sure = recs.some(r => r.type === '회전' && r.state === '확인' && Math.abs(ms(r.date) - ms(d0)) <= tol * 86400000);
+      const sure = recs.some(r => r.state === '확인' && mine(r));
       if (sure || days > 30 || days < -14) return;
       const bucket = days > 7 ? '30일 전' : days > 0 ? '7일 전' : days === 0 ? '당일' : days <= -7 ? '확인 필요' : '';
       if (!bucket || (d === s.mat_date && days >= 0)) return;
