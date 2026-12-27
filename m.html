@@ -1224,6 +1224,8 @@ async function svSet(id, k, v) {
   }
   render(); await apiPost({ action:'updateSaving', v:2, id, ...ch });
 }
+// onclick 안에서 open 은 document.open 을 가리켜 펼쳐지지 않는다 → 함수로 뺐다(2026-12-27)
+function svGo(id) { open['sv-' + id] = true; render(); document.getElementById('svrow-' + id).scrollIntoView({ block:'center' }); }
 function viewSavings() {
   if (savings === null) { loadSavings(); return '<div class="empty">불러오는 중…</div>'; }
   if (savings === false) return '<div class="empty" style="color:var(--red)">⚠️ 저축 자료를 서버에서 못 받았습니다.<br>자료는 그대로 있습니다.<br><button class="btn" style="margin-top:10px" onclick="savings=null;render()">다시 받기</button></div>';
@@ -1257,8 +1259,8 @@ function viewSavings() {
     return `<div class="sv-c"><div class="sv-hd">${end ? `<button class="sv-tog" style="font-size:12.5px" aria-expanded="${!hide}" onclick="svEndOpen=!svEndOpen;render()">${t}</button>` : `<span>${t}</span>`}<span>${hide ? '' : h[1]}</span><span>${hide ? '' : h[2]}</span><span>${hide ? '' : h[3]}</span></div>${hide ? '' : list.map(row).join('')}</div>`;
   }).join('');
   const held = sum.plans.filter(x => !x.p.ended), due = sum.plans.filter(x => x.p.due.length);
-  return `<div class="sv-news"><b>📢 공지</b>${sum.news.map(n => `<div class="sv-ng"><h4>${n.name}</h4>${n.list.map(a => `<button class="n${a.level}" onclick="open['sv-${a.s.id}']=true;render();document.getElementById('svrow-${a.s.id}').scrollIntoView({block:'center'})">${esc(a.s.name || '이름 없음')} <span>${a.text}${a.net ? ` · 세후 약 ${won(a.net)}` : ''}</span></button>`).join('')}</div>`).join('') || '<span>여섯 달 안에 만기나 회전이 오는 예금이 없습니다.</span>'}</div>${svSummary(sum)}${svGoalsHtml(sum)}
-    ${due.length ? `<div class="sv-bar sv-todo"><span>확인할 이자</span>${due.map(x => `<button class="sv-link" onclick="open['sv-${x.s.id}']=true;render();document.getElementById('svrow-${x.s.id}').scrollIntoView({block:'center'})">${esc(x.s.name || '이름 없음')}</button>`).join('')}</div>` : ''}
+  return `<div class="sv-news"><b>📢 공지</b>${sum.news.map(n => `<div class="sv-ng"><h4>${n.name}</h4>${n.list.map(a => `<button class="n${a.level}" onclick="svGo('${a.s.id}')">${esc(a.s.name || '이름 없음')} <span>${a.text}${a.net ? ` · 세후 약 ${won(a.net)}` : ''}</span></button>`).join('')}</div>`).join('') || '<span>여섯 달 안에 만기나 회전이 오는 예금이 없습니다.</span>'}</div>${svSummary(sum)}${svGoalsHtml(sum)}
+    ${due.length ? `<div class="sv-bar sv-todo"><span>확인할 이자</span>${due.map(x => `<button class="sv-link" onclick="svGo('${x.s.id}')">${esc(x.s.name || '이름 없음')}</button>`).join('')}</div>` : ''}
     <div class="sv-bar"><button class="sv-link" onclick="svNear=!svNear;localStorage.setItem('svSort',svNear?'near':'mine');render()">${svNear ? '내가 정한 순으로 보기' : '회전일 가까운 순으로 보기'}</button></div>
     ${groups}
     <div class="sv-bar" style="justify-content:space-between;font-weight:800"><span>보유 ${held.length}개 원금 합계</span><span>${won(held.reduce((a, x) => a + (Calc.savings.num(x.s.principal) || 0), 0))}</span></div>`;
