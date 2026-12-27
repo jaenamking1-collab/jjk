@@ -239,7 +239,7 @@ if (process.argv.includes('--update')) {
     o = goal({ cash:1500000 }, []); eq([o.reach.date, o.reach.s, o.left], ['', null, 0], '현금만으로 채움');
     o = goal({}, [F('회전식', '2028-06-10', { kind:'회전식', tax_when:'회전 때' })]); eq([o.items.length, ids(o.late)], [0, ['회전식']], '회전식은 회전일이 아니라 최종 만기');
     o = goal({}, [F('회전', '2028-06-10', { kind:'회전식' }), F('끝물', '2027-01-04', { kind:'회전식' }), F('만기', '2027-01-05'), F('모름', '2027-01-06', { kind:'' })]);
-    eq(o.items.concat(o.late).map(i => [i.s.id, i.kind, i.roll]), [['끝물', '회전식', ''], ['만기', '만기형', ''], ['모름', '모름', ''], ['회전', '회전식', '2027-06-10']], '목표 표의 종류·다음 회전일');
+    eq(o.items.concat(o.late).map(i => [i.s.id, i.kind, i.roll]), [['끝물', '회전식', ''], ['만기', '만기형', ''], ['모름', '종류 확인', ''], ['회전', '회전식', '2027-06-10']], '목표 표의 종류·다음 회전일');
     // 세금을 회전 때 떼든 만기에 몰아 떼든, 통장으로 받든 만기에 받을 돈이 맞다
     const run = q => { const x = goal({ date:'2028-12-29' }, [F('r', '2028-06-10', { kind:'회전식', mat_amount:'', ...q })]), v = x.items[0].net, y = S.plan(F('r', '2028-06-10', { kind:'회전식', mat_amount:'', ...q }), [], T, '2029-12-31'); return [v, y]; };
     let [v, y] = run({ tax_when:'회전 때' }); eq(v, 1000000 + y.events.reduce((a, e) => a + e.net, 0), '만기 세후 · 회전 때');
@@ -248,7 +248,30 @@ if (process.argv.includes('--update')) {
     eq(run({ tax_when:'모름' })[0], Math.min(run({ tax_when:'회전 때' })[0], run({ tax_when:'해지 때' })[0]), '만기 세후 · 모름은 작은 쪽');
     o = goal({}, [F('이율없음', '2027-06-14', { mat_rate:'', mat_amount:'' })]); eq([o.net, o.netMiss], [1000000, true], '이자를 모르면 원금만');
     eq([goal({ date:'' }, abc).ok, goal({ amount:'' }, abc).ok, S.summary(abc, [], [], T).goals], [false, false, []], '빈 목표');
+    // 종료한 예금: '현금'이라고 적은 것만 원금을 더한다. 안 적은 것은 새 기능 뒤(12/28~)에 끝난 것만 묻는다
+    const E = (id, use, end) => F(id, '2027-01-04', { status:'종료', end_date:end || '2026-12-28', end_use:use }), ends = [E('현금', '현금'), E('다시', '다시 맡김'), E('썼음', '썼음'), E('빈칸', ''), E('옛것', '', '2026-12-27')];
+    o = goal({ cash:300000 }, ends.concat(abc)); eq([o.kept, ids(o.keptList), o.left, o.items[0].cum, o.net], [1000000, ['현금'], 1800000, 2300000, 1300000 + 1025745 * 2], '끝난 돈은 현금만 목표에');
+    eq(S.summary(ends.concat(abc), [], [], T).askUse.map(s => s.id), ['빈칸'], '끝난 돈 묻기');
+    eq(goal({ amount:1000000 }, [E('현금', '현금')]).reach, { date:'', s:null }, '끝난 돈만으로 채움');
   }
+  // 없는 날짜 / 한 회차에 기록이 둘 / 적은 날이 없는 예금
+  eq(['2027-02-31', '2027-02-28', '2028-02-29', '2027-04-31', '0000-00-00'].map(S.day), ['', '2027-02-28', '2028-02-29', '', ''], '없는 날짜');
+  { const R = (date, o) => ({ id:date, saving_id:'s1', type:'회전', state:'추정', date, ...o }), sure = { state:'확인', gross:30415, tax:4670 };
+    const got = (o, rs) => plan(o, rs, '2027-05-20').events.filter(e => e.date > '2027').map(e => e.date + e.type + e.state).join();
+    [[[R('2027-06-01'), R('2027-06-11')], '2027-06-11회전추정'], [[R('2027-06-01'), R('2027-06-11', sure)], '2027-06-11회전확인'], [[R('2027-06-01', sure), R('2027-06-11')], '2027-06-01회전확인'], [[R('2027-06-15'), R('2027-06-05')], '2027-06-05회전추정']]
+      .forEach(([rs, w]) => [rs, rs.slice().reverse()].forEach(x => eq(got({}, x), w + ',2028-06-10만기추정', '같은 회차 기록 둘')));
+    eq(got({ mat_date:'2027-06-30', join_date:'2025-06-10' }, [R('2027-06-09'), R('2027-06-13')]), '2027-06-09회전추정,2027-06-30만기추정', '밀려난 예정 기록이 만기를 옮기지 않는다');
+    eq(got({ mat_date:'2027-06-10' }, [R('2027-06-01'), R('2027-06-11')]), '2027-06-11만기추정', '만기에 붙는 기록도 가까운 것');
+    p = plan({ created_at:'' }); eq([p.next, p.events.length], ['2027-06-10', 2], '적은 날이 없으면 오늘부터 센다'); }
+  // 해 넘김: 1월 초 회전은 전년, 12월 말 만기는 다음 해로 옮겨 본다. 새로 2천만 원을 넘을 때만 warn
+  { const A = { ...base, mat_date:'2028-01-02' }, B = { ...base, id:'s2', kind:'만기형', principal:1000000, mat_date:'2026-12-30', mat_amount:1025745, now_rate:'' }, g = 30415;
+    const sh = (list, d26, d27, rs) => S.summary(list, rs || [], [{ year:2026, amount:d26 }, { year:2027, amount:d27 }], T).shifts.map(x => [x.s.id, x.from, x.to, x.v, x.fromLeft, x.toLeft, x.warn]);
+    let r = sh([B], 0, 20000000 - g + 1); eq(r, [['s2', 2026, 2027, g, 20000000, -1, true]], '12월 말 만기를 새해에 찾으면');
+    eq(sh([B], 0, 20000000 - g)[0].slice(5), [0, false], '딱 2천만 원은 안 넘는다');
+    r = sh([A], 20000001 - g, 0).filter(x => x[1] === 2027); eq(r.map(x => [x[2], x[6]]), [[2026, true]], '1월 초 이자가 전년에 들어오면');
+    eq(sh([A], 20000001, 0).filter(x => x[6]), [], '이미 넘은 해는 새 경고가 아니다');
+    eq(sh([{ ...B, mat_date:'2026-12-24' }, { ...A, mat_date:'2028-01-06' }], 0, 0), [], '연말·연초가 아니면 없다');
+    eq(sh([A], 0, 0, [{ id:'r', saving_id:'s1', date:'2027-01-02', paid_date:'2026-12-31', type:'회전', state:'추정' }]).filter(x => x[1] === 2027 && x[2] === 2026).length, 0, '들어온 날을 적었으면 없다'); }
 
   // 📢 만기 알림: 반년 안의 만기·회전과 지난 만기만, 가까운 순. 회전식은 최종 만기가 아니라 다음 회전일
   eq(S.summary([['a', '2027-06-28'], ['b', '2027-06-29'], ['c', '2027-03-28'], ['d', '2027-01-26'], ['e', '2026-12-27'], ['f', '2026-12-20'], ['h', '2027-01-04', { status:'종료' }], ['j', ''], ['i', '2028-06-10', { kind:'회전식' }]]
@@ -289,6 +312,9 @@ if (process.argv.includes('--update')) {
     { openById: id => id === 'in' ? { getSheets: () => [tabs.in] } : ss, flush() {} }, { formatDate: d => d.toISOString().slice(0, 10) }, { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, 'x');
   [{ join_date:'2025-06-10', mat_date:'2027-06-30' }, { join_date:'2025-06-10', mat_date:'2027-06-17' }, {}, { join_date:'2025-08-31', roll_months:6 }, { mat_date:'2026-12-30', final_state:'미확인' }, { mat_date:'2027-02-28', roll_months:1 }, { join_date:'2026-01-31', mat_date:'2026-06-30', roll_months:1 }, { mat_date:'0000-00-00' }]
     .forEach((o, i) => [[], [rec]].forEach(rs => eq(srv._svRollDates({ ...base, ...o }, rs, U), S.rollDates({ ...base, ...o }, rs, U), 'Code.gs 회전일 ' + i)));
+  [{ created_at:'' }, { mat_date:'2027-02-31' }, { created_at:'', mat_date:'2026-06-10' }].forEach((o, i) => eq(srv._svRollDates({ ...base, ...o }, [], U, T), S.rollDates({ ...base, ...o }, [], U, T), 'Code.gs 회전일 · 적은 날 없음 ' + i));
+  { const R = (date, o) => ({ saving_id:'s1', type:'회전', state:'추정', date, ...o }), b = { ...base, final_state:'' };   // 같은 회차 기록 둘: 화면과 메일이 같은 날
+    [[R('2027-06-01'), R('2027-06-11')], [R('2027-06-15'), R('2027-06-05')], [R('2027-06-05'), R('2027-06-15')]].forEach(rs => eq(srv._svRollAlerts([b], rs, '2027-05-20').map(a => a.date), [S.plan(b, rs, '2027-05-20', U).next], '회전 메일 날짜 = 화면')); }
   // 만기 20일 전 회전도 메일로 알린다. 만기일에 적은 기록이 그 날짜를 옮기지 않는다
   { const N = { ...base, join_date:'2025-06-10', mat_date:'2027-06-30' }, at = (r, t) => srv._svRollAlerts([N], r.map(x => ({ saving_id:'s1', type:'회전', state:'추정', ...x })), t).map(x => x.date + ' ' + x.bucket).join();
     eq([at([], '2027-05-20'), at([{ date:'2027-06-30' }], '2027-05-20'), at([{ date:'2027-06-30', state:'확인' }], '2027-06-05'), at([{ date:'2027-06-10', state:'확인' }], '2027-06-10')], ['2027-06-10 30일 전', '2027-06-10 30일 전', '2027-06-10 7일 전', ''], '만기 20일 전 회전 메일'); }
@@ -302,6 +328,11 @@ if (process.argv.includes('--update')) {
   eq(!!srv.updateSaving({ id:'11', name:'바꿈', principal:1 }).error, true, '옛 화면 저장 거절');
   srv.updateSaving({ v:2, id:'11', kind:'회전식', roll_months:12 });
   eq(tabs['은경저축'].rows[1].slice(0, 14), old[1].concat(['회전식', 12]), '보낸 칸만 고친다');
+  // 없는 날짜는 적지 않는다. 빈칸과 옛 '0000-00-00' 은 받는다
+  { const keep = JSON.stringify(tabs['은경저축'].rows), D = '2027-02-31', no = x => !!x.error;
+    eq([no(srv.updateSaving({ v:2, id:'11', mat_date:D })), no(srv.addSaving({ name:'다', mat_date:D })), no(srv.saveSavingRoll({ saving_id:'11', date:D, type:'회전', state:'추정' })), no(srv.saveSavingRoll({ saving_id:'11', date:'2027-02-28', paid_date:D, type:'회전', state:'추정' })), no(srv.closeSaving({ saving_id:'11', date:'2026-09-01', type:'만기', state:'확인', end_use:'몰라' }))], [true, true, true, true, true], '없는 날짜·끝난돈 거절');
+    eq(JSON.stringify(tabs['은경저축'].rows), keep, '거절하면 그대로');
+    eq([no(srv.updateSaving({ v:2, id:'22', join_date:'0000-00-00' })), no(srv.updateSaving({ v:2, id:'22', join_date:'' }))], [false, false], '날짜 없음은 받는다'); }
   const r1 = srv.saveSavingRoll({ saving_id:'11', date:'2026-06-10', type:'회전', gross:30415, tax:4670, state:'확인' });
   eq(srv.saveSavingRoll({ saving_id:'11', date:'2026-06-10', type:'회전', gross:30415, tax:4670, state:'확인' }).id, r1.id, '두 번 눌러도 한 줄');
   // 실제 들어온 날(2026-12-27): 열 번째 칸. 새 칸을 모르는 옛 화면이 저장해도 지워지지 않는다. ''를 보내면 지운다
@@ -327,6 +358,10 @@ if (process.argv.includes('--update')) {
     eq([al('2026-07-10', [mv]), al('2026-07-13', [mv]), al('2026-07-13', [{ ...mv, state:'확인' }])], ['2026-07-137일 전', '2026-07-13당일', ''], '옮겨 적은 회전일로 알림'); }
   srv.closeSaving({ saving_id:'11', date:'2026-09-01', type:'해지', gross:5000, tax:760, state:'확인' });
   eq([srv.getSavings().map(s => s.id), srv.getSavingsAll().savings.length], [['22'], 2], '종료해도 줄은 남는다');
+  { const use = () => srv.getSavingsAll().savings.find(s => s.id === '11').end_use;   // 끝난돈: 옛 화면은 안 보내니 빈칸, 나중에 고를 수 있다
+    eq(use(), '', '끝난돈을 안 보내면 빈칸'); srv.updateSaving({ v:2, id:'11', end_use:'썼음' }); eq(use(), '썼음', '끝난돈 나중에 고르기');
+    srv.closeSaving({ saving_id:'11', date:'2026-09-01', type:'해지', gross:5000, tax:760, state:'확인', end_use:'현금' }); eq([use(), srv.getSavingsAll().rolls.length], ['현금', 2], '끝난돈 저장');
+    srv.reopenSaving('11'); eq(use(), '', '되돌리면 끝난돈도 비운다'); srv.closeSaving({ saving_id:'11', date:'2026-09-01', type:'해지', state:'확인' }); }
   srv.reopenSaving('11'); eq([srv.getSavings().length, srv.getSavingsAll().rolls.length], [2, 1], '되돌리기');
   srv.saveTaxDiv({ year:2026, amount:100, state:'추정' }); srv.saveTaxDiv({ year:2026, amount:200, state:'확인' });
   eq(srv.getSavingsAll().divs, [{ year:2026, amount:200, state:'확인', memo:'' }], '과세 배당은 해마다 한 줄');

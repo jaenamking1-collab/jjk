@@ -395,15 +395,15 @@ const Calc = (() => {
     const endAt = close ? svDay(close.date) : ended;
     let list = endAt ? ev.filter(e => e.type === '회전' && svGap(e.date, endAt) > (close ? near : -1)) : ev.slice();
     // 한 회차에 기록이 둘이면 확인한 것, 그다음 예정일에 가까운 것이 갖는다(Code.gs 회전 알림과 같은 기준)
-    const slots = list.filter(e => e.type === '회전').map(e => e.date), far = r => Math.min(...slots.map(d => Math.abs(svGap(d, svDay(r.date))))), est = r => r.state === '확인' ? 0 : 1;
-    recs.filter(r => r.type === '회전' && svDay(r.date)).sort((a, b) => est(a) - est(b) || (slots.length ? far(a) - far(b) : 0) || (a.date < b.date ? -1 : 1)).forEach(r => {
+    const far = (r, l) => Math.min(9999, ...l.map(d => Math.abs(svGap(d, svDay(r.date))))), due = list.map(e => e.date), slots = list.filter(e => e.type === '회전').map(e => e.date), est = r => r.state === '확인' ? 0 : 1;
+    recs.filter(r => r.type === '회전' && svDay(r.date)).sort((a, b) => est(a) - est(b) || far(a, due) - far(b, due) || (a.date < b.date ? -1 : 1)).forEach(r => {
       // 만기에 더 가까운 기록은 만기 것이다(만기 직전 회전을 만기일로 옮기지 않는다)
       const d = svDay(r.date), toEnd = Math.min(...list.filter(e => e.type === '만기' && !e.rec).map(e => Math.abs(svGap(e.date, d))));
       const hit = list.filter(e => e.type === '회전' && !used.has(e) && Math.abs(svGap(e.date, d)) <= Math.min(tol, toEnd))
         .sort((a, b) => Math.abs(svGap(a.date, d)) - Math.abs(svGap(b.date, d)))[0];
       // 마지막 회차를 회전으로 적어 둔 것(예정이든 확인이든)은 만기 한 건으로 본다 — 따로 두면 같은 이자를 두 번 센다. 금액·날짜는 기록을 따른다(최종 만기와 며칠 달라도)
       // 자리를 뺏긴 예정 기록이 만기로 넘어가지는 않는다
-      const lost = !hit && r.state !== '확인' && far(r) <= Math.min(tol, toEnd);
+      const lost = !hit && r.state !== '확인' && far(r, slots) <= Math.min(tol, toEnd);
       const fin = hit || endAt || lost ? null : list.filter(e => e.type === '만기' && !e.rec && Math.abs(svGap(e.date, d)) <= (rolling ? tol : r.state === '확인' ? 0 : -1))[0];
       if (hit) { used.add(hit); hit.rec = r; hit.date = d; }
       else if (fin) { fin.rec = r; fin.date = d; }
