@@ -1,7 +1,7 @@
 // 달력 회차 대표·지급일 예정 자체 점검. 실행: node tools/test_calendar_rounds.js
 // 앱(portfolio.html)과 공개 페이지(dist_notice.html)의 실제 코드를 떼어내 같은 자료를 먹인다. 두 결과가 같아야 한다.
 const fs = require('fs'), assert = require('assert'), path = require('path');
-const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');   // 윈도우 PC 는 줄 끝이 CRLF 다
 const fn = (src, name) => { const i = src.indexOf('\nfunction ' + name + '('); assert.ok(i >= 0, name + ' 없음'); return src.slice(i, src.indexOf('\n}\n', i) + 3); };
 const parseDay = s => { const m = String(s || '').match(/(\d{1,2})월\s*(\d{1,2})일/) || String(s || '').match(/^(\d{1,2})\/(\d{1,2})/); return m ? { m: +m[1], d: +m[2] } : null; };
 const hol = { '2026-12-25': 1, '2026-12-31': 1, '2027-1-1': 1 };
