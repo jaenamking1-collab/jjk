@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<script src="calc.js?v=20"></script>
+<script src="calc.js?v=21"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -301,6 +301,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-t tr.sv-gap td { height:18px; background:transparent; border-bottom:0; }
   .sv-t tr.sv-det > td { height:auto; padding:4px 14px 18px; white-space:normal; text-align:left; background:var(--bg3); }
   .sv-t tfoot td { font-weight:800; border-top:2px solid var(--text); border-bottom:2px solid var(--text); }
+  .sv-if { margin:-14px 0 24px; font-size:14px; font-weight:700; color:#b45309; }
   .sv-yr { margin-bottom:26px; border-top:2px solid var(--text); } .sv-yr td b { font-weight:800; }
   .sv-news { display:grid; gap:8px; margin-bottom:16px; font-size:14px; } .sv-news > b { font-weight:800; }
   .sv-ng { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .sv-ng h4 { margin:0 4px 0 0; min-width:92px; font-size:14px; font-weight:800; }
@@ -318,6 +319,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
     .sv-goal tr.sv-line td:not(:first-child):not(:last-child) { padding:0 8px; }
   }
   .sv-goal td b { margin-left:6px; font-weight:800; } .sv-goal .sv-l td:nth-child(2) { min-width:150px; } .sv-goal .sv-l tr > :nth-child(3) { text-align:left; } .sv-over { color:#0f766e; font-weight:800; }
+  @media (max-width:860px) { .sv-t th, .sv-t td, .sv-page .sv-t .sv-rec th, .sv-page .sv-t .sv-rec td { padding:0 8px; } .sv-page .sv-l { min-width:0; } }
   @media (max-width:1000px) { .sv-goal tr.sv-line td { padding:4px 8px; white-space:normal; } .sv-goal tr.sv-line b { white-space:nowrap; } .sv-goal tr.sv-line .sv-tog { text-align:left; word-break:keep-all; } .sv-goal .sv-l { min-width:0; } .sv-goal .sv-l th, .sv-goal .sv-l td { padding:0 8px; } .sv-goal .sv-l th { white-space:normal; word-break:keep-all; } .sv-goal .sv-l td:nth-child(2) { min-width:0; } }
   .sv-tog { display:inline-flex; align-items:center; gap:8px; padding:6px 0; border:0; background:transparent; color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
   .sv-tog::before { content:''; width:7px; height:7px; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(-45deg); transition:transform .15s ease-out; }
@@ -5122,9 +5124,24 @@ const svPlan = id => svSum().plans.find(x => x.s.id === id).p;
 
 // ── 맨 위: 한 해 한 줄. 실제 들어온 날(없으면 회전일)이 든 해에 세전으로 합산. 누르면 날짜순 목록 ──
 const svYearOpen = new Set(); let svYearMore = false;
-function svLeftWon(o) {   // 2천만 원까지 남은 금액. 넘으면 '초과'
-  const [c, t] = o.over === 2 ? ['var(--red)', svRange(-o.leftHi, -o.leftLo) + ' 초과'] : o.over === 1 ? ['#b45309', svRange(o.leftLo, o.leftHi)] : ['#0f766e', svRange(o.leftLo, o.leftHi)];
-  return `<b style="color:${c}"${o.over === 1 ? ' title="마이너스는 2천만 원을 넘는 금액입니다"' : ''}>${t}</b>`;
+function svLeftWon(o) {   // 2천만 원까지 남은 금액. 넘으면 '초과', 추정이 섞이면 '약', 100만 원 아래로 남으면 주황
+  const [c, t] = o.over === 2 ? ['var(--red)', svRange(-o.leftHi, -o.leftLo) + ' 초과'] : [o.over || o.leftLo < 1e6 ? '#b45309' : '#0f766e', svRange(o.leftLo, o.leftHi)];
+  return `<b style="color:${c}"${o.over === 1 ? ' title="마이너스는 2천만 원을 넘는 금액입니다"' : ''}>${o.open ? '약 ' : ''}${t}</b>`;
+}
+// 해 넘김: 확인 전 이자가 옆 해에 들어오면 두 해가 어떻게 되나. 표 아래에는 새로 2천만 원을 넘게 되는 것 하나만, 나머지는 연도를 폈을 때
+const svIfWhen = x => x.early ? `이자가 ${x.to}년 12월에 먼저 들어오면` : `이자를 ${x.to}년에 찾으면`;
+const svIfLeft = v => v < 0 ? `약 ${svWon(-v)} 초과` : `약 ${svWon(v)} 남음`;
+const svShiftNotes = (sum, y) => sum.shifts.filter(x => x.from === y || x.to === y).map(x => `<b>${svEsc(x.s.name || '이름 없음')}</b> ${x.date} ${svIfWhen(x)} ${x.from}년은 ${svIfLeft(x.fromLeft)}, ${x.to}년은 ${svIfLeft(x.toLeft)}입니다.`);
+function svShiftWarn(sum) {
+  const x = sum.shifts.find(x => x.warn && sum.years.some(o => o.year === x.to));
+  return x ? `<div class="sv-if"><b>${svEsc(x.s.name || '이름 없음')}</b> ${svIfWhen(x)} ${x.to}년이 2천만 원을 약 ${svWon(-x.toLeft)}원 넘습니다.</div>` : '';
+}
+// 아직 확인 안 된 이자(그 해 합계 - 확인된 줄)와 배당
+function svOpenNote(o) {
+  const sure = f => o.items.filter(i => !i.open).reduce((a, i) => a + i[f], 0), l = [];
+  if (o.items.some(i => i.open)) l.push(`이자 ${svRange(o.lo - sure('lo'), o.hi - sure('hi'))}`);
+  if (o.div != null && o.divState !== '확인') l.push(`배당 ${svWon(o.div)}`);
+  return l.length ? [`아직 추정인 금액: ${l.join(', ')}`] : [];
 }
 function svSummaryHTML(sum) {
   const row = o => {
@@ -5134,7 +5151,7 @@ function svSummaryHTML(sum) {
       ${op ? `<tr class="sv-det"><td colspan="6">${svYearDetail(o, sum)}</td></tr>` : ''}`;
   };
   return `<table class="sv-t sv-yr"><thead><tr><th>연도</th><th>이미 과세된 이자</th><th>앞으로 추가될 이자</th><th>이자 합계(세전)</th><th>과세 배당</th><th>2천만 원까지 남은 금액</th></tr></thead>
-    <tbody>${sum.years.map(row).join('')}${svYearMore ? sum.more.map(row).join('') : ''}</tbody></table>
+    <tbody>${sum.years.map(row).join('')}${svYearMore ? sum.more.map(row).join('') : ''}</tbody></table>${svShiftWarn(sum)}
     ${sum.more.length ? `<div class="sv-bar" style="margin-top:-18px;margin-bottom:22px"><button class="sv-link" aria-expanded="${svYearMore}" onclick="svYearMore=!svYearMore;svPaint()">${svYearMore ? '다른 해 접기' : `다른 해 보기 (${sum.more.map(o => o.year).join(', ')})`}</button></div>` : ''}`;
 }
 function svYear(y) { if (!svYearOpen.delete(y)) svYearOpen.add(y); svPaint(); }
@@ -5143,7 +5160,7 @@ function svYearDetail(o, sum) {
   const range = o.items.filter(i => i.lo !== i.hi), kind = range.filter(i => i.unsure), tax = range.filter(i => !i.unsure), miss = sum.missing.filter(s => s.status !== '종료').map(s => ({ s }));
   const from = o.items.findIndex(i => !i.done);
   const list = o.items.map((i, k) => `${k === from && k ? '<tr class="sv-from"><td colspan="5">여기부터 앞으로 추가될 이자</td></tr>' : ''}<tr><td>${i.date}</td><td>${svEsc(i.s.name)}</td><td>${i.miss ? '<span class="sv-est">자료 부족</span>' : svRange(i.lo, i.hi)}</td><td>${svRange(i.cumLo, i.cumHi)}</td><td>${i.open ? svState(true) : ''}</td></tr>`).join('');
-  const notes = [];
+  const notes = svOpenNote(o).concat(svShiftNotes(sum, o.year));
   if (tax.length) notes.push(`<b>${names(tax)}</b>: 회전할 때 세금을 뗐는지 확인되면 금액이 하나로 정해집니다.`);
   if (kind.length) notes.push(`<b>${names(kind)}</b>: 회전식인지 만기형인지 확인되면 금액이 하나로 정해집니다.`);
   if (miss.length) notes.push(`<b>${names(miss)}</b>: 금리나 날짜가 없어 합계에서 빠져 있습니다.`);
@@ -5174,7 +5191,7 @@ function svGoalsHTML(sum) {
   const row = o => {
     const g = o.g, op = svGoalOpen.has(g.id);
     return `<tr class="sv-line${op ? ' sv-op' : ''}" onclick="svGoalToggle('${g.id}')"><td><button class="sv-tog" id="svg-${g.id}" aria-expanded="${op}">${svEsc(g.name)}</button></td>
-      ${o.ok ? `<td>기한<b>${o.date}</b></td><td>필요한 돈<b>${svWon(o.amount)}</b></td><td>${o.cash ? '만기 원금과 현금' : '기한 안에 만기되는 원금'}<b>${svWon(o.sum + o.cash)}</b></td><td>${svGoalLeft(o)}</td>` : '<td colspan="4"><span class="sv-est">기한과 금액을 적어 주세요</span></td>'}</tr>
+      ${o.ok ? `<td>기한<b>${o.date}</b></td><td>필요한 돈<b>${svWon(o.amount)}</b></td><td>${o.cash || o.kept ? '만기 원금과 현금' : '기한 안에 만기되는 원금'}<b>${svWon(o.sum + o.cash + o.kept)}</b></td><td>${svGoalLeft(o)}</td>` : '<td colspan="4"><span class="sv-est">기한과 금액을 적어 주세요</span></td>'}</tr>
       ${op ? `<tr class="sv-det"><td colspan="5">${svGoalDetail(o)}</td></tr>` : ''}`;
   };
   return (sum.goals.length ? `<table class="sv-t sv-yr sv-goal"><tbody>${sum.goals.map(row).join('')}</tbody></table>` : '')
@@ -5182,17 +5199,16 @@ function svGoalsHTML(sum) {
 }
 function svGoalDetail(o) {
   const g = o.g, r = o.reach, nm = s => svEsc(s.name || '이름 없음'), line = (d, n, v, c, m, k, t) => `<tr><td>${d}</td><td>${n}</td><td>${k || ''}</td><td>${t || ''}</td><td>${svWon(v)}</td><td>${c == null ? '' : svWon(c)}</td><td>${m || ''}</td></tr>`, bar = t => `<tr class="sv-from"><td colspan="7">${t}</td></tr>`;
-  const one = (i, m) => line(i.date, nm(i.s), i.v, i.cum, m, i.kind, i.kind === '모름' ? '모름' : i.roll || '없음');
+  const one = (i, m) => line(i.date, nm(i.s), i.v, i.cum, m, i.kind, i.kind === '종류 확인' ? '모름' : i.roll || (i.kind === '회전식' ? '만기만 남음' : '없음'));
   const notes = [];
   if (o.ok) {
     if (o.moved) notes.push(`${o.date}이 ${/[토일]/.test(svDow(o.date)[0]) ? svDow(o.date) : '쉬는 날'}이라 ${o.due} ${svDow(o.due)} 만기까지만 넣었습니다.`);
     if (o.items.length) notes.push(`만기에 받을 세후 이자까지 더하면 <b>${svWon(o.net)}</b>입니다.${o.netMiss ? ' 이자를 모르는 예금은 원금만 넣었습니다.' : ''}`);
-    if (o.items.concat(o.late).some(i => i.kind === '회전식' && !i.roll)) notes.push("회전식인데 다음 회전일이 '없음'인 예금은 회전이 끝나 만기만 남았습니다.");
     if (o.unknown.length) notes.push(`<b>${o.unknown.map(nm).join(', ')}</b>: 만기일이나 원금을 몰라 넣지 않았습니다.`);
-    notes.push(`만기된 돈을 다시 맡길 때는 ${o.due} 안에 끝나는 예금으로 넣어야 합니다. 종료한 예금의 돈을 그냥 두고 있으면 '고치기'의 따로 둔 현금에 적어 주세요.`);
+    notes.push(`만기된 돈을 다시 맡길 때는 ${o.due} 안에 끝나는 예금으로 넣어야 합니다. 종료할 때 '현금으로 보관'을 고른 예금은 원금이 여기에 저절로 더해지니 따로 둔 현금에 또 적지 마세요.`);
   }
-  const facts = !o.ok ? '' : `<span>${o.left < 0 ? '기한까지 다 모아도 모자랍니다' : !r.s ? '따로 둔 현금만으로 채웠습니다' : `다 모이는 날<b>${r.date}</b> (${nm(r.s)} 만기)`}</span>`;
-  const rows = !o.ok ? '' : (o.cash ? line('지금', '따로 둔 현금', o.cash, o.cash) + (r && !r.s ? bar('여기까지면 필요한 돈이 다 모입니다') : '') : '')
+  const facts = !o.ok ? '' : `<span>${o.left < 0 ? '기한까지 다 모아도 모자랍니다' : !r.s ? '지금 있는 현금만으로 채웠습니다' : `다 모이는 날<b>${r.date}</b> (${nm(r.s)} 만기)`}</span>`;
+  const rows = !o.ok ? '' : (o.cash ? line('지금', '따로 둔 현금', o.cash, o.cash) : '') + o.keptList.map((x, i) => line('지금', nm(x.s), x.v, o.cash + o.keptList.slice(0, i + 1).reduce((a, k) => a + k.v, 0), '', '끝난 예금', '없음')).join('') + (r && !r.s ? bar('여기까지면 필요한 돈이 다 모입니다') : '')
     + o.items.map(i => one(i, i.months ? i.months + '개월' : '') + (i.reach ? bar('여기까지면 필요한 돈이 다 모입니다') : '')).join('')
     + (o.late.length ? bar('기한 뒤에 만기되어 넣지 않은 예금') + o.late.map(i => one(i)).join('') : '');
   return `<div class="sv-top"><div class="sv-facts">${facts}</div><div class="sv-btns"><button class="sv-mini" id="svge-${g.id}" aria-expanded="${svGoalEdit === g.id}" onclick="svGoalForm1('${g.id}')">${svGoalEdit === g.id ? '닫기' : '고치기'}</button><button class="sv-mini del" onclick="svGoalDel('${g.id}')">삭제</button></div></div>
@@ -5237,7 +5253,7 @@ function svCells(s, p) {
   const end = p.events[p.events.length - 1], dash = '<span style="color:var(--text3)">-</span>';
   const day = d => !d ? dash : !p.ended && svLeft(d).soon ? `<span class="sv-now">${d}</span>` : d;   // 30일 안이면 빨강
   const net = p.unsure ? null : p.ended || !p.rolling ? (end || {}).net : p.nextNet;
-  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: !p.rolling || p.ended ? '' : p.roll ? day(p.roll) : '없음', m: p.ended ? day((end || {}).date) : p.finalUnknown ? '<span class="sv-est">모름</span>' : day(p.final),
+  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: !p.rolling || p.ended ? '' : p.roll ? day(p.roll) : '만기만 남음', m: p.ended ? day((end || {}).date) : p.finalUnknown ? '<span class="sv-est">모름</span>' : day(p.final),
     r: p.ended ? '' : p.rateNow == null ? dash : svRateShow(p.rateNow) + '%', n: net == null ? dash : svWon(net) };
 }
 function svRow(s, p, idx, n, near) {
@@ -5247,10 +5263,27 @@ function svRow(s, p, idx, n, near) {
   </tr>${op ? `<tr class="sv-det"><td colspan="6">${svDetail(s, p, idx, n, near)}</td></tr>` : ''}`;
 }
 
+// 종료할 때 그 돈을 어떻게 했나. '현금'이면 목표에 더해지고(calc.js svGoal), '다시 맡김'이면 이름·원금이 같은 새 줄을 만든다
+const SV_USES = [['','나중에 고르기'],['현금','현금으로 보관'],['다시 맡김','다시 맡김'],['썼음','썼음']];
+const svUseSel = (attr, cur) => `<select class="sv-sel" ${attr}>${SV_USES.map(([v, t]) => `<option value="${v}"${(cur || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+const svUseAsk = sum => sum.askUse.slice(0, 1).map(s => `<div class="sv-bar"><span><b>${svEsc(s.name || '이름 없음')}</b> 끝난 돈은 어떻게 하셨나요?</span>${SV_USES.slice(1).map(([v, t]) => `<button class="sv-mini" onclick="svSetUse('${s.id}','${v}')">${t}</button>`).join('')}</div>`).join('');
+async function svAddSame(s) {   // 종료는 이미 저장된 뒤라 새 줄이 실패해도 종료는 그대로 보인다
+  try {
+    const res = await apiPost({ action:'addSaving', name:s.name, principal:s.principal });
+    svData.push({ ...svBlank(res), name:s.name, principal:s.principal }); svOpen.add(String(res.id));
+  } catch (e) { alert('종료는 저장했고, 새 예금 줄은 만들지 못했습니다. ' + e.message); }
+}
+async function svSetUse(id, v) {   // 종료한 뒤에 고르거나 바꿀 때
+  const s = svData.find(x => x.id === id), add = v === '다시 맡김' && confirm('같은 이름과 원금으로 새 예금 줄을 만들까요?\n이미 만드셨으면 취소를 눌러 주세요. 고른 것은 그대로 저장됩니다.');
+  try {
+    await saveOnce(async () => { await apiPost({ action:'updateSaving', v:2, id, end_use:v }); s.end_use = v; if (add) await svAddSame(s); });
+  } finally { renderSavings(); }
+}
+
 // 줄을 폈을 때 맨 위 한 줄: 남은 날, 세전 이자, 세금. 접힌 줄과 기록 표에 있는 값(원금·이율·세후·연도 합계)은 되풀이하지 않는다
 function svFacts(s, p) {
   if (p.unsure) return '<b style="margin:0">어떤 예금인지 골라 주세요.</b>';
-  if (p.ended) return '';
+  if (p.ended) return s.end_use ? `<span>끝난 돈<b>${(SV_USES.find(u => u[0] === s.end_use) || [])[1] || svEsc(s.end_use)}</b></span>` : '';
   const e = p.nextEv, l = svLeft(p.rolling ? p.next : p.final), out = [];
   if (l) out.push(`${e && e.type === '회전' ? '다음 회전' : '만기'}${l.days > 0 ? '까지' : ''}<b${l.soon || l.days < 0 ? ' class="sv-now"' : ''}>${l.text}</b>`);
   if (e && e.net != null) out.push(`세전 이자<b>${svWon(e.type === '회전' ? e.gross : e.taxable)}</b>`, `세금<b>${svWon(e.tax)}</b>${p.taxUnknown ? ' (뗀다면)' : ''}`);
@@ -5296,7 +5329,7 @@ function svSettings(s, p, idx, n, near) {
       ${p.ended ? '' : f(p.rolling ? '지금 이율(%)' : '만기 이율(%)', `<input type="text" class="sv-in rt" inputmode="decimal" ${SV_SEL} value="${svRateShow(p.rateNow)}" onchange="svSetRate('${id}',this)">`, p.rolling ? '다음 회전일까지 적용되는 이율' : '만기까지 이율')}
       ${f(p.ended ? '원래 만기일' : p.finalUnknown ? '아는 회전일' : '최종 만기일', inp('mat_date', 'dt', s.mat_date === '0000-00-00' ? '' : s.mat_date, D8))}
       ${p.rolling || p.ended ? '' : f('만기금액(세후)', inp('mat_amount', 'amt', svFmtIn(s.mat_amount)), '원금까지 더한 세후 금액입니다. 만기형은 이 금액으로 세전 이자를 거꾸로 계산합니다.')}
-      ${p.ended ? '' : kind}
+      ${p.ended ? f('끝난 돈', svUseSel(`onchange="svSetUse('${id}',this.value)"`, s.end_use)) : kind}
       ${p.rolling && !p.ended ? f('세금 떼는 때', svTaxSel(s)) : ''}
       ${near || n < 2 ? '' : `<div class="sv-btns"><button class="sv-mini" onclick="svMove('${id}',-1)"${idx === 0 ? ' disabled' : ''}>위로</button><button class="sv-mini" onclick="svMove('${id}',1)"${idx === n - 1 ? ' disabled' : ''}>아래로</button></div>`}
       <label class="wide"><span>비고</span>${inp('memo', 'memo', s.memo, '메모')}</label>
@@ -5313,7 +5346,7 @@ function svSettings(s, p, idx, n, near) {
 const svTaxSel = s => svSel(s.id, 'tax_when', s.tax_when || '모름', [['모름','모름(범위로 계산)'],['회전 때','회전할 때마다'],['해지 때','해지할 때 한꺼번에']]);
 // 다시 그려도 기록 칸에 치던 값은 남긴다
 function svTyped(box) {
-  const t = [...box.querySelectorAll('input[id^="svx-"]')].filter(i => i.value !== i.defaultValue).map(i => [i.id, i.value]);
+  const t = [...box.querySelectorAll('input[id^="svx-"],select[id^="svx-"]')].filter(i => i.value !== i.defaultValue).map(i => [i.id, i.value]);
   return () => t.forEach(([id, v]) => { const i = document.getElementById(id); if (i) i.value = v; });
 }
 function svToggleSet(id) {
@@ -5338,7 +5371,7 @@ function svRecs(s, p) {
       ${only ? '' : x('date', 'dt', e.date, last ? '끝난 날' : '회전일')}
       <label title="이자가 통장에 찍힌 날입니다. 연도 합계는 이 날을 씁니다."><span>실제 들어온 날</span><input type="text" id="${k}-paid" class="sv-in dt" inputmode="numeric" ${SV_SEL} value="${svEsc(paid)}" placeholder="다를 때만" onchange="svSetPaid(${a},this)"></label>
       ${only ? '' : `${x('gross', 'amt', v(g), '세전 이자')}${x('tax', 'amt s', g == null ? '' : svWon(e.tax), '세금')}${x('net', 'amt', v(e.net), '세후 이자')}${last ? '' : x('rate', 'rt', svRateShow(e.newRate), '새 이율(%)')}
-      ${due || sure || p.ended ? `<button class="sv-mini go" onclick="svSaveRec(${a},'확인')">${last && !p.ended ? '확인하고 종료' : '확인'}</button>` : `<button class="sv-mini go" onclick="svSaveRec(${a},'추정')">추정 저장</button>`}
+      ${last && !p.ended && (due || sure) ? `<label><span>끝난 돈</span>${svUseSel(`id="${k}-use"`)}</label>` : ''}${due || sure || p.ended ? `<button class="sv-mini go" onclick="svSaveRec(${a},'확인')">${last && !p.ended ? '확인하고 종료' : '확인'}</button>` : `<button class="sv-mini go" onclick="svSaveRec(${a},'추정')">추정 저장</button>`}
       ${!last && !p.ended && p.taxUnknown ? `<button class="sv-mini" title="은행이 이번에 세금을 떼지 않았을 때 누르세요" onclick="svNoTax('${k}')">세금 안 뗌</button>` : ''}
       ${e.rec && e.rec.id && !last ? `<button class="sv-mini del" title="이 기록을 지우고 예상으로 되돌립니다" onclick="svDelRec('${e.rec.id}')">지우기</button>` : ''}`}
       ${due ? '' : `<button class="sv-mini" onclick="svEdit('${key}','${s.id}-${i}')">닫기</button>`}</div>
@@ -5393,11 +5426,18 @@ async function svSaveRec(id, i, state) {
   if (last && !p.ended && !confirm(`${s.name} 예금을 만기로 끝난 것으로 옮길까요? 이자는 연간 합계에 그대로 남습니다.`)) return;
   // 추정으로 저장할 때 세금 시점을 모르면 세금 칸을 비워 두지 않고 그대로 적는다(계산은 '모름' 범위로 한다)
   const r = { id: e.rec && e.rec.id, saving_id: id, date, type: e.type, rate: last ? '' : svRate(svVal(k + '-rate')), gross: gross === '' ? '' : svNum(gross), tax: gross === '' ? '' : svNum(svVal(k + '-tax')), state, paid_date };
-  const res = await saveOnce(() => apiPost({ action: last ? 'closeSaving' : 'saveSavingRoll', ...r }));
+  const use = p.ended ? s.end_use || '' : svVal(k + '-use');   // 이미 끝난 예금의 기록을 고칠 때는 골라 둔 것을 그대로 보낸다(안 보내면 지워진다)
+  const res = await saveOnce(() => last ? svEnd(s, r, use, !p.ended) : apiPost({ action:'saveSavingRoll', ...r }));
   if (!res) return;
   svRolls = svRolls.filter(x => x.id !== res.id && x !== e.rec); svRolls.push({ ...r, id: res.id });
-  if (last) { s.status = '종료'; s.end_date = date; }
   svEditing.clear(); renderSavings();
+}
+// 종료 저장 → '다시 맡김'이면 새 줄까지. saveOnce 안에서 불러 두 번 눌러도 한 번만 돈다
+async function svEnd(s, r, use, fresh) {
+  const res = await apiPost({ action:'closeSaving', ...r, end_use:use });
+  Object.assign(s, { status:'종료', end_date:r.date, end_use:use });
+  if (fresh && use === '다시 맡김') await svAddSame(s);
+  return res;
 }
 async function svDelRec(rid) {
   if (!confirm('이 기록을 지우고 예상 이자로 되돌릴까요?')) return;
@@ -5411,24 +5451,25 @@ function svCloseForm(id) {
   box.innerHTML = `<div class="sv-close"><b>종료하기</b>
     <label><span>구분</span><select id="${k}-type" class="sv-sel"><option${mat && mat <= today ? ' selected' : ''}>만기</option><option${mat && mat <= today ? '' : ' selected'}>해지</option></select></label>
     ${x('date', 'dt', '끝난 날', mat && mat <= today ? mat : today)}${x('gross', 'amt', '세전 이자')}${x('tax', 'amt s', '세금')}${x('net', 'amt', '세후 이자')}
+    <label><span>끝난 돈</span>${svUseSel(`id="${k}-use"`)}</label>
     <button class="sv-mini go" onclick="svClose('${id}','확인')">종료</button>
     <button class="sv-mini" onclick="svClose('${id}','추정')">추정으로 종료</button>
-    <div class="sv-hint">이날 은행이 과세한 이자를 적습니다. 세후만 아시면 세후 칸에 적어 주세요.</div></div>`;
+    <div class="sv-hint">이날 은행이 과세한 이자를 적습니다. 세후만 아시면 세후 칸에 적어 주세요. 끝난 돈을 '다시 맡김'으로 고르면 이름과 원금이 같은 새 줄이 생깁니다.</div></div>`;
 }
 async function svClose(id, state) {
   const s = svData.find(x => x.id === id), k = 'svz-' + id, date = Calc.savings.day(svFmtDate(svVal(k + '-date'))), gross = svVal(k + '-gross').trim();
   if (!date) return alert('끝난 날을 20261226처럼 적어 주세요.');
   if (gross === '') return alert('세전 이자나 세후 이자를 적어 주세요. 비워 두면 연간 합계에서 빠집니다.');
   const r = { saving_id: id, date, type: svVal(k + '-type'), rate: '', gross: svNum(gross), tax: svNum(svVal(k + '-tax')), state, paid_date: '' };
-  const res = await saveOnce(() => apiPost({ action:'closeSaving', ...r }));
+  const res = await saveOnce(() => svEnd(s, r, svVal(k + '-use'), true));
   if (!res) return;
   svRolls = svRolls.filter(x => x.id !== res.id); svRolls.push({ ...r, id: res.id });
-  s.status = '종료'; s.end_date = date; svShowEnded = true; renderSavings();
+  svShowEnded = true; renderSavings();
 }
 async function svReopen(id) {
-  if (!confirm('이 예금을 다시 보유 중으로 되돌릴까요? 만기·해지 기록은 지워지고 회전 기록은 남습니다.')) return;
+  if (!confirm('이 예금을 다시 보유 중으로 되돌릴까요? 만기·해지 기록은 지워지고 회전 기록은 남습니다.' + (svData.find(x => x.id === id).end_use === '다시 맡김' ? '\n다시 맡기며 만든 새 줄은 남으니 필요 없으면 따로 삭제해 주세요.' : ''))) return;
   if (!await saveOnce(() => apiPost({ action:'reopenSaving', id }))) return;
-  const s = svData.find(x => x.id === id); s.status = '보유'; s.end_date = '';
+  const s = svData.find(x => x.id === id); s.status = '보유'; s.end_date = ''; s.end_use = '';
   svRolls = svRolls.filter(r => r.saving_id !== id || r.type === '회전'); renderSavings();
 }
 function svToggle(id) { if (!svOpen.delete(id)) svOpen.add(id); renderSavings(); const b = document.getElementById('svc-nm-' + id); if (b) b.focus({ preventScroll:true }); }
@@ -5437,7 +5478,7 @@ function svGo(id) { svOpen.add(id); renderSavings(); document.getElementById('sv
 // 값 하나를 고친 뒤: 입력칸은 두고 계산된 칸만 다시 그린다. 기록 표에 치던 값은 남긴다. skip = 다시 그리지 않을 예금
 function svPaint(skip) {
   const sum = svSum(), set = (id, h) => { const el = document.getElementById(id); if (el) el.innerHTML = h; };
-  set('sv-summary', svSummaryHTML(sum)); set('sv-todo', svTodo(sum));
+  set('sv-summary', svSummaryHTML(sum)); set('sv-todo', svTodo(sum)); set('sv-use', svUseAsk(sum));
   set('sv-news', svNews(sum));
   const gb = document.getElementById('sv-goals'); if (gb) { const back = svTyped(gb); gb.innerHTML = svGoalsHTML(sum); back(); }
   sum.plans.forEach(({ s, p }) => {
@@ -5470,6 +5511,7 @@ function renderSavings() {
     <aside id="sv-news" class="sv-news" aria-label="공지">${svNews(sum)}</aside>
     <div class="sv-main"><div id="sv-summary">${svSummaryHTML(sum)}</div>
     <div id="sv-goals">${svGoalsHTML(sum)}</div>
+    <div id="sv-use">${svUseAsk(sum)}</div>
     <div class="sv-bar"><div class="sv-todo" id="sv-todo">${svTodo(sum)}</div>
       <button class="sv-link" aria-pressed="${svNear}" onclick="svSort(true)">회전일 가까운 순</button><button class="sv-link" aria-pressed="${!svNear}" onclick="svSort(false)">내가 정한 순</button>
       <button class="btn btn-primary" style="font-size:13px;padding:6px 14px" onclick="svAdd()">추가</button></div>
@@ -5477,10 +5519,11 @@ function renderSavings() {
   back();
 }
 
+const svBlank = res => ({ id:String(res.id), order:res.order, name:'', principal:'', join_date:'', mat_rate:'', mat_date:'', mat_amount:'', memo:'', kind:'', roll_months:'', tax_when:'모름', int_kind:'월복리', int_pay:'원금에 합침', status:'보유', end_date:'', final_state:'', now_rate:'', created_at:new Date().toISOString(), end_use:'' });
 async function svAdd() {
   const res = await saveOnce(() => apiPost({ action:'addSaving' }));
   if (res && res.id) {
-    svData.push({ id:String(res.id), order:res.order, name:'', principal:'', join_date:'', mat_rate:'', mat_date:'', mat_amount:'', memo:'', kind:'', roll_months:'', tax_when:'모름', int_kind:'월복리', int_pay:'원금에 합침', status:'보유', end_date:'', final_state:'', now_rate:'', created_at:new Date().toISOString() });
+    svData.push(svBlank(res));
     svLastMovedId = null; svOpen.add(String(res.id)); renderSavings();
     const el = document.querySelector(`#svrow-${res.id} + .sv-det .sv-in.nm`); if (el) el.focus();
   }
@@ -5490,6 +5533,7 @@ async function svAdd() {
 function svSet(id, k, el) {
   const s = svData.find(x => x.id === id); if (!s) return;
   const v = el.value;
+  if ((k === 'mat_date' || k === 'join_date') && svFmtDate(v) && !Calc.savings.day(svFmtDate(v))) { el.value = svFmtDate(s[k] === '0000-00-00' ? '' : s[k]); return alert('없는 날짜입니다. 20261101처럼 적어 주세요.'); }
   if (k === 'principal' || k === 'mat_amount') { s[k] = svNum(v) || ''; el.value = svFmtIn(s[k]); }
   else if (k === 'mat_rate' || k === 'now_rate') { s[k] = svRate(v); el.value = svRateShow(s[k]); }
   else if (k === 'roll_months') { s[k] = Math.round(svNum(v)) || 12; el.value = s[k]; }
