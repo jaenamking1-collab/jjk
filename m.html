@@ -90,6 +90,13 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .detail dt { color:var(--text3); }
   .detail dd { margin:0; font-family:var(--mono); text-align:right; }
   .detail .acts { display:flex; gap:8px; margin-top:11px; }
+  /* 은경 저축 */
+  .sv-bdg { display:inline-block; padding:0 6px; border-radius:99px; font-size:10.5px; font-weight:800; font-family:var(--sans, inherit); } .sv-bdg.est { background:#fef3c7; color:#92400e; } .sv-bdg.sure { background:#dcfce7; color:#166534; }
+  .sv-year dl { display:grid; grid-template-columns:auto 1fr; gap:5px 10px; margin:0; padding:10px 13px 8px; font-size:13px; } .sv-year dd { margin:0; text-align:right; font-family:var(--mono); }
+  .sv-left { margin:0 13px; padding:8px 0 11px; border-top:1px solid var(--border); font-size:15px; font-weight:800; color:#0f766e; } .sv-year.over .sv-left { color:#b42318; } .sv-left small { display:block; font-size:12px; font-weight:600; margin-top:3px; }
+  .sv-warn { border-left:4px solid #f59e0b; background:#fffbeb; padding:8px 11px; font-size:12px; line-height:1.6; margin-bottom:10px; }
+  .sv-due { background:#fef2f2; border-left:4px solid #b42318; padding:8px 10px; margin-top:9px; line-height:1.55; } .sv-due .btn.go { background:#b42318; color:#fff; border-color:#b42318; } .sv-due .acts { margin:7px 0 4px; }
+  .sv-rec { width:100%; border-collapse:collapse; margin-top:10px; font-size:11.5px; background:#fff; } .sv-rec th, .sv-rec td { padding:4px; border-bottom:1px solid var(--border); text-align:center; }
   .btn { border:1px solid var(--border); background:#fff; color:var(--text2);
     border-radius:8px; padding:7px 13px; font-size:12px; font-weight:600; cursor:pointer; }
   .btn-danger { color:var(--red); border-color:#fecaca; }
@@ -191,7 +198,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=9"></script>
+<script src="calc.js?v=10"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -1024,57 +1031,108 @@ function plChartHtml() {
 }
 
 // ── 은경 저축 ─────────────────────────────────────────
-let savings = null;
+// PC(portfolio.html 은경 저축)와 같은 값이다 — 계산은 calc.js(Calc.savings) 한 곳. 폰은 보기와 [확인]만, 나머지 수정은 PC.
+let savings = null, svBusy = false, svEndOpen = false;
 async function loadSavings() {
-  try { const r = await api({ action:'getSavings' }); savings = Array.isArray(r) ? r : false; }
+  try { const r = await api({ action:'getSavingsAll' }); savings = r && Array.isArray(r.savings) ? { list:r.savings, rolls:r.rolls || [], divs:r.divs || [] } : false; }
   catch (e) { savings = false; }   // false = 못 받음(빈 목록과 구분)
   render();
 }
-// 만기 임박도. portfolio.html svMatInfo(:3431)와 같은 구간(30일/91일/6개월).
-function matInfo(s) {
-  const raw = (s.mat_date || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const d = new Date(raw + 'T00:00:00');
-  if (isNaN(d) || d.getFullYear() < 2000) return null;
-  const today = new Date(); today.setHours(0,0,0,0);
-  const days = Math.round((d - today) / 86400000);
-  if (days < 0)        return { color:'#16a34a', label:`만기 지남 · ${-days}일 경과` };
-  if (days <= 30)      return { color:'#b42318', label:`만기까지 ${days}일` };
-  if (days <= 91)      return { color:'#ea580c', label:`만기까지 ${days}일` };
-  if (days <= 183)     return { color:'#ca8a04', label:`만기까지 ${days}일` };
-  return null;
+const svToday = () => new Date().toLocaleDateString('sv-SE');
+const svRange = (lo, hi) => lo === hi ? won(lo) : `${won(lo)} ~ ${won(hi)}`;
+const svState = open => `<span class="sv-bdg ${open ? 'est' : 'sure'}">${open ? '추정' : '확인'}</span>`;
+// 남은 날 → 색·문구. portfolio.html svLeft 와 같은 구간(30일/91일/6개월)
+function svLeft(date) {
+  if (!date) return null;
+  const days = Calc.savings.gap(svToday(), date);
+  return { days, color: days < 0 ? '#16a34a' : days <= 30 ? '#b42318' : days <= 91 ? '#ea580c' : days <= 183 ? '#b45309' : 'var(--text)',
+    text: days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : `${days.toLocaleString()}일 남음` };
+}
+function svSummary(sum) {
+  return sum.years.map(o => `<div class="card sv-year${o.over ? ' over' : ''}">
+      <div class="card-hd" style="background:${o.over ? '#b42318' : '#0f766e'}">${o.year}년 (${o.year < sum.y0 ? '지난해' : o.year === sum.y0 ? '올해' : '내년'}) 이자 + 배당</div>
+      <dl>
+        <dt>이자(세전)</dt><dd>${svRange(o.lo, o.hi)}</dd>
+        <dt>과세 배당</dt><dd>${o.div == null ? '<span class="sv-bdg est">미입력</span>' : won(o.div) + ' ' + svState(o.divState !== '확인')}</dd>
+        <dt><b>합계</b></dt><dd><b>${svRange(o.sumLo, o.sumHi)}</b></dd>
+      </dl>
+      <div class="sv-left">${o.over === 2 ? `${svRange(-o.leftHi, -o.leftLo)}원 초과 예상`
+        : o.over === 1 ? `넘을 수 있습니다<small>많게 잡으면 ${won(-o.leftLo)}원 초과,<br>적게 잡으면 ${won(o.leftHi)}원 여유</small>`
+        : `${svRange(o.leftLo, o.leftHi)}원 남음`}
+        <small>${o.open ? `아직 확인 전 ${o.open}건` : '모두 확인했습니다'}</small></div>
+    </div>`).join('');
+}
+// 지난 회전·만기 한 건: 예상 이자를 보여 주고 [확인]만 받는다
+function svDueHtml(s, p) {
+  return p.due.map(e => {
+    const i = p.events.indexOf(e), last = e.type !== '회전', g = last ? e.taxable : e.gross;
+    if (g == null) return `<div class="sv-due"><b>${e.date} ${e.type} 확인 필요</b><div>예상 이자를 계산할 자료가 없습니다. PC에서 적어 주세요.</div></div>`;
+    const both = !last && p.taxUnknown;
+    return `<div class="sv-due"><b>${e.date} ${e.type} 확인 필요</b>
+      <div>예상 이자 ${won(g)}원(세전)${e.tax ? ` · 세금 ${won(e.tax)}원 · 세후 ${won(g - e.tax)}원` : ''}</div>
+      <div class="acts">${both ? `<button class="btn go" onclick="svConfirm('${s.id}',${i},true)">확인 · 세금 뗌</button><button class="btn go" onclick="svConfirm('${s.id}',${i},false)">확인 · 세금 안 뗌</button>`
+        : `<button class="btn go" onclick="svConfirm('${s.id}',${i},${e.tax > 0})">${last ? '확인하고 종료' : '확인'}</button>`}</div>
+      <div class="muted" style="color:var(--text)">금액이 다르면 PC에서 고쳐 주세요.</div></div>`;
+  }).join('');
+}
+async function svConfirm(id, i, taxed) {
+  if (svBusy) return;
+  const s = savings.list.find(x => x.id === id), y = +svToday().slice(0, 4), e = Calc.savings.plan(s, savings.rolls, svToday(), (y + 1) + '-12-31').events[i];
+  const last = e.type !== '회전', g = last ? e.taxable : e.gross, tax = !taxed ? 0 : e.tax || Calc.savings.tax(g);
+  if (!confirm(`${s.name} ${e.date} ${e.type}\n세전 이자 ${won(g)}원, 세금 ${won(tax)}원으로 확인할까요?${last ? '\n이 예금은 종료한 예금으로 옮겨집니다.' : ''}`)) return;
+  const r = { id: e.rec && e.rec.id, saving_id:id, date:e.date, type:e.type, rate: last ? '' : e.newRate == null ? '' : e.newRate, gross:g, tax, state:'확인' };
+  svBusy = true;
+  try {
+    const res = await apiPost({ action: last ? 'closeSaving' : 'saveSavingRoll', ...r });
+    savings.rolls = savings.rolls.filter(x => x.id !== res.id).concat({ ...r, id:res.id });
+    if (last) { s.status = '종료'; s.end_date = e.date; }
+  } finally { svBusy = false; }
+  render();
 }
 function viewSavings() {
   if (savings === null) { loadSavings(); return '<div class="empty">불러오는 중…</div>'; }
   if (savings === false) return '<div class="empty" style="color:var(--red)">⚠️ 저축 자료를 서버에서 못 받았습니다.<br>자료는 그대로 있습니다.<br><button class="btn" style="margin-top:10px" onclick="savings=null;render()">다시 받기</button></div>';
-  if (!savings.length)  return '<div class="empty">저축 항목이 없습니다</div>';
-  const total = savings.reduce((s,x) => s + (parseFloat(x.principal)||0), 0);
-  const rows = savings.map((s,i) => {
-    const id = 'sv-' + i;
-    const m = matInfo(s);
-    return `
-      <button class="row" onclick="toggle('${id}')">
-        <div class="t"><b>${esc(s.name || '이름없음')}</b>
-          <span class="muted" style="${m?'color:'+m.color+';font-weight:700':''}">${m ? m.label : (s.mat_date || '')}</span></div>
-        <div class="a">${won(parseFloat(s.principal)||0)}</div>
+  if (!savings.list.length)  return '<div class="empty">저축 항목이 없습니다</div>';
+  const sum = Calc.savings.summary(savings.list, savings.rolls, savings.divs, svToday()), y0 = sum.y0;
+  const yr = (p, y) => { const c = p.years[y]; return !c || (!c.hi && !c.open) ? (p.missing && !p.ended ? '자료 부족' : '-') : `${svRange(c.lo, c.hi)} ${svState(c.open)}`; };
+  const dt = (d, extra) => { const l = svLeft(d); return l ? `${d} <span style="color:${l.color};font-weight:700">${extra || ''}${l.text}</span>` : '-'; };
+  const row = ({ s, p }) => {
+    const id = 'sv-' + s.id, warn = 'color:#b45309;font-weight:700', end = p.ended ? p.events[p.events.length - 1] : null;
+    const show = p.ended ? null : svLeft(p.rolling ? p.next : p.final);
+    const sub = p.ended ? `<span class="muted" style="color:var(--text)">${end ? end.date + ' ' + end.type : '종료'}</span>`
+      : p.due.length ? `<span class="muted" style="color:#b42318;font-weight:700">${p.due[0].type} 확인 필요 · ${p.due[0].date}</span>`
+      : p.unsure ? `<span class="muted" style="${warn}">${p.missing ? '금리·날짜가 비어 있음' : '회전식인지 확인 필요'}</span>`
+      : `<span class="muted" style="color:${show ? show.color : 'var(--text)'};font-weight:700">${show ? (p.rolling ? '회전 ' : '만기 ') + (p.rolling ? p.next : p.final) + ' · ' + show.text : ''}</span>`;
+    return `<button class="row" onclick="toggle('${id}')">
+        <div class="t"><b>${esc(s.name || '이름없음')}</b>${sub}</div>
+        <div class="a">${won(Calc.savings.num(s.principal))}</div>
         <div class="c" style="color:var(--accent)">${s.mat_rate ? s.mat_rate + '%' : '-'}</div>
       </button>
-      ${open[id] ? `<div class="detail"><dl>
-        <dt>원금</dt><dd>${won(parseFloat(s.principal)||0)}</dd>
-        <dt>가입일</dt><dd>${esc(s.join_date || '-')}</dd>
-        <dt>만기일</dt><dd>${esc(s.mat_date || '-')}</dd>
-        <dt>만기 금리</dt><dd>${esc(s.mat_rate || '-')}${s.mat_rate?'%':''}</dd>
-        <dt>만기 수령액</dt><dd>${s.mat_amount ? won(parseFloat(s.mat_amount)) : '-'}</dd>
-        <dt>중도 금리</dt><dd>${esc(s.early_rate || '-')}${s.early_rate?'%':''}</dd>
-        <dt>중도 수령액</dt><dd>${s.early_amount ? won(parseFloat(s.early_amount)) : '-'}</dd>
-        ${s.memo ? `<dt>메모</dt><dd style="font-family:inherit;text-align:left">${esc(s.memo)}</dd>` : ''}
-      </dl></div>` : ''}`;
+      ${open[id] ? `<div class="detail">${svDueHtml(s, p)}<dl>
+        ${p.rolling && !p.ended ? `<dt>다음 회전일</dt><dd>${dt(p.next, p.next && p.next === p.final ? '만기와 같은 날 · ' : '')}</dd>
+        <dt>최종 만기</dt><dd>${p.finalUnknown ? `<span style="${warn}">확인 필요</span>` : dt(p.final)}</dd>` : `<dt>${p.ended ? '원래 만기일' : '만기일'}</dt><dd>${p.ended ? p.final || '-' : dt(p.final)}</dd>`}
+        ${s.join_date ? `<dt>가입일</dt><dd>${esc(s.join_date)}</dd>` : ''}
+        <dt>올해(${y0}) 이자</dt><dd>${yr(p, y0)}</dd>
+        <dt>내년(${y0 + 1}) 이자</dt><dd>${yr(p, y0 + 1)}</dd>
+        ${s.mat_amount ? `<dt>만기금액(세후)</dt><dd>${won(Calc.savings.num(s.mat_amount))}</dd>` : ''}
+        ${s.memo ? `<dt>비고</dt><dd style="font-family:inherit;text-align:left">${esc(s.memo)}</dd>` : ''}
+      </dl>${p.unsure || !p.events.length ? '' : `<table class="sv-rec"><tr><th>날짜</th><th>구분</th><th>세전 이자</th><th>세금</th><th></th></tr>${p.events.map(e => { const g = e.type === '회전' ? e.gross : e.taxable;
+        return `<tr><td>${e.date}</td><td>${e.type}</td><td>${g == null ? '-' : won(g)}</td><td>${e.tax ? won(e.tax) : e.taxable === 0 ? '해지 때' : '-'}</td><td>${svState(e.state !== '확인')}</td></tr>`; }).join('')}</table>`}</div>` : ''}`;
+  };
+  const groups = [['회전식', '#4f46e5', p => !p.ended && p.rolling], ['만기형', '#0f766e', p => !p.ended && !p.rolling && !p.unsure], ['종류 확인 필요', '#b45309', p => !p.ended && p.unsure], ['종료한 예금', '#7c3aed', p => p.ended]].map(([t, color, f]) => {
+    const list = sum.plans.filter(x => f(x.p)), end = t === '종료한 예금', hide = end && !svEndOpen;
+    if (!list.length) return '';
+    return `<div class="card"><div class="card-hd" style="background:${color}"${end ? ' onclick="svEndOpen=!svEndOpen;render()"' : ''}>${end ? (hide ? '▶ ' : '▼ ') : ''}${t} ${list.length}개
+        <span style="float:right;font-family:var(--mono)">${won(list.reduce((a, x) => a + (Calc.savings.num(x.s.principal) || 0), 0))}</span></div>
+      ${hide ? '' : list.map(row).join('')}</div>`;
   }).join('');
-  return `<div class="card">
-      <div class="card-hd" style="background:#0f766e">은경 저축 ${savings.length}건
-        <span style="float:right;font-family:var(--mono)">${won(total)}</span></div>
-      ${rows}</div>
-    <div class="muted" style="padding:4px 2px">수정은 PC 화면에서 하세요.</div>`;
+  const held = sum.plans.filter(x => !x.p.ended), warn = [];
+  if (sum.missing.length) warn.push(`이자를 계산할 자료가 모자라 합계에 빠진 예금: <b>${sum.missing.map(s => esc(s.name || '이름없음')).join(', ')}</b>`);
+  if (sum.plans.some(x => x.p.taxUnknown)) warn.push('범위로 나온 이자는 세금을 회전 때마다 떼는지 해지할 때 떼는지(또는 회전식인지) 아직 모르는 예금입니다.');
+  return `${svSummary(sum)}${warn.length ? `<div class="sv-warn">${warn.map(w => '⚠️ ' + w).join('<br>')}</div>` : ''}
+    <div style="padding:2px 4px 8px;font-size:13px;font-weight:700">보유 ${held.length}개 <span style="float:right;font-family:var(--mono)">${won(held.reduce((a, x) => a + (Calc.savings.num(x.s.principal) || 0), 0))}</span></div>
+    ${groups}
+    <div class="muted" style="padding:4px 2px;color:var(--text)">금액·날짜 수정은 PC 화면에서 하세요.</div>`;
 }
 
 // ── 월배당 스크리너 ───────────────────────────────────
