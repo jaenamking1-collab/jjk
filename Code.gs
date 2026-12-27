@@ -251,6 +251,8 @@ function doPost(e) {
       case 'closeSaving':    result = closeSaving(data); break;
       case 'reopenSaving':   result = reopenSaving(data.id); break;
       case 'saveTaxDiv':     result = saveTaxDiv(data); break;
+      case 'saveSavingGoal': result = saveSavingGoal(data); break;
+      case 'deleteSavingGoal': result = deleteSavingGoal(data.id); break;
       default: result = { error: 'Unknown action' };
     }
   } catch(err) {
@@ -672,6 +674,7 @@ function _svRollSheet() {
   return sheet;
 }
 function _svDivSheet() { return _svTab('연도별과세배당', ['연도','금액','상태','메모']); }
+function _svGoalSheet() { return _svTab('은경저축목표', ['id','이름','날짜','금액','따로둔현금','비고']); }   // 기한까지 줄 돈. 값은 시트에만 둔다
 // 시트에서 손으로 고친 날짜 칸은 Date 로 온다 → 화면이 쓰는 'yyyy-MM-dd' 로 맞춘다
 function _svStr(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : v == null ? '' : v; }
 function _svLock(work) {   // 같은 줄을 동시에 고치지 않게
@@ -695,11 +698,15 @@ function _svRolls() {
     id: String(r[0]), saving_id: String(r[1]), date: _svStr(r[2]), type: r[3], rate: r[4], gross: r[5], tax: r[6], state: r[7], paid_date: _svStr(r[9])
   }));
 }
+function _svGoals() {
+  return _svGoalSheet().getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({ id: String(r[0]), name: String(r[1]), date: _svStr(r[2]), amount: r[3], cash: r[4], memo: r[5] }));
+}
 // 옛 화면용(배열) — 종료한 예금은 뺀다
 function getSavings() { return _svAll().filter(s => s.status !== '종료'); }
 function getSavingsAll() {
   return { savings: _svAll(), rolls: _svRolls(),
-    divs: _svDivSheet().getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({ year: Number(r[0]), amount: r[1], state: r[2], memo: r[3] })) };
+    divs: _svDivSheet().getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({ year: Number(r[0]), amount: r[1], state: r[2], memo: r[3] })),
+    goals: _svGoals() };
 }
 
 function _svCell(k, v) { return v == null || v === '' ? '' : SV_DATES[k] ? "'" + v : v; }
@@ -803,6 +810,30 @@ function saveTaxDiv(d) {
     return { success: true };
   });
 }
+
+// 목표 한 줄. id 가 있으면 그 줄을 고치고 없으면 새로 적는다. 안 보낸 칸은 그대로 둔다.
+function _svGoalErr(g) {
+  if (!String(g.name || '').trim()) return '이름을 적어 주세요.';
+  const d = String(g.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || _svAdd(d, 0) !== d) return '기한을 확인해 주세요.';
+  if (!(Number(g.amount) > 0)) return '필요한 돈을 확인해 주세요.';
+  if (!(Number(g.cash || 0) >= 0)) return '따로 둔 현금을 확인해 주세요.';
+  return '';
+}
+function saveSavingGoal(d) {
+  return _svLock(function() {
+    const sheet = _svGoalSheet(), row = d.id ? _svRowOf(sheet, d.id) : 0;
+    if (d.id && !row) return { error: '그 목표를 찾지 못했습니다. 새로고침해 주세요.' };
+    const g = Object.assign({ cash: '', memo: '' }, row ? _svGoals().filter(x => x.id === String(d.id))[0] : {});
+    ['name', 'date', 'amount', 'cash', 'memo'].forEach(k => { if (k in d) g[k] = d[k] == null ? '' : d[k]; });
+    const err = _svGoalErr(g);
+    if (err) return { error: err };
+    const id = row ? String(d.id) : 'g' + new Date().getTime() + Math.floor(Math.random() * 1000), text = v => v === '' ? '' : "'" + v;
+    sheet.getRange(row || sheet.getLastRow() + 1, 1, 1, 6).setValues([[id, text(String(g.name).trim()), "'" + g.date, Number(g.amount), g.cash === '' ? '' : Number(g.cash), text(String(g.memo))]]);
+    return { success: true, id: id };
+  });
+}
+function deleteSavingGoal(id) { return _svLock(function() { deleteRowById('은경저축목표', id); return { success: true }; }); }
 
 // 회전 예정일 — calc.js 의 svAdd·rollDates 와 같은 계산이다(calc_test 가 두 결과를 대조한다). 고치면 둘 다 고친다.
 function _svAdd(d, months) {
@@ -953,13 +984,13 @@ function previewMaturityAlerts() {
   return { toCount: _maturityAlertTo().split(',').filter(String).length, candidates: rows.filter(function(r){ return r.willSend; }), all: rows };
 }
 
-// 저축 자료 옮기기(금액은 비공개 시트로만). arg = '<시트ID>' 또는 '<시트ID>:dry'. 시트 열: 구분(칸·추가·기록·배당), 내용(JSON).
+// 저축 자료 옮기기(금액은 비공개 시트로만). arg = '<시트ID>' 또는 '<시트ID>:dry'. 시트 열: 구분(칸·추가·기록·배당·목표), 내용(JSON).
 // 여러 번 돌려도 같은 결과다(maint 는 세 번까지 다시 부른다). 로그에는 건수만 남긴다 — 공개 로그다.
 function importSavings(arg) {
   const p = String(arg || '').split(':'), dry = p[1] === 'dry';
   const src = SpreadsheetApp.openById(p[0]).getSheets()[0].getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({ op: r[0], d: JSON.parse(r[1]) }));
   const sheet = getSavingsSheet(), old12 = () => sheet.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => r.slice(0, 12).map(v => String(_svStr(v))));
-  const before = old12(), n = { 칸: 0, 추가: 0, 기록: 0, 배당: 0, 건너뜀: 0, 오류: 0 };
+  const before = old12(), n = { 칸: 0, 추가: 0, 기록: 0, 배당: 0, 목표: 0, 건너뜀: 0, 오류: 0 };
   const idOf = name => { const s = _svAll().filter(x => x.name === name); return s.length === 1 ? s[0].id : ''; };
   src.forEach(function(x) {
     const d = x.d;
@@ -969,6 +1000,9 @@ function importSavings(arg) {
     } else if (x.op === '배당') {
       if (_svRowOf(_svDivSheet(), d.year)) { n.건너뜀++; return; }
       if (!dry && saveTaxDiv(d).error) { n.오류++; return; }
+    } else if (x.op === '목표') {   // 같은 이름이 있으면 건너뛴다 → 여러 번 돌려도 한 줄이고, 화면에서 고친 값을 덮지 않는다
+      if (_svGoals().some(g => g.name === String(d.name || '').trim())) { n.건너뜀++; return; }
+      if (_svGoalErr(d) || (!dry && saveSavingGoal(d).error)) { n.오류++; return; }
     } else {
       const id = idOf(d.name);
       if (!id && !(dry && x.op === '기록')) { n.오류++; return; }
@@ -983,14 +1017,14 @@ function importSavings(arg) {
   let same = 0, diff = 0;
   before.forEach(function(r, i) { r.forEach(function(v, c) { if (after[i] && after[i][c] === v) same++; else diff++; }); });
   console.log((dry ? '[시험] ' : '') + Object.keys(n).map(k => k + ' ' + n[k]).join(' · '));
-  console.log('기존 예금 ' + before.length + '줄 × 12칸: 같음 ' + same + ' · 다름 ' + diff + ' / 지금 예금 ' + after.length + '줄 · 기록 ' + _svRolls().length + '줄');
+  console.log('기존 예금 ' + before.length + '줄 × 12칸: 같음 ' + same + ' · 다름 ' + diff + ' / 지금 예금 ' + after.length + '줄 · 기록 ' + _svRolls().length + '줄 · 목표 ' + _svGoals().length + '줄');
   return { success: !n.오류, n: n, same: same, diff: diff };
 }
 // 진단: 금액 없이 개수만. 사본 탭이 있으면 앞 12칸을 칸 단위로 대조한다.
 function _diagSavings() {
   const a = getSavingsAll(), cnt = (l, k) => JSON.stringify(l.reduce((o, x) => { o[x[k] || '빈칸'] = (o[x[k] || '빈칸'] || 0) + 1; return o; }, {}));
   console.log('예금 ' + a.savings.length + ' 종류 ' + cnt(a.savings, 'kind') + ' 상태 ' + cnt(a.savings, 'status'));
-  console.log('기록 ' + a.rolls.length + ' 구분 ' + cnt(a.rolls, 'type') + ' 상태 ' + cnt(a.rolls, 'state') + ' · 들어온날 적은 기록 ' + a.rolls.filter(r => r.paid_date).length + ' · 주인 없는 기록 ' + a.rolls.filter(r => !a.savings.some(s => s.id === r.saving_id)).length + ' · 배당 ' + a.divs.length + '해');
+  console.log('기록 ' + a.rolls.length + ' 구분 ' + cnt(a.rolls, 'type') + ' 상태 ' + cnt(a.rolls, 'state') + ' · 들어온날 적은 기록 ' + a.rolls.filter(r => r.paid_date).length + ' · 주인 없는 기록 ' + a.rolls.filter(r => !a.savings.some(s => s.id === r.saving_id)).length + ' · 배당 ' + a.divs.length + '해 · 목표 ' + a.goals.length);
   const ss = SpreadsheetApp.openById(SHEET_ID), bak = ss.getSheets().filter(s => s.getName().indexOf('은경저축_사본_') === 0)[0];
   if (bak) {
     const now = {}; let same = 0; const diff = [];

@@ -468,8 +468,50 @@ const Calc = (() => {
     };
   }
 
-  // 전체 → 연도별 이자·과세 배당·합계·남은 금액. divs = [{year, amount, state}]
-  function savingsSummary(list, recs, divs, today) {
+  // 📢 만기 알림: 반년(183일) 안에 만기·회전이 오거나 만기가 지난 보유 예금. level 1 = 한 달, 2 = 석 달, 3 = 여섯 달, 0 = 지남
+  function svAlerts(plans, today) {
+    return plans.filter(({ p }) => !p.ended).map(({ s, p }) => {
+      const date = p.rolling ? p.next || p.final : p.final;
+      if (!date) return null;
+      const days = svGap(today, date), type = p.rolling && p.nextEv && p.nextEv.type === '회전' ? '회전' : '만기';
+      return days > 183 ? null : { s, date, days, type, level: days < 0 ? 0 : days <= 30 ? 1 : days <= 91 ? 2 : 3, text: type + (days < 0 ? ' ' + -days + '일 지남' : days === 0 ? ' 오늘' : '까지 ' + days + '일') };
+    }).filter(Boolean).sort((a, b) => a.days - b.days);
+  }
+
+  // 목표(기한까지 줄 돈) — 기한 안에 최종 만기가 되는 보유 예금의 원금 + 따로 둔 현금 - 필요한 돈 (2026-12-27 사용자)
+  // 기한이 주말·휴일이면 앞 영업일까지로 센다. HOLIDAYS 에 없는 해는 주말만 걸러진다.
+  // 회전식도 최종 만기일로 본다. 만기일·원금을 모르면 합치지 않고 unknown 으로, 종료한 예금은 넣지 않는다(남겨 둔 돈은 현금 칸으로).
+  function svGoal(g, plans) {
+    const date = svDay(g.date), amount = svN(g.amount), cash = svN(g.cash) || 0;
+    const o = { g, date, amount, cash, ok: !!date && amount > 0, due: date, moved: false, items: [], late: [], unknown: [], sum: 0, left: null, reach: null, net: cash, netMiss: false };
+    if (!o.ok) return o;
+    const d = new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
+    while (offDay(d)) d.setDate(d.getDate() - 1);
+    o.due = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    o.moved = o.due !== date;
+    plans.filter(({ p }) => !p.ended).forEach(({ s, p }) => {
+      const v = svN(s.principal);
+      if (!p.final || !(v > 0)) { o.unknown.push(s); return; }
+      // 만기 때 통장에 들어올 돈(세후). 세금 떼는 때를 모르면 작은 쪽, 이자를 모르면 원금만
+      const pays = p.runs.map(ev => ev.filter(e => e.type !== '회전').pop()).map(e => e && e.gross != null ? e.before + e.gross - e.tax : null);
+      const known = pays.length && pays.every(x => x != null);
+      let m = 0; while (m < 600 && svAdd(p.final, m + 1) <= o.due) m++;   // 만기 뒤 기한까지 다시 맡길 수 있는 달 수
+      (p.final <= o.due ? o.items : o.late).push({ s, date: p.final, v, net: known ? Math.min(...pays) : v, known, months: m });
+    });
+    [o.items, o.late].forEach(l => l.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    let cum = cash;
+    if (cum >= amount) o.reach = { date: '', s: null };   // 현금만으로 이미 된다
+    o.items.forEach(i => {
+      o.sum += i.v; cum += i.v; i.cum = cum; o.net += i.net;
+      if (!i.known) o.netMiss = true;
+      if (!o.reach && cum >= amount) { o.reach = { date: i.date, s: i.s }; i.reach = true; }
+    });
+    o.left = cum - amount;
+    return o;
+  }
+
+  // 전체 → 연도별 이자·과세 배당·합계·남은 금액. divs = [{year, amount, state}], goals = [{id, name, date, amount, cash, memo}]
+  function savingsSummary(list, recs, divs, today, goals) {
     // 최종 만기를 아는 예금의 마지막 해까지 본다. 그 뒤 두 달은 '전년 말에 먼저 들어온 1월 회전' 때문에 더 센다
     const y0 = +today.slice(0, 4), last = Math.min(y0 + 10, Math.max(y0 + 1, ...list.map(s => s.status === '종료' ? 0 : +svDay(s.mat_date).slice(0, 4))));
     const until = svAdd(last + '-12-31', 2);
@@ -502,7 +544,7 @@ const Calc = (() => {
     const all = [];
     for (let y = y0 - 1; y <= last; y++) { const o = year(y); if (y >= y0 || o.hi || o.div) all.push(o); }
     const main = o => o.year === y0 || o.year === y0 + 1 || (o.year < y0 && +today.slice(5, 7) <= 5);
-    return { plans, years: all.filter(main), more: all.filter(o => !main(o)), y0, until, missing: plans.filter(x => x.p.missing).map(x => x.s) };
+    return { plans, years: all.filter(main), more: all.filter(o => !main(o)), y0, until, missing: plans.filter(x => x.p.missing).map(x => x.s), alerts: svAlerts(plans, today), goals: (goals || []).map(g => svGoal(g, plans)) };
   }
   const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rateOf: svRateOf, rollDates, plan: savingPlan, summary: savingsSummary };
 

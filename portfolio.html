@@ -15,7 +15,7 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
 <!-- 글꼴은 화면에 나온 글자가 든 조각만 받는 판(폰과 같음). 전체판은 굵기마다 760KB 라 첫 화면에 3MB 를 받았다(2026-12-25). -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<script src="calc.js?v=15"></script>
+<script src="calc.js?v=16"></script>
 <style>
   :root {
     --bg: #f4f7ff;
@@ -302,6 +302,10 @@ if (!/[?&]pc=1/.test(location.search) && (window.innerWidth <= 768 || Math.min(s
   .sv-t tr.sv-det > td { height:auto; padding:4px 14px 18px; white-space:normal; text-align:left; background:var(--bg3); }
   .sv-t tfoot td { font-weight:800; border-top:2px solid var(--text); border-bottom:2px solid var(--text); }
   .sv-yr { margin-bottom:26px; border-top:2px solid var(--text); } .sv-yr td b { font-weight:800; }
+  .sv-news { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:16px; font-size:14px; } .sv-news > b { font-weight:800; margin-right:4px; }
+  .sv-news button { padding:6px 12px; border:0; border-radius:8px; font:inherit; font-weight:700; cursor:pointer; } .sv-news button:focus-visible { outline:2px solid #7c3aed; outline-offset:2px; }
+  .sv-news .n0 { background:#dcfce7; color:#166534; } .sv-news .n1 { background:#fee2e2; color:#b42318; } .sv-news .n2 { background:#ffe8d6; color:#9a3412; } .sv-news .n3 { background:#fdf0d0; color:#854d0e; }
+  .sv-goal td b { margin-left:6px; font-weight:800; } .sv-goal .sv-l td:nth-child(2) { min-width:150px; } .sv-over { color:#0f766e; font-weight:800; }
   .sv-tog { display:inline-flex; align-items:center; gap:8px; padding:6px 0; border:0; background:transparent; color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
   .sv-tog::before { content:''; width:7px; height:7px; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(-45deg); transition:transform .15s ease-out; }
   .sv-tog[aria-expanded="true"]::before { transform:rotate(45deg); }
@@ -5056,7 +5060,7 @@ async function loadScorecard() {
 
 // ── 은경 저축 ─────────────────────────────
 // 계산은 calc.js(Calc.savings) 한 곳 — m.html viewSavings 와 같은 값이다. 설계 docs/superpowers/specs/2026-12-27-savings-rollover-design.md
-let svData = [], svRolls = [], svDivs = [];
+let svData = [], svRolls = [], svDivs = [], svGoals = null;   // svGoals = 기한까지 줄 돈(목표). null = 서버가 아직 안 준다
 let svLastMovedId = null; // 방금 ▲▼로 옮긴 행 강조용
 const svOpen = new Set(), svSetOpen = new Set(), svEditing = new Set(); // 펼친 예금 / '설정 고치기'를 연 예금 / 고치는 중인 회전 기록('예금id|날짜')
 let svMoreOpen = false; // 설정의 '가끔 고치는 칸'
@@ -5069,7 +5073,7 @@ function svFmtIn(n) { n = svNum(n); return n ? Math.round(n).toLocaleString() : 
 function svRate(v) { const n = parseFloat(String(v).replace(/[%,\s]/g,'')); return isFinite(n) ? n : ''; }
 function svRateShow(v) { return (v !== '' && v != null && isFinite(v)) ? Number(v).toFixed(2) : ''; }
 const svToday = () => new Date().toLocaleDateString('sv-SE');
-const svSum = () => Calc.savings.summary(svData, svRolls, svDivs, svToday());
+const svSum = () => Calc.savings.summary(svData, svRolls, svDivs, svToday(), svGoals);
 const svWon = v => Math.round(v || 0).toLocaleString();
 const svRange = (lo, hi) => lo === hi ? svWon(lo) : `${svWon(lo)} ~ ${svWon(hi)}`;
 
@@ -5079,7 +5083,7 @@ async function loadSavings() {
   try {
     const res = await api({ action:'getSavingsAll' });
     if (!res || !Array.isArray(res.savings)) throw new Error((res && res.error) || '응답 이상');
-    svData = res.savings; svRolls = res.rolls || []; svDivs = res.divs || [];
+    svData = res.savings; svRolls = res.rolls || []; svDivs = res.divs || []; svGoals = Array.isArray(res.goals) ? res.goals : null;
   } catch(e) {   // 못 받은 걸 '항목 없음·합계 0'으로 보여 주면 지워진 줄 안다(2026-12-25)
     svData = [];
     box.innerHTML = '<div style="padding:20px;color:var(--red);font-weight:700">⚠️ 저축 자료를 서버에서 못 받았습니다. 자료는 그대로 있습니다. <button class="btn btn-ghost" style="margin-left:8px" onclick="loadSavings()">다시 받기</button></div>';
@@ -5145,24 +5149,87 @@ async function svSetDiv(year, ch) {
   await apiPost({ action:'saveTaxDiv', year, amount:d.amount, state:d.state, memo:d.memo });
 }
 
-// ── 예금 표: 한 줄에 계좌 / 원금 / 다음 회전일 / 지금 이율 / 다음에 받을 이자 ──
+// ── 맨 위 📢 만기 알림: 여섯 달 안의 만기·회전. 색은 한 달 빨강·석 달 주황·여섯 달 노랑·지남 초록. 누르면 그 예금이 열린다 ──
+const svNews = sum => `<b>📢 만기 알림</b>${sum.alerts.map(a => `<button class="n${a.level}" title="${a.date}" onclick="svGo('${a.s.id}')">${svEsc(a.s.name || '이름 없음')} ${a.text}</button>`).join('') || '<span>여섯 달 안에 만기나 회전이 오는 예금이 없습니다.</span>'}`;
+
+// ── 목표: 기한까지 줄 돈 한 줄. 누르면 언제 얼마씩 모이는지(만기일순 누적). 입력칸은 '고치기'를 눌렀을 때만 — m.html svGoalsHtml 과 같은 말 ──
+const svGoalOpen = new Set(); let svGoalEdit = '';   // 펼친 목표 / 고치는 중인 목표 id('new' = 새 목표)
+const svDow = d => ['일','월','화','수','목','금','토'][new Date(d + 'T00:00:00Z').getUTCDay()] + '요일';
+const svGoalLeft = o => o.left < 0 ? `<b class="sv-now">${svWon(-o.left)} 모자람</b>` : `<b class="sv-over">${svWon(o.left)} 남음</b>`;
+function svGoalsHTML(sum) {
+  if (!svGoals) return '';
+  const row = o => {
+    const g = o.g, op = svGoalOpen.has(g.id);
+    return `<tr class="sv-line${op ? ' sv-op' : ''}" onclick="svGoalToggle('${g.id}')"><td><button class="sv-tog" id="svg-${g.id}" aria-expanded="${op}">${svEsc(g.name)}</button></td>
+      ${o.ok ? `<td>기한<b>${o.date}</b></td><td>필요한 돈<b>${svWon(o.amount)}</b></td><td>${o.cash ? '만기 원금과 현금' : '기한 안에 만기되는 원금'}<b>${svWon(o.sum + o.cash)}</b></td><td>${svGoalLeft(o)}</td>` : '<td colspan="4"><span class="sv-est">기한과 금액을 적어 주세요</span></td>'}</tr>
+      ${op ? `<tr class="sv-det"><td colspan="5">${svGoalDetail(o)}</td></tr>` : ''}`;
+  };
+  return (sum.goals.length ? `<table class="sv-t sv-yr sv-goal"><tbody>${sum.goals.map(row).join('')}</tbody></table>` : '')
+    + (svGoalEdit === 'new' ? `<div style="margin-bottom:22px">${svGoalForm({ id:'new' })}</div>` : sum.goals.length ? '' : `<div class="sv-bar" style="margin-top:-12px;margin-bottom:22px"><button class="sv-link" onclick="svGoalForm1('new')">기한까지 모을 돈 추가</button></div>`);
+}
+function svGoalDetail(o) {
+  const g = o.g, r = o.reach, nm = s => svEsc(s.name || '이름 없음'), line = (d, n, v, c, m) => `<tr><td>${d}</td><td>${n}</td><td>${svWon(v)}</td><td>${c == null ? '' : svWon(c)}</td><td>${m || ''}</td></tr>`, bar = t => `<tr class="sv-from"><td colspan="5">${t}</td></tr>`;
+  const notes = [];
+  if (o.ok) {
+    if (o.moved) notes.push(`${o.date}이 ${/[토일]/.test(svDow(o.date)[0]) ? svDow(o.date) : '쉬는 날'}이라 ${o.due} ${svDow(o.due)} 만기까지만 넣었습니다.`);
+    if (o.items.length) notes.push(`만기에 받을 세후 이자까지 더하면 <b>${svWon(o.net)}</b>입니다.${o.netMiss ? ' 이자를 모르는 예금은 원금만 넣었습니다.' : ''}`);
+    if (o.unknown.length) notes.push(`<b>${o.unknown.map(nm).join(', ')}</b>: 만기일이나 원금을 몰라 넣지 않았습니다.`);
+    notes.push(`만기된 돈을 다시 맡길 때는 ${o.due} 안에 끝나는 예금으로 넣어야 합니다. 종료한 예금의 돈을 그냥 두고 있으면 '고치기'의 따로 둔 현금에 적어 주세요.`);
+  }
+  const facts = !o.ok ? '' : `<span>${o.left < 0 ? '기한까지 다 모아도 모자랍니다' : !r.s ? '따로 둔 현금만으로 채웠습니다' : `다 모이는 날<b>${r.date}</b> (${nm(r.s)} 만기)`}</span>`;
+  const rows = !o.ok ? '' : (o.cash ? line('지금', '따로 둔 현금', o.cash, o.cash) + (r && !r.s ? bar('여기까지면 필요한 돈이 다 모입니다') : '') : '')
+    + o.items.map(i => line(i.date, nm(i.s), i.v, i.cum, i.months ? i.months + '개월' : '') + (i.reach ? bar('여기까지면 필요한 돈이 다 모입니다') : '')).join('')
+    + (o.late.length ? bar('기한 뒤에 만기되어 넣지 않은 예금') + o.late.map(i => line(i.date, nm(i.s), i.v)).join('') : '');
+  return `<div class="sv-top"><div class="sv-facts">${facts}</div><div class="sv-btns"><button class="sv-mini" id="svge-${g.id}" aria-expanded="${svGoalEdit === g.id}" onclick="svGoalForm1('${g.id}')">${svGoalEdit === g.id ? '닫기' : '고치기'}</button><button class="sv-mini del" onclick="svGoalDel('${g.id}')">삭제</button></div></div>
+    ${svGoalEdit === g.id ? svGoalForm(g) : ''}
+    ${rows ? `<table class="sv-l" style="margin-top:10px"><thead><tr><th>만기일</th><th>계좌</th><th>원금</th><th>모인 돈</th><th>기한까지 더 맡길 수 있는 기간</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${notes.length ? `<div class="sv-hint">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}`;
+}
+function svGoalForm(g) {
+  const f = (k, cls, t, v, ph) => `<label${cls === 'memo' ? ' class="wide"' : ''}><span>${t}</span><input type="text" id="svx-goal-${g.id}-${k}" class="sv-in ${cls}" ${cls === 'nm' || cls === 'memo' ? '' : 'inputmode="numeric" ' + SV_SEL} value="${svEsc(v)}" placeholder="${ph || ''}"></label>`;
+  return `<div class="sv-setbox"><div class="sv-set">${f('name', 'nm', '이름', g.name)}${f('date', 'dt', '기한', g.date, '20261101')}${f('amount', 'amt', '필요한 돈', svFmtIn(g.amount))}${f('cash', 'amt', '따로 둔 현금', svFmtIn(g.cash))}${f('memo', 'memo', '비고', g.memo)}
+    <div class="sv-btns"><button class="sv-mini go" onclick="svGoalSave('${g.id}')">저장</button>${g.id === 'new' ? `<button class="sv-mini" onclick="svGoalForm1('new')">닫기</button>` : ''}</div></div></div>`;
+}
+function svGoalToggle(id) { if (!svGoalOpen.delete(id)) svGoalOpen.add(id); else if (svGoalEdit === id) svGoalEdit = ''; svPaint(); const b = document.getElementById('svg-' + id); if (b) b.focus({ preventScroll:true }); }
+function svGoalForm1(id) { svGoalEdit = svGoalEdit === id ? '' : id; svPaint(); const el = document.getElementById(svGoalEdit ? `svx-goal-${id}-name` : 'svge-' + id); if (el) el.focus(); }
+async function svGoalSave(id) {
+  const v = k => svVal(`svx-goal-${id}-${k}`).trim(), date = Calc.savings.day(svFmtDate(v('date'))), cash = v('cash');
+  if (!v('name')) return alert('이름을 적어 주세요.');
+  if (!date || Calc.savings.add(date, 0) !== date) return alert('기한을 20261101처럼 적어 주세요.');
+  if (!(svNum(v('amount')) > 0)) return alert('필요한 돈을 적어 주세요.');
+  const g = { name: v('name'), date, amount: svNum(v('amount')), cash: cash === '' ? '' : svNum(cash), memo: v('memo') };
+  const res = await saveOnce(() => apiPost({ action:'saveSavingGoal', ...g, ...(id === 'new' ? {} : { id }) }));
+  if (!res) return;
+  svGoals = id === 'new' ? svGoals.concat({ ...g, id: res.id }) : svGoals.map(x => x.id === id ? { ...x, ...g } : x);
+  svGoalEdit = ''; svGoalOpen.add(res.id); svPaint();
+}
+async function svGoalDel(id) {
+  if (!confirm('이 목표를 지울까요? 예금은 그대로 남습니다.')) return;
+  if (!await saveOnce(() => apiPost({ action:'deleteSavingGoal', id }))) return;
+  svGoals = svGoals.filter(g => g.id !== id); svGoalEdit = ''; svPaint();
+}
+// 예금을 폈을 때: 만기가 기한을 넘고 목표가 모자라면 한 줄. 만기일을 고치는 즉시 바뀐다
+const svGoalWarn = (sum, id) => sum.goals.filter(o => o.ok && o.left < 0 && o.late.some(i => i.s.id === id)).map(o => `<div class="sv-note sv-now">만기가 ${svEsc(o.g.name)} 기한(${o.due})을 넘어 ${svWon(-o.left)}원이 모자랍니다.</div>`).join('');
+
+// ── 예금 표: 한 줄에 계좌 / 원금 / 다음 회전일 / 만기일 / 지금 이율 / 다음에 받을 이자 ──
 const SV_GROUPS = [
-  { k:'roll', h:['회전식', '다음 회전일', '지금 이율', '다음에 받을 이자(세후)'], f: p => !p.ended && p.rolling },
-  { k:'fix',  h:['만기형', '만기일', '이율', '만기에 받을 이자(세후)'], f: p => !p.ended && !p.rolling && !p.unsure },
-  { k:'ask',  h:['회전식인지 확인 필요', '만기일', '이율', '이자'], f: p => !p.ended && p.unsure },
-  { k:'end',  h:['종료한 예금', '끝난 날', '', '받은 이자(세후)'], f: p => p.ended },
+  { k:'roll', h:['회전식', '다음 회전일', '만기일', '지금 이율', '다음에 받을 이자(세후)'], f: p => !p.ended && p.rolling },
+  { k:'fix',  h:['만기형', '', '만기일', '이율', '만기에 받을 이자(세후)'], f: p => !p.ended && !p.rolling && !p.unsure },
+  { k:'ask',  h:['회전식인지 확인 필요', '', '만기일', '이율', '이자'], f: p => !p.ended && p.unsure },
+  { k:'end',  h:['종료한 예금', '', '끝난 날', '', '받은 이자(세후)'], f: p => p.ended },
 ];
 function svCells(s, p) {
-  const end = p.events[p.events.length - 1], date = p.ended ? (end || {}).date : p.rolling ? p.next : p.final, l = svLeft(date), dash = '<span style="color:var(--text3)">-</span>';
+  const end = p.events[p.events.length - 1], dash = '<span style="color:var(--text3)">-</span>';
+  const day = d => !d ? dash : !p.ended && svLeft(d).soon ? `<span class="sv-now">${d}</span>` : d;   // 30일 안이면 빨강
   const net = p.unsure ? null : p.ended || !p.rolling ? (end || {}).net : p.nextNet;
-  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: !date ? dash : l.soon && !p.ended ? `<span class="sv-now">${date}</span>` : date,
+  return { nm: svEsc(s.name || '이름 없음'), p: svFmtIn(s.principal) || dash, d: p.rolling && !p.ended ? day(p.next) : '', m: p.ended ? day((end || {}).date) : p.finalUnknown ? '<span class="sv-est">모름</span>' : day(p.final),
     r: p.ended ? '' : p.rateNow == null ? dash : svRateShow(p.rateNow) + '%', n: net == null ? dash : svWon(net) };
 }
 function svRow(s, p, idx, n, near) {
   const c = svCells(s, p), id = s.id, op = svOpen.has(id);
   return `<tr id="svrow-${id}" class="sv-line${op ? ' sv-op' : ''}${svLastMovedId === id ? ' sv-moved' : ''}" onclick="svToggle('${id}')">
-    <td><button class="sv-tog" aria-expanded="${op}" id="svc-nm-${id}">${c.nm}</button></td><td id="svc-p-${id}">${c.p}</td><td id="svc-d-${id}">${c.d}</td><td id="svc-r-${id}">${c.r}</td><td id="svc-n-${id}">${c.n}</td>
-  </tr>${op ? `<tr class="sv-det"><td colspan="5">${svDetail(s, p, idx, n, near)}</td></tr>` : ''}`;
+    <td><button class="sv-tog" aria-expanded="${op}" id="svc-nm-${id}">${c.nm}</button></td><td id="svc-p-${id}">${c.p}</td><td id="svc-d-${id}">${c.d}</td><td id="svc-m-${id}">${c.m}</td><td id="svc-r-${id}">${c.r}</td><td id="svc-n-${id}">${c.n}</td>
+  </tr>${op ? `<tr class="sv-det"><td colspan="6">${svDetail(s, p, idx, n, near)}</td></tr>` : ''}`;
 }
 
 // 줄을 폈을 때 맨 위 한 줄: 남은 날, 세전 이자, 세금. 접힌 줄과 기록 표에 있는 값(원금·이율·세후·연도 합계)은 되풀이하지 않는다
@@ -5199,7 +5266,7 @@ function svDetail(s, p, idx, n, near) {
       ${p.ended ? `<button class="sv-mini" onclick="svReopen('${id}')">보유로 되돌리기</button>` : `<button class="sv-mini" onclick="svCloseForm('${id}')">종료</button>`}
       <button class="sv-mini del" onclick="svDel('${id}')" title="잘못 넣은 줄에만 쓰세요. 끝난 예금은 종료를 눌러야 연간 합계에 남습니다.">삭제</button></div></div>
     <div id="svclose-${id}"></div>
-    ${set ? svSettings(s, p, idx, n, near) : ''}${svAsk(s, p)}
+    ${set ? svSettings(s, p, idx, n, near) : ''}${svAsk(s, p)}<div id="svc-goal-${id}">${svGoalWarn(svSum(), id)}</div>
     <div class="sv-recs" id="svc-recs-${id}">${svRecs(s, p)}</div>
     ${s.memo && !set ? `<div class="sv-note"><b>비고</b>${svEsc(s.memo)}</div>` : ''}`;
 }
@@ -5356,10 +5423,12 @@ function svGo(id) { svOpen.add(id); renderSavings(); document.getElementById('sv
 function svPaint(skip) {
   const sum = svSum(), set = (id, h) => { const el = document.getElementById(id); if (el) el.innerHTML = h; };
   set('sv-summary', svSummaryHTML(sum)); set('sv-todo', svTodo(sum));
+  set('sv-news', svNews(sum));
+  const gb = document.getElementById('sv-goals'); if (gb) { const back = svTyped(gb); gb.innerHTML = svGoalsHTML(sum); back(); }
   sum.plans.forEach(({ s, p }) => {
     const c = svCells(s, p), box = document.getElementById('svc-recs-' + s.id);
-    ['nm','p','d','r','n'].forEach(k => set(`svc-${k}-${s.id}`, c[k]));
-    set('svc-facts-' + s.id, svFacts(s, p));
+    ['nm','p','d','m','r','n'].forEach(k => set(`svc-${k}-${s.id}`, c[k]));
+    set('svc-facts-' + s.id, svFacts(s, p)); set('svc-goal-' + s.id, svGoalWarn(sum, s.id));
     if (!box || s.id === skip) return;
     const back = svTyped(box); box.innerHTML = svRecs(s, p); back();
   });
@@ -5378,15 +5447,19 @@ function renderSavings() {
     const list = sum.plans.filter(x => g.f(x.p)), near = g.k === 'roll' && svNear, end = g.k === 'end', hide = end && !svShowEnded, t = `${g.h[0]} ${list.length}개`;
     if (!list.length) return '';
     if (near) list.sort((a, b) => a.p.sortDate < b.p.sortDate ? -1 : a.p.sortDate > b.p.sortDate ? 1 : 0);
-    return `<tbody>${g.k === 'roll' ? '' : '<tr class="sv-gap"><td colspan="5"></td></tr>'}<tr><th scope="col">${end ? `<button class="sv-tog" aria-expanded="${!hide}" onclick="svShowEnded=!svShowEnded;renderSavings()">${t}</button>` : t}</th>${hide ? '<th colspan="4"></th>' : `<th scope="col">원금</th>${g.h.slice(1).map(h => `<th scope="col">${h}</th>`).join('')}`}</tr>`
+    return `<tbody>${g.k === 'roll' ? '' : '<tr class="sv-gap"><td colspan="6"></td></tr>'}<tr><th scope="col">${end ? `<button class="sv-tog" aria-expanded="${!hide}" onclick="svShowEnded=!svShowEnded;renderSavings()">${t}</button>` : t}</th>${hide ? '<th colspan="5"></th>' : `<th scope="col">원금</th>${g.h.slice(1).map(h => `<th scope="col">${h}</th>`).join('')}`}</tr>`
       + (hide ? '' : list.map((x, i) => svRow(x.s, x.p, i, list.length, near)).join('')) + '</tbody>';
-  }).join('') || '<tbody><tr><td colspan="5" style="text-align:center">추가를 눌러 저축 계좌를 입력하세요</td></tr></tbody>';
+  }).join('') || '<tbody><tr><td colspan="6" style="text-align:center">추가를 눌러 저축 계좌를 입력하세요</td></tr></tbody>';
+  const gb = document.getElementById('sv-goals'), back = gb ? svTyped(gb) : () => {};   // 목표를 고치던 중 다른 예금을 펴도 치던 값은 남긴다
   box.innerHTML = `<div class="sv-page">
+    <div id="sv-news" class="sv-news">${svNews(sum)}</div>
     <div id="sv-summary">${svSummaryHTML(sum)}</div>
+    <div id="sv-goals">${svGoalsHTML(sum)}</div>
     <div class="sv-bar"><div class="sv-todo" id="sv-todo">${svTodo(sum)}</div>
       <button class="sv-link" aria-pressed="${svNear}" onclick="svSort(true)">회전일 가까운 순</button><button class="sv-link" aria-pressed="${!svNear}" onclick="svSort(false)">내가 정한 순</button>
       <button class="btn btn-primary" style="font-size:13px;padding:6px 14px" onclick="svAdd()">추가</button></div>
-    <table class="sv-t">${body}<tfoot><tr><td>보유 원금 합계</td><td id="sv-sum-p">${svHeld(sum)}</td><td colspan="3"></td></tr></tfoot></table></div>`;
+    <table class="sv-t">${body}<tfoot><tr><td>보유 원금 합계</td><td id="sv-sum-p">${svHeld(sum)}</td><td colspan="4"></td></tr></tfoot></table></div>`;
+  back();
 }
 
 async function svAdd() {

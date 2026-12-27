@@ -99,7 +99,7 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .sv-tog { display:inline-flex; align-items:center; gap:7px; min-height:38px; padding:0; border:0; background:none; color:inherit; font-size:14px; font-weight:800; }
   .sv-tog::before { content:''; flex:none; width:6px; height:6px; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(-45deg); transition:transform .15s ease-out; }
   .sv-tog[aria-expanded="true"]::before { transform:rotate(45deg); }
-  .sv-row, .sv-hd { display:grid; grid-template-columns:1fr 92px 100px; gap:6px; align-items:center; width:100%; height:44px; padding:0 13px; border:0; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; color:var(--text); }
+  .sv-row, .sv-hd { display:grid; grid-template-columns:1fr 62px 62px 74px; gap:9px; align-items:center; width:100%; height:44px; padding:0 13px; border:0; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; color:var(--text); }
   .sv-hd { height:36px; } .sv-row { background:none; font-size:14.5px; cursor:pointer; } .sv-c > .sv-row:last-child, .sv-c > .sv-hd:last-child { border-bottom:0; }
   .sv-row .sv-tog, .sv-hd > :first-child { text-align:left; overflow:hidden; text-overflow:ellipsis; } .sv-row[aria-expanded="true"] { background:#f4f5ff; }
   .sv-row .sv-nm { display:flex; align-items:center; gap:8px; min-width:0; font-weight:700; } .sv-row .sv-nm span { overflow:hidden; text-overflow:ellipsis; }
@@ -113,6 +113,11 @@ _fitZoom(); addEventListener('resize', _fitZoom); addEventListener('load', _fitZ
   .sv-act { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:34px; margin-bottom:8px; font-size:14px; } .sv-act b { font-weight:800; margin-left:3px; } .sv-act .btn { margin-left:auto; color:var(--red); border-color:#f3c0ba; }
   .sv-ask { display:grid; gap:10px; margin-bottom:12px; } .sv-ask > div { display:flex; align-items:center; gap:10px; line-height:1.45; } .sv-ask .btn { flex:none; min-width:72px; padding:9px 12px; font-size:13px; color:var(--accent); border-color:var(--accent); }
   .sv-ask label { display:flex; align-items:center; justify-content:space-between; gap:10px; } .sv-ask input { width:150px; height:36px; padding:0 8px; border:1px solid #cfc7e6; border-radius:6px; background:#fff; color:var(--text); font-size:16px; text-align:right; }
+  .sv-news { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 2px 12px; font-size:13.5px; } .sv-news > b { font-weight:800; margin-right:4px; }
+  .sv-news button { padding:9px 11px; border:0; border-radius:8px; font:inherit; font-weight:700; } .sv-news button:focus-visible { outline:2px solid #7c3aed; outline-offset:2px; }
+  .sv-news .n0 { background:#dcfce7; color:#166534; } .sv-news .n1 { background:#fee2e2; color:#b42318; } .sv-news .n2 { background:#ffe8d6; color:#9a3412; } .sv-news .n3 { background:#fdf0d0; color:#854d0e; }
+  .sv-row:not(.sv-g) > span:nth-child(2), .sv-row:not(.sv-g) > span:nth-child(3) { font-size:13.5px; } .sv-row .sv-now { font-weight:700; }
+  .sv-row.sv-g { grid-template-columns:1fr auto auto; gap:10px; } .sv-over { color:#0f766e; font-weight:800; }
   .sv-link { padding:8px 0; border:0; background:none; color:var(--accent); font-size:13.5px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
   .sv-bar { display:flex; flex-wrap:wrap; gap:0 14px; margin:0 2px 4px; font-size:13.5px; align-items:center; } .sv-todo { color:var(--red); font-weight:700; } .sv-todo .sv-link { color:var(--red); }
   .sv-est { color:#92400e; font-weight:700; } .sv-sure { color:#166534; font-weight:700; } .sv-now { color:var(--red); font-weight:800; } .sv-hint { margin-top:9px; font-size:12.5px; line-height:1.6; }
@@ -218,7 +223,7 @@ fetch('script_versions.json?' + Date.now()).then(r => r.json()).then(d => {
   <button id="nav-more"              onclick="go('more')"><span class="ic">☰</span>더보기</button>
 </nav>
 
-<script src="calc.js?v=15"></script>
+<script src="calc.js?v=16"></script>
 <script>
 // =====================================================================
 //  폰 전용 화면. PC용은 portfolio.html.
@@ -1054,14 +1059,14 @@ function plChartHtml() {
 // PC(portfolio.html 은경 저축)와 같은 값이다 — 계산은 calc.js(Calc.savings) 한 곳. 폰은 보기·[확인]·들어온 날만, 나머지 수정은 PC.
 let savings = null, svBusy = false, svEndOpen = false, svNear = localStorage.getItem('svSort') !== 'mine';
 async function loadSavings() {
-  try { const r = await api({ action:'getSavingsAll' }); savings = r && Array.isArray(r.savings) ? { list:r.savings, rolls:r.rolls || [], divs:r.divs || [] } : false; }
+  try { const r = await api({ action:'getSavingsAll' }); savings = r && Array.isArray(r.savings) ? { list:r.savings, rolls:r.rolls || [], divs:r.divs || [], goals: Array.isArray(r.goals) ? r.goals : null } : false; }
   catch (e) { savings = false; }   // false = 못 받음(빈 목록과 구분)
   render();
 }
 const svToday = () => new Date().toLocaleDateString('sv-SE');
 const svRange = (lo, hi) => lo === hi ? won(lo) : `${won(lo)} ~ ${won(hi)}`;
 const svState = open => open ? '<span class="sv-est">추정</span>' : '<span class="sv-sure">확인</span>';
-const svSum = () => Calc.savings.summary(savings.list, savings.rolls, savings.divs, svToday());
+const svSum = () => Calc.savings.summary(savings.list, savings.rolls, savings.divs, svToday(), savings.goals);
 // 회전·만기까지 남은 날. 30일 안이면 빨강. portfolio.html svLeft 와 같은 구간
 function svLeft(date) {
   if (!date) return null;
@@ -1098,6 +1103,59 @@ function svYearDetail(o, sum) {
     ${o.items.length ? `<table class="sv-l"><tr><th>과세되는 날</th><th class="l">계좌</th><th>세전 이자</th><th>누적</th></tr>${o.items.map((i, k) => `${k === from && k ? '<tr class="sv-from"><td colspan="4">여기부터 앞으로 추가될 이자</td></tr>' : ''}<tr><td>${i.date.slice(5)}</td><td class="l">${esc(i.s.name)}</td><td>${amt(i)}</td><td>${i.cumLo === i.cumHi ? won(i.cumLo) : svMan(i.cumLo, i.cumHi) + '만'}</td></tr>`).join('')}</table>` : '<div class="sv-hint">이 해에 과세되는 이자가 없습니다.</div>'}
     ${notes.length ? `<div class="sv-hint">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}`;
 }
+// 목표: 기한까지 줄 돈 한 줄. 누르면 언제 얼마씩 모이는지(portfolio.html svGoalsHTML 과 같은 말). 입력칸은 '고치기'를 눌렀을 때만
+let svGoalEdit = '';
+const svDow = d => ['일','월','화','수','목','금','토'][new Date(d + 'T00:00:00Z').getUTCDay()] + '요일';
+function svGoalsHtml(sum) {
+  if (!savings.goals) return '';
+  const nm = s => esc(s.name || '이름 없음');
+  const card = o => {
+    const g = o.g, id = 'svg-' + g.id, r = o.reach, notes = [], bar = t => `<tr class="sv-from"><td colspan="4">${t}</td></tr>`, line = (d, n, v, c) => `<tr><td>${d}</td><td class="l">${n}</td><td>${won(v)}</td><td>${c == null ? '' : won(c)}</td></tr>`;
+    if (o.ok) {
+      if (o.moved) notes.push(`${o.date}이 ${/[토일]/.test(svDow(o.date)[0]) ? svDow(o.date) : '쉬는 날'}이라 ${o.due} ${svDow(o.due)} 만기까지만 넣었습니다.`);
+      if (o.items.length) notes.push(`만기에 받을 세후 이자까지 더하면 <b>${won(o.net)}</b>입니다.${o.netMiss ? ' 이자를 모르는 예금은 원금만 넣었습니다.' : ''}`);
+      if (o.unknown.length) notes.push(`<b>${o.unknown.map(nm).join(', ')}</b>: 만기일이나 원금을 몰라 넣지 않았습니다.`);
+      notes.push(`만기된 돈을 다시 맡길 때는 ${o.due} 안에 끝나는 예금으로 넣어야 합니다. 종료한 예금의 돈을 그냥 두고 있으면 '고치기'의 따로 둔 현금에 적어 주세요.`);
+    }
+    const full = bar('여기까지면 필요한 돈이 다 모입니다');
+    const rows = !o.ok ? '' : (o.cash ? line('지금', '따로 둔 현금', o.cash, o.cash) + (r && !r.s ? full : '') : '') + o.items.map(i => line(i.date, nm(i.s), i.v, i.cum) + (i.reach ? full : '')).join('')
+      + (o.late.length ? bar('기한 뒤에 만기되어 넣지 않은 예금') + o.late.map(i => line(i.date, nm(i.s), i.v)).join('') : '');
+    return `<div class="sv-c"><button class="sv-row sv-g" aria-expanded="${!!open[id]}" onclick="toggle('${id}')"><span class="sv-nm"><span>${esc(g.name)}</span></span>${o.ok ? `<span>${o.date}</span><span>${o.left < 0 ? `<b class="sv-now">${won(-o.left)} 모자람</b>` : `<b class="sv-over">${won(o.left)} 남음</b>`}</span>` : '<span></span><span class="sv-est">기한·금액 없음</span>'}</button>
+      ${open[id] ? `<div class="sv-det"><div class="sv-act"><button class="btn" style="color:var(--accent);border-color:var(--accent)" onclick="svGoalForm('${g.id}')">${svGoalEdit === g.id ? '닫기' : '고치기'}</button><button class="btn" style="margin-left:0" onclick="svGoalDel('${g.id}')">삭제</button></div>${svGoalEdit === g.id ? svGoalInputs(g) : ''}
+        ${o.ok ? `<dl><dt>필요한 돈</dt><dd>${won(o.amount)}</dd><dt>${o.cash ? '만기 원금과 현금' : '기한 안에 만기되는 원금'}</dt><dd>${won(o.sum + o.cash)}</dd>${r && r.s ? `<dt>다 모이는 날</dt><dd>${r.date} (${nm(r.s)})</dd>` : ''}</dl>` : ''}
+        ${rows ? `<table class="sv-l"><tr><th>만기일</th><th class="l">계좌</th><th>원금</th><th>모인 돈</th></tr>${rows}</table>` : ''}<div class="sv-hint">${notes.map(n => `<div>${n}</div>`).join('')}</div></div>` : ''}</div>`;
+  };
+  return sum.goals.map(card).join('') + (svGoalEdit === 'new' ? `<div class="sv-c"><div class="sv-det">${svGoalInputs({ id:'new' })}</div></div>` : sum.goals.length ? '' : `<div class="sv-bar" style="margin-top:-6px;margin-bottom:8px"><button class="sv-link" onclick="svGoalForm('new')">기한까지 모을 돈 추가</button></div>`);
+}
+function svGoalInputs(g) {
+  const n = v => Calc.savings.num(v) ? won(Calc.savings.num(v)) : '', f = (k, t, v, type) => `<label><span>${t}</span><input type="${type || 'text'}" id="svgi-${k}" ${type ? '' : k === 'name' || k === 'memo' ? '' : 'inputmode="numeric"'} value="${esc(v == null ? '' : v)}"></label>`;
+  return `<div class="sv-ask">${f('name', '이름', g.name)}${f('date', '기한', g.date, 'date')}${f('amount', '필요한 돈', n(g.amount))}${f('cash', '따로 둔 현금', n(g.cash))}${f('memo', '비고', g.memo)}<div style="justify-content:flex-end">${g.id === 'new' ? `<button class="btn" onclick="svGoalForm('new')">닫기</button>` : ''}<button class="btn" onclick="svGoalSave('${g.id}')">저장</button></div></div>`;
+}
+function svGoalForm(id) { svGoalEdit = svGoalEdit === id ? '' : id; render(); }
+async function svGoalSave(id) {
+  const S = Calc.savings, v = k => document.getElementById('svgi-' + k).value.trim(), cash = v('cash');
+  if (svBusy) return;
+  if (!v('name')) return alert('이름을 적어 주세요.');
+  if (!S.day(v('date'))) return alert('기한을 골라 주세요.');
+  if (!(S.num(v('amount')) > 0)) return alert('필요한 돈을 적어 주세요.');
+  const g = { name: v('name'), date: v('date'), amount: S.num(v('amount')), cash: cash === '' ? '' : S.num(cash) || 0, memo: v('memo') };
+  svBusy = true;
+  try {
+    const res = await apiPost({ action:'saveSavingGoal', ...g, ...(id === 'new' ? {} : { id }) });
+    savings.goals = id === 'new' ? savings.goals.concat({ ...g, id: res.id }) : savings.goals.map(x => x.id === id ? { ...x, ...g } : x);
+    svGoalEdit = ''; open['svg-' + res.id] = true;
+  } finally { svBusy = false; }
+  render();
+}
+async function svGoalDel(id) {
+  if (svBusy || !confirm('이 목표를 지울까요? 예금은 그대로 남습니다.')) return;
+  svBusy = true;
+  try { await apiPost({ action:'deleteSavingGoal', id }); savings.goals = savings.goals.filter(g => g.id !== id); svGoalEdit = ''; } finally { svBusy = false; }
+  render();
+}
+// 예금을 폈을 때: 만기가 기한을 넘고 목표가 모자라면 한 줄(portfolio.html svGoalWarn)
+const svGoalWarn = (sum, id) => sum.goals.filter(o => o.ok && o.left < 0 && o.late.some(i => i.s.id === id)).map(o => `<div class="sv-now" style="margin-bottom:10px">만기가 ${esc(o.g.name)} 기한(${o.due})을 넘어 ${won(-o.left)}원이 모자랍니다.</div>`).join('');
+
 // 지난 회전·만기 한 건: 예상 이자를 보여 주고 [확인]만 받는다
 function svDueHtml(s, p) {
   return p.due.map(e => {
@@ -1179,25 +1237,26 @@ function viewSavings() {
       if (!x.rec && !(p.rolling && !p.ended && (x === nx || x.date <= today))) return t;
       return open[key] ? `<input type="date" aria-label="실제 들어온 날" value="${esc(v)}" onchange="svSetPaid('${s.id}',${i},this)">` : `<button class="sv-link" onclick="toggle('${key}')">${t || '날짜 적기'}</button>`;
     };
+    const dd = d => !d ? dash : !p.ended && svLeft(d).soon ? `<span class="sv-now">${d.slice(2)}</span>` : d.slice(2);   // 폭이 좁아 연도는 두 자리
     const table = p.unsure || !p.events.length || (!p.rolling && !p.ended) ? '' : `<table class="sv-l"><tr><th>${p.rolling ? '회전일' : '날짜'}</th><th class="l">실제 들어온 날</th><th>세전 이자</th><th></th></tr>${p.events.map((x, i) => { const g = x.type === '회전' ? x.gross : x.taxable;
       return `<tr><td>${x.date}</td><td class="l">${paid(x, i)}</td><td>${g == null ? '-' : won(g)}</td><td>${p.due.includes(x) ? '<span class="sv-now">확인 필요</span>' : svState(x.state !== '확인')}</td></tr>`; }).join('')}</table>`;
     const left = p.unsure && !p.ended ? '<b style="margin:0">어떤 예금인지 골라 주세요.</b>' : !l || p.ended ? '' : `<span>${e && e.type === '회전' ? '다음 회전' : '만기'}${l.days > 0 ? '까지' : ''} <b${l.soon || l.days < 0 ? ' class="sv-now"' : ''}>${l.text}</b></span>`;
-    return `<button class="sv-row" id="svrow-${s.id}" aria-expanded="${!!open[id]}" onclick="toggle('${id}')"><span class="sv-nm"><span>${esc(s.name || '이름 없음')}</span></span><span>${!date ? dash : l.soon && !p.ended ? `<span class="sv-now">${date}</span>` : date}</span><span>${net == null ? dash : won(net)}</span></button>
-      ${open[id] ? `<div class="sv-det"><div class="sv-act">${left}<button class="btn" onclick="svDel('${s.id}')">삭제</button></div>${svDueHtml(s, p)}${svAsk(s, p)}<dl>
+    return `<button class="sv-row" id="svrow-${s.id}" aria-expanded="${!!open[id]}" onclick="toggle('${id}')"><span class="sv-nm"><span>${esc(s.name || '이름 없음')}</span></span><span>${p.rolling && !p.ended ? dd(p.next) : ''}</span><span>${p.finalUnknown && !p.ended ? '모름' : dd(p.ended ? date : p.final)}</span><span>${net == null ? dash : won(net)}</span></button>
+      ${open[id] ? `<div class="sv-det"><div class="sv-act">${left}<button class="btn" onclick="svDel('${s.id}')">삭제</button></div>${svDueHtml(s, p)}${svAsk(s, p)}${svGoalWarn(sum, s.id)}<dl>
         ${Calc.savings.num(s.principal) ? `<dt>원금</dt><dd>${won(Calc.savings.num(s.principal))}</dd>` : ''}
         ${p.ended || p.rateNow == null ? '' : `<dt>${p.rolling ? '지금 이율' : '이율'}</dt><dd>${Number(p.rateNow).toFixed(2)}%</dd>`}
         ${!p.ended && !p.unsure && e && e.net != null ? `<dt>세전 이자</dt><dd>${won(e.type === '회전' ? e.gross : e.taxable)}</dd><dt>세금${p.taxUnknown ? '(뗀다면)' : ''}</dt><dd>${won(e.tax)}</dd>` : ''}
         ${s.memo ? `<dt>비고</dt><dd>${esc(s.memo)}</dd>` : ''}
       </dl>${table}</div>` : ''}`;
   };
-  const groups = [[['회전식', '다음 회전일', '받을 이자(세후)'], p => !p.ended && p.rolling], [['만기형', '만기일', '받을 이자(세후)'], p => !p.ended && !p.rolling && !p.unsure], [['종류 확인 필요', '만기일', '이자'], p => !p.ended && p.unsure], [['종료한 예금', '끝난 날', '받은 이자(세후)'], p => p.ended]].map(([h, f], g) => {
+  const groups = [[['회전식', '회전일', '만기일', '세후 이자'], p => !p.ended && p.rolling], [['만기형', '', '만기일', '세후 이자'], p => !p.ended && !p.rolling && !p.unsure], [['종류 확인 필요', '', '만기일', '이자'], p => !p.ended && p.unsure], [['종료한 예금', '', '끝난 날', '받은 이자'], p => p.ended]].map(([h, f], g) => {
     const list = sum.plans.filter(x => f(x.p)), end = g === 3, hide = end && !svEndOpen, t = `${h[0]} ${list.length}개`;
     if (!list.length) return '';
     if (!g && svNear) list.sort((a, b) => a.p.sortDate < b.p.sortDate ? -1 : a.p.sortDate > b.p.sortDate ? 1 : 0);
-    return `<div class="sv-c"><div class="sv-hd">${end ? `<button class="sv-tog" style="font-size:12.5px" aria-expanded="${!hide}" onclick="svEndOpen=!svEndOpen;render()">${t}</button>` : `<span>${t}</span>`}<span>${hide ? '' : h[1]}</span><span>${hide ? '' : h[2]}</span></div>${hide ? '' : list.map(row).join('')}</div>`;
+    return `<div class="sv-c"><div class="sv-hd">${end ? `<button class="sv-tog" style="font-size:12.5px" aria-expanded="${!hide}" onclick="svEndOpen=!svEndOpen;render()">${t}</button>` : `<span>${t}</span>`}<span>${hide ? '' : h[1]}</span><span>${hide ? '' : h[2]}</span><span>${hide ? '' : h[3]}</span></div>${hide ? '' : list.map(row).join('')}</div>`;
   }).join('');
   const held = sum.plans.filter(x => !x.p.ended), due = sum.plans.filter(x => x.p.due.length);
-  return `${svSummary(sum)}
+  return `<div class="sv-news"><b>📢 만기 알림</b>${sum.alerts.map(a => `<button class="n${a.level}" onclick="open['sv-${a.s.id}']=true;render();document.getElementById('svrow-${a.s.id}').scrollIntoView({block:'center'})">${esc(a.s.name || '이름 없음')} ${a.text}</button>`).join('') || '<span>여섯 달 안에 만기나 회전이 오는 예금이 없습니다.</span>'}</div>${svSummary(sum)}${svGoalsHtml(sum)}
     ${due.length ? `<div class="sv-bar sv-todo"><span>확인할 이자</span>${due.map(x => `<button class="sv-link" onclick="open['sv-${x.s.id}']=true;render();document.getElementById('svrow-${x.s.id}').scrollIntoView({block:'center'})">${esc(x.s.name || '이름 없음')}</button>`).join('')}</div>` : ''}
     <div class="sv-bar"><button class="sv-link" onclick="svNear=!svNear;localStorage.setItem('svSort',svNear?'near':'mine');render()">${svNear ? '내가 정한 순으로 보기' : '회전일 가까운 순으로 보기'}</button></div>
     ${groups}
