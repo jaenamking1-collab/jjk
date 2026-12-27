@@ -478,8 +478,8 @@ const Calc = (() => {
     }).filter(Boolean).sort((a, b) => a.days - b.days);
   }
   const svWhen = (d, days) => +d.slice(5, 7) + '/' + +d.slice(8, 10) + ' · ' + (days < 0 ? -days + '일 지남' : days ? days + '일 남음' : '오늘');
-  // 이자 입금 예정: 오늘부터 5일 안에 들어올 이자(2026-12-27 사용자). 이자를 해지 때 한꺼번에 받는 예금의 회전은 들어오는 돈이 없어 뺀다. net 은 세후 예상(자료가 모자라면 null). to = 받는 방식: 만기·통장 수령은 '통장으로', 원금에 합치면 '원금으로', 안 적혀 있으면 빈칸(단정하지 않는다)
   const svTo = (s, e) => e.type !== '회전' || s.int_pay === '통장으로 받음' ? '통장으로' : s.int_pay === '원금에 합침' ? '원금으로' : '';
+  // 이자 입금 예정: 오늘부터 5일 안에 들어올 이자(2026-12-27 사용자). 이자를 해지 때 한꺼번에 받는 예금의 회전은 들어오는 돈이 없어 뺀다. net 은 세후 예상(자료가 모자라면 null). to = 받는 방식: 만기·통장 수령은 '통장으로', 원금에 합치면 '원금으로', 안 적혀 있으면 빈칸(단정하지 않는다)
   function svIncoming(plans, today) {
     return plans.filter(({ p }) => !p.ended).flatMap(({ s, p }) => p.events.filter(e => e.state !== '확인' && !(p.late && e.type === '회전')).map(e => ({ s, date: e.paid, days: svGap(today, e.paid), level: 'i', net: e.net, to: svTo(s, e) })))
       .filter(x => x.days >= 0 && x.days <= 5).map(x => ({ ...x, text: svWhen(x.date, x.days) + (x.to && ' · ' + x.to) })).sort((a, b) => a.days - b.days);
