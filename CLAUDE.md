@@ -182,7 +182,7 @@ There is **no build system, package manager, or lint config for the app**. 계�
 
 - `portfolio.html`·`m.html`·`calc.js` — 앱(PC·모바일). **PC 를 고치면 같은 턴에 모바일도, 묻지 않는다.** 상세는 `.claude/rules/screens.md`.
 - `dist_notice.html` — 공개 분배금공지 페이지(많은 사람이 본다). 상세는 `.claude/rules/public-page.md`. 주소 `https://jjk.distributionjn.workers.dev/`.
-- `cafe.html` — 게시글에 붙일 '공지 표 + 달력' 코드·표 복사 페이지(GitHub Pages 전용). `dist_notice.html` 을 화면 밖에 띄워 그려진 표를 읽는다 — 그 파일의 `.nt-*`·`.cal-*` 이름을 바꾸면 여기도 본다.
+- `cafe.html` — 네이버 카페 글에 붙일 '공지 링크 표 + 달력 그림' 복사 페이지(GitHub Pages 전용). `dist_notice.html` 을 화면 밖에 띄워 그려진 표를 읽는다 — 그 파일의 `.nt-*`·`.cal-*` 이름을 바꾸면 여기도 본다.
 - `Code.gs` — the Google Apps Script backend (mirror of the deployed script; not auto-deployed).
 - `okx_nft_alert.gs` — unrelated to the portfolio app: an OKX NFT (Kaia) Legendary/Mystic listing watcher that writes Google Calendar alerts. Mirror of a **separate** Apps Script project — do not merge it into `Code.gs` (its 30-min trigger would steal the portfolio backend's execution slots; see WORKLOG 85·86). Also not auto-deployed. Design: `docs/superpowers/specs/2026-08-08-okx-nft-legendary-alert-design.md`.
 - `watchdog/`·`mods/jjk-guard/`·`desktop-cat/`·`notch-cat/`·`jupjup/` — 각 폴더의 `CLAUDE.md` 에 규칙(그 폴더 파일을 열면 자동).

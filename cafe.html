@@ -4,10 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>공지 + 달력 코드</title>
+<title>카페 글에 붙일 공지 + 달력</title>
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- 게시글에 붙일 '분배금 공지 표 + 달력' 만들기(2026-12-28 사용자 요청).
      계산은 하지 않는다 — 공개 페이지(dist_notice.html)를 화면 밖에 띄워 그려진 표를 그대로 옮긴다.
-     그래서 공개 페이지가 바뀌면 여기도 저절로 따라간다. -->
+     그래서 공개 페이지가 바뀌면 여기도 저절로 따라간다.
+     ⛔ 네이버 카페 편집기(2026-12-28 실제로 붙여 확인): HTML 은 못 넣는다. 표는 링크·글자색·칸 배경만 살고,
+     세로 정렬·연한(투명) 글자 배경은 깨진다 → 달력은 그림(PNG)으로, 공지는 링크만 든 짧은 표로 붙인다. -->
 <style>
   body{margin:0;padding:16px;background:#f4f7ff;color:#1a1330;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;}
   .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;}
@@ -15,14 +18,16 @@
   button.sub{background:#fff;color:#1a1330;border:1px solid #d6cdee;}
   button:disabled{background:#cbd5e1;color:#475569;cursor:default;}
   #msg{font-size:13px;}
-  #view{overflow-x:auto;}
+  #view{max-width:800px;background:#fff;padding:16px;border-radius:10px;}
+  #view img{display:block;width:100%;margin-top:16px;}
   iframe{position:absolute;left:-5000px;top:0;width:1600px;height:1200px;border:0;}
 </style>
 </head>
 <body>
 <div class="bar">
-  <button id="bPaste" disabled>카페에 붙일 표 복사</button>
-  <button id="bCode" class="sub" disabled>HTML 코드 복사</button>
+  <button id="bTable" disabled>① 공지 표 복사</button>
+  <button id="bImg" disabled>② 달력 그림 복사</button>
+  <button id="bSave" class="sub" disabled>달력 그림 저장</button>
   <span id="msg">불러오는 중...</span>
 </div>
 <div id="view"></div>
@@ -31,7 +36,7 @@ const SITE = 'https://jjk.distributionjn.workers.dev/';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
-const FONT = "font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;";
+const FF = "'Pretendard Variable','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
 
 // ── 공개 페이지에 그려진 것 읽기 ──
 function readNotice(doc) {
@@ -59,7 +64,7 @@ function readCal(doc) {
   return [...doc.querySelectorAll('#distMasterCalendar .cal-grid .cal-cell')].map(c => {
     const dt = c.querySelector('.cal-date'), hol = txt(dt && dt.querySelector('.cal-hol')), buy = c.querySelector('.cal-buy');
     return {
-      day: txt(dt).replace(hol, '').trim(), hol, today: /solid/.test(c.style.border) && c.style.borderWidth === '2px',
+      day: txt(dt).replace(hol, '').trim(), hol, plan: /dashed/.test(c.style.border), today: /solid/.test(c.style.border) && c.style.borderWidth === '2px',
       buy: buy ? { main: txt(buy.querySelector('.cal-buy-main')).replace(/^🛒\s*/u, ''), cyc: txt(buy.querySelector('.cal-buy-sub b')), plan: /dashed/.test(buy.style.border) } : null,
       events: [...c.querySelectorAll('.cal-evt')].map(e => ({
         label: txt(e.querySelector('.lbl-full')), color: e.style.color, bg: e.style.background,
@@ -69,51 +74,96 @@ function readCal(doc) {
   });
 }
 
-// ── 코드 만들기 ── paste=true 면 카페용: 위아래로 놓고, 배경색이 걸러져도 읽히게 글자에 색을 준다
-function noticeHtml(n, paste) {
-  const td = 'border:1px solid #64748b;padding:6px 5px;font-size:12px;';
-  const rows = n.brands.map(b => b.lines.map((l, i) => {
-    const t = esc(l.title) + (l.isNew ? ' <b style="color:#dc2626;font-size:10px">NEW</b>' : '');
-    const title = l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:#1d4ed8;text-decoration:underline">${t}</a>` : t;
-    const gray = l.none ? 'color:#94a3b8;' : 'color:#1a1330;';
-    return `<tr>${i ? '' : `<td rowspan="${b.lines.length}" style="${td}"><b style="color:${b.color};font-size:13px">${esc(b.name)}</b><br><span style="font-size:10px">${esc(b.label)}</span></td>`}`
-      + `<td style="${td}${gray}">${title}</td><td style="${td}${gray}text-align:right;white-space:nowrap">${esc(l.date)}</td></tr>`;
-  }).join('')).join('');
-  const th = 'border:1px solid #111827;padding:6px 4px;background:#e2e8f0;font-size:12px;';
-  return `<p style="margin:0 0 6px;font-size:14px"><b style="color:#16a34a">📢 ${esc(n.title)}</b></p>`
-    + `<table style="border-collapse:collapse;background:#fff;border:2px solid #111827;width:${paste ? '100%' : '320px'}"><tbody>`
-    + `<tr><th style="${th}">운용사</th><th style="${th}">공지 (누르면 열림)</th><th style="${th}">등록일</th></tr>${rows}</tbody></table>`;
-}
-function calHtml(cells, paste) {
-  const evt = e => {
-    const real = e.chips.filter(c => c.name);
-    const chips = paste
-      ? real.map(c => `<b style="color:${/\?$/.test(c.name) ? '#64748b' : c.bg};font-size:11px">${esc(c.name)}</b>`).join(' ')
-      : e.chips.map((c, i) => `<span style="display:inline-block;width:32%;margin:1px 1% 1px 0;font-size:9px;letter-spacing:-0.4px;font-weight:700;line-height:15px;height:15px;border-radius:2px;text-align:center;overflow:hidden;vertical-align:top;${c.name ? `background:${c.bg};color:${/\?$/.test(c.name) ? '#475569' : '#fff'}` : ''}">${esc(c.name) || '&nbsp;'}</span>`).join('');
-    return `<div style="margin-top:4px;line-height:1.3">${chips}</div><div style="margin-top:2px;padding:2px 0;border-radius:4px;text-align:center;font-size:11px;font-weight:700;background:${e.bg};color:${e.color}"><b>${esc(e.label)}</b></div>`;
+// ── ① 공지 표: 운용사마다 한 칸씩 두 줄로 나눠 짧게. 등록일이 곧 링크다 ──
+function tableHtml(n) {
+  const td = 'border:1px solid #cbd5e1;padding:6px 4px;text-align:center;font-size:13px;';
+  const day = d => { const m = d.match(/(\d{1,2})\.(\d{1,2})$/); return m ? `${+m[1]}/${+m[2]}` : '보기'; };
+  const one = l => {
+    if (l.none || !l.title) return `<span style="color:#94a3b8">${/응답 없음/.test(l.title) ? '확인 못 함' : '공시 전'}</span>`;
+    const t = (/월중배당|월말배당/.test(l.title) ? '' : esc(l.title) + ' ') + esc(day(l.date));
+    return (l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:#1d4ed8">${t}</a>` : t) + (l.isNew ? ' <span style="color:#dc2626;font-size:11px">NEW</span>' : '');
   };
-  const cell = c => {
-    const buy = c.buy ? `<div style="margin-top:4px;padding:4px 2px;border-radius:6px;text-align:center;font-size:11px;line-height:1.35;${c.buy.plan ? 'background:#f1f5f9;color:#64748b' : 'background:#ffedd5;color:#c2410c'}"><b>🛒 ${esc(c.buy.main)}</b><br>이날까지 사야<br>${esc(c.buy.cyc)}</div>` : '';
-    return `<td style="width:20%;height:92px;vertical-align:top;padding:5px;border:${c.today ? '2px solid #3b82f6' : '1px solid #cbd5e1'};background:${c.today ? '#eff6ff' : '#fff'}">`
-      + `<div style="font-size:13px;color:${c.today ? '#2563eb' : c.hol ? '#dc2626' : '#1a1330'}"><b>${esc(c.day)}</b>${c.today ? ' <b style="font-size:10px">오늘</b>' : ''}${c.hol ? ` <span style="font-size:10px">${esc(c.hol)}</span>` : ''}</div>${buy}${c.events.map(evt).join('')}</td>`;
+  const brand = b => {
+    if (!b) return `<td style="${td}"></td><td style="${td}"></td><td style="${td}"></td>`;
+    const mid = b.lines.filter(l => /월중/.test(l.title)), end = b.lines.filter(l => !/월중/.test(l.title));
+    const none = [{ none: true, title: '' }];
+    return `<td style="${td}background:${b.color};color:#ffffff"><b><span style="color:#ffffff">${esc(b.name)}</span></b></td>`
+      + [mid, end].map(x => `<td style="${td}">${(x.length ? x : none).map(one).join('<br>')}</td>`).join('');
   };
-  const weeks = [];
-  for (let i = 0; i < cells.length; i += 5) weeks.push(`<tr>${cells.slice(i, i + 5).map(cell).join('')}</tr>`);
-  return `<p style="margin:0 0 6px;font-size:14px"><b style="color:#475569">📅 분배 일정 달력</b></p>`
-    + `<table style="border-collapse:collapse;table-layout:fixed;background:#fff;width:${paste ? '100%' : '740px'}"><tbody>`
-    + `<tr>${['월', '화', '수', '목', '금'].map(d => `<th style="width:20%;padding:7px 0;border:1px solid #4f46e5;background:#4f46e5;font-size:13px;color:${paste ? '#1a1330' : '#fff'}${paste ? ';background:#e0e7ff' : ''}">${d}</th>`).join('')}</tr>${weeks.join('')}</tbody></table>`;
-}
-let data = null;
-function build(paste) {
-  const now = new Date(), foot = `<p style="margin:8px 0 0;font-size:12px">${now.getMonth() + 1}월 ${now.getDate()}일 기준 · 물음표(?)와 회색은 공시 전 예정 · <a href="${SITE}" target="_blank" rel="noopener" style="color:#1d4ed8">최신 일정 보기</a></p>`;
-  const n = noticeHtml(data.n, paste), c = calHtml(data.c, paste);
-  return paste ? `<div>${n}<p><br></p>${c}${foot}</div>`
-    : `<div style="${FONT}color:#1a1330"><table style="border-collapse:collapse"><tbody><tr><td style="vertical-align:top;padding:0 14px 0 0;border:0">${n}</td><td style="vertical-align:top;padding:0;border:0">${c}</td></tr></tbody></table>${foot}</div>`;
+  const th = ['운용사', '월중', '월말'].map(x => `<td style="${td}background:#e2e8f0;color:#111827"><b>${x}</b></td>`).join('');
+  const half = Math.ceil(n.brands.length / 2);
+  const rows = n.brands.slice(0, half).map((b, i) => `<tr>${brand(b)}${brand(n.brands[half + i])}</tr>`).join('');
+  return `<p style="margin:0 0 6px;font-size:15px"><b>📢 ${esc(n.title)}</b> <span style="font-size:12px">날짜를 누르면 공지가 열립니다 · <a href="${SITE}" target="_blank" rel="noopener" style="color:#1d4ed8">최신 일정 보기</a></span></p>`
+    + `<table style="border-collapse:collapse;width:100%"><tbody><tr>${th}${th}</tr>${rows}</tbody></table>`;
 }
 
+// ── ② 달력 그림: 공개 페이지 달력과 같은 모양을 캔버스에 그린다 ──
+function drawCal(cells) {
+  const W = 800, P = 16, G = 5, S = 2, cw = (W - P * 2 - G * 4) / 5, pad = 7;
+  const CH = 17, CG = 3, EV = 20, BUY = 56;
+  const chipRows = e => Math.ceil(e.chips.length / 3);
+  const evH = e => 5 + chipRows(e) * (CH + CG) + EV;
+  const need = c => 30 + (c.buy ? BUY + 4 : 0) + c.events.reduce((a, e) => a + evH(e), 0) + pad;
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 5) weeks.push(cells.slice(i, i + 5));
+  const hs = weeks.map(w => Math.max(84, ...w.map(need)));
+  const top = P + 30, H = top + 34 + hs.reduce((a, h) => a + h + G, 0) + 26;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = Math.ceil(H) * S;
+  const x = cv.getContext('2d'); x.scale(S, S); x.textBaseline = 'middle';
+  const box = (l, t, w, h, r, fill, stroke, lw, dash) => {
+    x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath();
+    if (fill) { x.fillStyle = fill; x.fill(); }
+    if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 1; x.setLineDash(dash || []); x.stroke(); x.setLineDash([]); }
+  };
+  const text = (s, l, t, size, weight, color, align, max) => {
+    x.font = `${weight} ${size}px ${FF}`;
+    while (max && size > 6 && x.measureText(s).width > max) { size -= 0.25; x.font = `${weight} ${size}px ${FF}`; }
+    x.fillStyle = color; x.textAlign = align || 'left'; x.fillText(s, l, t); return x.measureText(s).width;
+  };
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+  const now = new Date();
+  text('📅 분배 일정 달력', P, P + 10, 16, 800, '#1a1330');
+  text(`${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 기준`, W - P, P + 10, 12, 600, '#1a1330', 'right');
+  ['월', '화', '수', '목', '금'].forEach((d, i) => { const l = P + i * (cw + G); box(l, top, cw, 28, 5, '#4f46e5'); text(d, l + cw / 2, top + 14.5, 14, 700, '#fff', 'center'); });
+  let y = top + 34;
+  weeks.forEach((w, wi) => {
+    const h = hs[wi];
+    w.forEach((c, i) => {
+      const l = P + i * (cw + G);
+      box(l + .5, y + .5, cw - 1, h - 1, 6, c.today ? '#eff6ff' : c.plan ? '#f9fafb' : c.events.length ? '#eef3ff' : '#fff', c.today ? '#3b82f6' : c.plan ? '#cbd5e1' : '#d9d3ec', c.today ? 2 : 1, c.plan ? [4, 3] : null);
+      const dw = text(c.day, l + pad + 1, y + 16, 15, 700, c.today ? '#2563eb' : c.hol ? '#dc2626' : '#1a1330');
+      if (c.hol || c.today) text(c.hol || '오늘', l + pad + dw + 6, y + 16.5, 11, 700, c.hol ? '#dc2626' : '#2563eb', 'left', cw - dw - 20);
+      let t = y + h - pad - (c.buy ? BUY + 4 : 0) - c.events.reduce((a, e) => a + evH(e), 0);   // 공개 페이지처럼 아래에 붙인다
+      const iw = cw - pad * 2, cx = l + cw / 2;
+      if (c.buy) {
+        const p = c.buy.plan, col = p ? '#64748b' : '#c2410c'; t += 4;
+        box(l + pad, t, iw, BUY, 6, p ? '#f8fafc' : '#ffedd5', p ? '#cbd5e1' : '#fdba74', 1, p ? [4, 3] : null);
+        text('🛒 ' + c.buy.main, cx, t + 13, 12.5, 800, col, 'center', iw - 6);
+        text('이날까지 사야', cx, t + 29, 11, 600, col, 'center', iw - 6);
+        text(c.buy.cyc + '을 받아요', cx, t + 43.5, 11, 700, col, 'center', iw - 6); t += BUY;
+      }
+      c.events.forEach(e => {
+        t += 5; const chw = (iw - CG * 2) / 3;
+        e.chips.forEach((k, j) => {
+          if (!k.name) return;
+          const kl = l + pad + (j % 3) * (chw + CG), kt = t + Math.floor(j / 3) * (CH + CG), q = /\?$/.test(k.name);
+          box(kl, kt, chw, CH, 3, k.bg); text(k.name, kl + chw / 2, kt + CH / 2 + .5, 10, 700, q ? '#475569' : '#fff', 'center', chw - 4);
+        });
+        t += chipRows(e) * (CH + CG);
+        box(l + pad, t, iw, EV, 4, '#fff'); box(l + pad, t, iw, EV, 4, e.bg); text(e.label, cx, t + EV / 2 + .5, 12, 700, e.color, 'center', iw - 6); t += EV;
+      });
+    });
+    y += h + G;
+  });
+  text('회색·물음표(?)는 공시 전 예정입니다', P, y + 9, 11.5, 600, '#475569');
+  text(SITE.replace(/^https:\/\/|\/$/g, ''), W - P, y + 9, 11.5, 700, '#4f46e5', 'right');
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+let data = null, png = null, pngUrl = '';
+
 // ── 복사 ──
-async function copyRich() {
-  const html = build(true);
+async function copyTable() {
+  const html = tableHtml(data.n);
   try {
     const plain = document.createElement('div'); plain.innerHTML = html;
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain.textContent], { type: 'text/plain' }) })]);
@@ -123,14 +173,18 @@ async function copyRich() {
     const ok = document.execCommand('copy'); s.removeAllRanges(); d.remove();
     if (!ok) { $('msg').textContent = '복사하지 못했습니다. 브라우저의 복사 권한을 확인해 주세요.'; return; }
   }
-  $('msg').textContent = '복사했습니다. 카페 글쓰기 본문에 붙여넣으세요 (Ctrl+V, 맥은 Cmd+V).';
+  $('msg').textContent = '공지 표를 복사했습니다. 카페 본문에 붙여넣은 뒤 ②를 누르세요.';
 }
-async function copyCode() {
-  try { await navigator.clipboard.writeText(build(false)); $('msg').textContent = 'HTML 코드를 복사했습니다.'; }
-  catch (e) { $('msg').textContent = '복사하지 못했습니다. 브라우저의 복사 권한을 확인해 주세요.'; }
+async function copyImg() {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); $('msg').textContent = '달력 그림을 복사했습니다. 카페 본문의 표 아래에 붙여넣으세요.'; }
+  catch (e) { saveImg(); $('msg').textContent = '그림 복사가 막혀 파일로 저장했습니다. 카페의 사진 버튼으로 올려 주세요.'; }
 }
-$('bPaste').onclick = copyRich;
-$('bCode').onclick = copyCode;
+function saveImg() {
+  const a = document.createElement('a'), d = new Date(); a.href = pngUrl; a.download = `분배달력_${d.getMonth() + 1}월${d.getDate()}일.png`; a.click();
+}
+$('bTable').onclick = copyTable;
+$('bImg').onclick = copyImg;
+$('bSave').onclick = saveImg;
 
 // ── 공개 페이지를 화면 밖에 띄우고, 그려질 때마다 다시 읽는다 ──
 try { sessionStorage.setItem('visitCounted', '1'); } catch (e) {}   // 방문자 수를 올리지 않게
@@ -139,12 +193,19 @@ f.src = 'dist_notice.html';
 f.onload = () => {
   const doc = f.contentDocument;
   let t = 0;
-  const update = () => {
+  const update = async () => {
     const n = readNotice(doc), c = readCal(doc);
     if (!n.brands.length || c.length !== 25) return;
     data = { n, c };
-    $('view').innerHTML = build(false);
-    $('bPaste').disabled = $('bCode').disabled = false;
+    // 글꼴 조각(굵기별 한글)을 먼저 받아야 그림에 제대로 찍힌다. 못 받으면 3초 뒤 기본 글꼴로 그린다
+    const all = JSON.stringify(c) + '📅분배 일정 달력년월일기준월화수목금오늘이날까지 사야을 받아요회색물음표는 공시 전 예정입니다';
+    await Promise.race([Promise.all([600, 700, 800].map(w => document.fonts.load(`${w} 14px 'Pretendard Variable'`, all))).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+    const b = await drawCal(c);
+    if (data.c !== c) return;   // 그리는 사이 새 자료가 왔으면 그쪽이 그린다
+    if (pngUrl) URL.revokeObjectURL(pngUrl);
+    png = b; pngUrl = URL.createObjectURL(b);
+    $('view').innerHTML = tableHtml(n) + `<img src="${pngUrl}" alt="분배 일정 달력">`;
+    $('bTable').disabled = $('bImg').disabled = $('bSave').disabled = false;
     $('msg').textContent = txt(doc.getElementById('dataFresh')) || '저장된 자료로 표시 중';
   };
   new MutationObserver(() => { clearTimeout(t); t = setTimeout(update, 300); }).observe(doc.body, { childList: true, subtree: true });
