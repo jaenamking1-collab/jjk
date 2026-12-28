@@ -4852,6 +4852,20 @@ function _alertStaleCycle(logSheet, kakaoMsgs) {
   });
 }
 
+// 게시판 최신 '분배금' 글 날짜가 지난번 읽은 공시일과 다른 운용사를 앞에 세운다(순서만 바꾼다).
+// 고정 순서로 돌면 6분 한도에 잘릴 때 늘 뒤쪽(SOL·HANARO·KIWOOM)이 빠졌다 — 2026-12-28 HANARO 공지가 1시간 늦게 들어와
+// 공개 화면에 '공지는 있는데 종목 없음'이 떴다. 시험 node tools/test_notice_order.js
+function _newNoticeFirst(ids, listOf, pubOf) {
+  const isNew = {};
+  ids.forEach(s => {
+    const n = listOf(s).filter(x => /분배금/.test(x.title || '') && !/변경|정정|앞당|상장폐지/.test(x.title || ''))
+      .map(x => String(x.date || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/)).filter(Boolean)
+      .sort((a, b) => (b[1] * 1e4 + b[2] * 100 + +b[3]) - (a[1] * 1e4 + a[2] * 100 + +a[3]))[0];
+    const p = String(pubOf(s) || '').match(/(\d{1,2})\D+(\d{1,2})\D*$/);
+    isNew[s] = !!n && (!p || +n[2] !== +p[1] || +n[3] !== +p[2]);
+  });
+  return ids.filter(s => isNew[s]).concat(ids.filter(s => !isNew[s]));
+}
 function checkAndLogAlerts() {
   const logSheet = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
   const metaSheet = _getOrCreateSheet('_파서메타', ['운용사','source','isOcr','itemCount','cycles','pubDate','updated','contentHash']);
@@ -4868,7 +4882,11 @@ function checkAndLogAlerts() {
   const kakaoMsgs = [];  // 이번 실행에서 새로 감지된 공지 → 카톡 발송용
   const dateOddState = {};   // 날짜 의심 표식 — 알림이 접수됐을 때만 저장
 
-  ['kodex','tiger','ace','rise','plus','sol','hanaro','kiwoom'].forEach(source => {
+  const noticeCache = CacheService.getScriptCache();
+  _newNoticeFirst(['kodex','tiger','ace','rise','plus','sol','hanaro','kiwoom'],
+    src => { try { return (JSON.parse(noticeCache.get('notices_v2_' + src) || '{}').items) || []; } catch (e) { return []; } },
+    src => (prevMeta[src] || {}).pubDate
+  ).forEach(source => {
     let result;
     try { result = getDistribution(source, true); } catch(e) { result = { items:[], error:e.toString() }; }
     const fp = _fingerprint(source, result);

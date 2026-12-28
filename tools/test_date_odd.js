@@ -45,7 +45,7 @@ assert.strictEqual(_dateOddStep(_dateOddStep('', many).state, many).send.length,
 assert.strictEqual(JSON.parse(_dateOddStep(JSON.stringify(many.map(x => x.mark)), o1).state).length, 10);
 
 // 실제 checkAndLogAlerts 흐름: 발송 실패면 표식을 안 남겨 다시 보내고, 성공하면 한 번으로 끝. 점검이 오류를 내도 나머지는 돈다
-const body = cut('function checkAndLogAlerts()', '// 화면에 줄 알림 목록 반환');
+const body = "const CacheService = { getScriptCache: () => ({ get: () => null }) };\n" + cut('function _newNoticeFirst(', 'function checkAndLogAlerts()') + cut('function checkAndLogAlerts()', '// 화면에 줄 알림 목록 반환');
 const db = {}, sent = [], logged = [];
 let bad = true, fail = false, boom = false;
 class D extends Date { constructor(...a) { super(...(a.length ? a : [T])); } }
