@@ -76,21 +76,19 @@ function iso(d) { d = String(d || ''); if (/^\d{4}-\d\d-\d\d/.test(d)) return d.
 
 function plCash(d, er, dashPrice, holdings, accounts, divs) {
   const START = Calc.SCORECARD_ASOF, LATE = Calc.SCORECARD_LATE_PAID;
-  const hlog = d.holdingLog || {}, sum = d.accSummary || [], extDeps = d.extDeps || [], distM = d.distM || {};
+  const hlog = d.holdingLog || {}, sum = d.accSummary || [], extDeps = d.extDeps || [], distM = d.distM || {}, dayPx = (d.dayPx && d.dayPx.items) || {};
   const krw = (v, cur, r) => cur === 'USD' ? v * (r || er) : v;
   const accName = {}; accounts.forEach(a => accName[a.id.toString()] = a.name);
   const px = {}; Object.entries(dashPrice).forEach(([t, it]) => { const v = parseFloat(it && it.current); if (v) px[t] = v; });
-  const ev = {}; const add = (accId, date, amt, kind) => { const n = accName[String(accId)]; if (n && amt) (ev[n] = ev[n] || []).push({ date, amt, kind }); };
+  const ev = {}; const add = (accId, date, amt, kind, chk) => { const n = accName[String(accId)]; if (n && amt) (ev[n] = ev[n] || []).push({ date, amt, kind, chk }); };
   const rows = ((hlog && hlog.items) || []).map(r => Object.assign({}, r, { day: iso(r.date) })).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
   const lastOf = {}; rows.forEach((r, i) => lastOf[r.holding_id + '|' + r.day] = i);
   const at = {}, tkOf = {};
   rows.filter((r, i) => lastOf[r.holding_id + '|' + r.day] === i).forEach(r => {
     const p = at[r.holding_id]; at[r.holding_id] = r; tkOf[r.holding_id] = String(r.ticker || '').trim().toUpperCase();
     if (r.day <= START || r.kind === 'base') return;
-    const pq = p ? +p.quantity : 0, pa = p ? +p.avg_price : 0, q = +r.quantity, a = +r.avg_price;
-    if (q > pq) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), 'buy');
-    else if (q < pq) add(r.account_id, r.day, krw((pq - q) * (px[tkOf[r.holding_id]] || pa), r.currency), 'sell');
-    else if (/^(F|B|D|CASH)-/i.test(tkOf[r.holding_id]) && q * a !== pq * pa) add(r.account_id, r.day, -krw(q * a - pq * pa, r.currency), q * a > pq * pa ? 'buy' : 'sell');
+    const t = Calc.tradeCash(tkOf[r.holding_id], p, +r.quantity || 0, +r.avg_price || 0, r.day, dayPx, px[tkOf[r.holding_id]]);   // 규칙은 calc.js
+    if (t) add(r.account_id, r.day, krw(t.amt, r.currency), t.kind, t.chk);
   });
   const dayVal = {};
   ((d.plLog && d.plLog.items) || []).forEach(it => { const n = it.account_name, dd = iso(it.date), sl = Number(it.slot) || 16;
@@ -104,7 +102,7 @@ function plCash(d, er, dashPrice, holdings, accounts, divs) {
       const moved = dv[cur].v - dv[prev].v, trade = -byDay[dd];
       return !(Math.sign(moved) === Math.sign(trade) && Math.abs(moved) >= 0.4 * Math.abs(trade));
     }));
-    ev[n] = ev[n].filter(e => !bad.has(e.date));
+    ev[n] = ev[n].filter(e => !(e.chk && bad.has(e.date)));
   });
   const lateTk = new Set();
   Object.values((distM && distM.sources) || {}).forEach(v => (v.items || []).forEach(it => {
@@ -130,6 +128,11 @@ function plCash(d, er, dashPrice, holdings, accounts, divs) {
     const pre = accs.filter(a => a.k.startsWith(k)); return pre.length === 1 ? pre[0].id : null; };
   (Array.isArray(extDeps) ? extDeps : []).map(x => ({ acc: idOf(x.account), date: String(x.date).slice(0, 10), amt: +x.amount || 0 }))
     .filter(x => x.acc && x.amt && x.date > START).forEach(x => add(x.acc, x.date, x.amt, 'dep'));
+  const startCash = {}; sum.forEach(s => { const n = accName[String(s.account_id)]; if (n) startCash[n] = (+s.cash || 0) + (+s.cash_usd || 0) * er; });
+  // 현금 = 기준일 예수금 + 그 뒤 들고난 돈 = 지금 예수금(2026-12-28). 예수금을 빼고 매수만 빼면 총합계가 표보다 작아진다.
+  // 계좌요약에 없는 새 계좌(IRP)는 현금이 CASH-* 종목(평가금 안)이라 따로 더하지 않는다(성적표 s.fresh 와 같다).
+  if (Object.keys(startCash).length) Object.keys(ev).forEach(n => { if (!(n in startCash)) delete ev[n]; });
+  Object.entries(startCash).forEach(([n, v]) => (ev[n] = ev[n] || []).push({ date: '0000-00-00', amt: v, kind: 'base' }));
   const info = {};
   Object.keys(ev).forEach(n => { info[n] = { cum: ev[n].reduce((t, e) => t + e.amt, 0) }; });
   return { ev, info };

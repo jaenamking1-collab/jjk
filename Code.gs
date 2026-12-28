@@ -33,7 +33,7 @@ function getDeck(full) {
   // full: 누적 수익률 그래프 자료(앱 loadPortfolioLog·loadPlCash 와 같은 것) — 시트 읽기뿐, 버튼판이 한 시간에 한 번만 부른다.
   // distM 9 = 계좌성적표 기준일(SCORECARD_ASOF 2026-09-28)의 달 — 기준일이 바뀌면 같이 바꾼다
   if (full) Object.assign(out, { plLog: getPortfolioLog(), holdingLog: getHoldingLog(), accSummary: getAccountSummary(),
-                                 extDeps: getExtDeposits(), distM: getDistributionMonth(9) });
+                                 extDeps: getExtDeposits(), distM: getDistributionMonth(9), dayPx: getPriceDaily('2026-08-01') });
   return out;
 }
 

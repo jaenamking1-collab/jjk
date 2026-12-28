@@ -382,12 +382,27 @@ if (process.argv.includes('--update')) {
   ['portfolio.html', 'm.html'].forEach(f => { if (/early_|중도 ?해지 ?(이율|금액|금리)/.test(fs.readFileSync(path.join(root, f), 'utf8'))) bad(f + ' 에 중도해지 칸이 남아 있다'); });
 }
 
+// 매매로 들고난 돈(계좌 그래프 예수금, 2026-12-28) — 가짜 값
+{
+  const px = { AA: { '2026-10-02': 100, '2026-12-01': 200 } }, P = (quantity, avg_price) => ({ quantity, avg_price });
+  const t = (w, got, amt, chk) => { if (!got || Math.abs(got.amt - amt) > 1e-6 || !!got.chk !== chk) bad(`tradeCash ${w}: ${JSON.stringify(got)} ≠ ${amt}`); };
+  t('매수 = 원금 변화', Calc.tradeCash('AA', P(10, 90), 20, 95, '2026-10-02', px, 200), -1000, false);
+  t('평단 정정이 섞인 매수 = 늘어난 수량×그날 종가', Calc.tradeCash('AA', P(10, 200), 12, 150, '2026-10-02', px, 200), -200, false);
+  t('매도 = 판 날 종가(지금 시세 아님)', Calc.tradeCash('AA', P(10, 90), 4, 90, '2026-10-03', px, 200), 600, false);
+  t('종가 기록이 멀면 지금 시세', Calc.tradeCash('AA', P(10, 90), 4, 90, '2026-10-20', px, 210), 1260, false);
+  t('처음 나타난 종목은 확인 대상', Calc.tradeCash('AA', null, 10, 100, '2026-10-02', px, 200), -1000, true);
+  t('전량 매도는 확인 대상', Calc.tradeCash('AA', P(10, 90), 0, 90, '2026-10-02', px, 200), 1000, true);
+  t('현금 줄은 넣고 뺀 돈', Calc.tradeCash('CASH-KRW', P(1, 500), 1, 300, '2026-10-02', px, 0), 200, true);
+  if (Calc.tradeCash('AA', P(10, 90), 10, 95, '2026-10-02', px, 200)) bad('tradeCash: 평단만 고친 것은 매매가 아니다');
+}
+
 // ② 화면 파일 구조
 ['portfolio.html', 'm.html'].forEach(f => {
   const src = fs.readFileSync(path.join(root, f), 'utf8');
   if (!/<script src="calc\.js(\?v=\d+)?"><\/script>/.test(src)) bad(`${f} 가 calc.js 를 불러오지 않는다`);
   if (/payMonthsOf *=|function payMonthsOf|vals\.slice\(-3\)/.test(src)) bad(`${f} 에 투영 계산식이 다시 생겼다 — calc.js 로 옮길 것`);
 });
+['portfolio.html', 'm.html', 'tools/ipad-deck/deck_asset.js'].forEach(f => { if (!/Calc\.tradeCash\(/.test(fs.readFileSync(path.join(root, f), 'utf8'))) bad(f + ' 가 매매 금액을 calc.js tradeCash 로 계산하지 않는다'); });
 const pub = fs.readFileSync(path.join(root, 'dist_notice.html'), 'utf8');
 if (/calc\.js/.test(pub)) bad('dist_notice.html(공개 페이지)가 calc.js 를 부른다 — 공개 주소엔 이 파일이 없다');
 

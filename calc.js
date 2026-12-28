@@ -311,6 +311,27 @@ const Calc = (() => {
   // 증권사 입금내역으로 확인해 '보유 id|기준월'로 적는다(2026-11-29: 은경 키움 현대차·은경 IRP 이리츠코크렙 9/30, 재남 키움 일반 SCHD 9/29 입금).
   const SCORECARD_LATE_PAID = new Set(['1780297010393|2026-09', '1790638790643|2026-09', '1780296953100|2026-09']);
 
+  // 매매 한 건에 들고난 돈(그 종목 통화, 매수 −, 매도 +) — PC·폰·버튼판 계좌 그래프 공용(2026-12-28).
+  // 성적표 rollScorecard 의 step 과 같은 규칙이다. 한쪽을 고치면 같이 고친다.
+  //   매수 = 원금(수량×평단) 변화. 단 평단 정정이 섞여 한 주당 값이 그날 종가와 30% 넘게 다르거나 0 이하면 늘어난 수량 × 그날 종가.
+  //   매도 = 줄어든 수량 × 판 날 종가. 종가 기록이 앞뒤 5일 안에 없을 때만 지금 시세(없으면 평단).
+  // dayPx = getPriceDaily 의 items({티커: {날짜: 종가}}). chk = 다시 등록한 기록일 수 있어 평가액 변화로 확인할 것(처음 나타난 종목·전량 매도·펀드/현금 줄).
+  const pxOnDay = (dayPx, ticker, date) => {
+    const m = (dayPx || {})[ticker]; if (!m) return 0;
+    const d0 = new Date(date).getTime(); let best = 0, gap = Infinity;
+    Object.keys(m).sort().forEach(k => { const g = Math.abs(new Date(k).getTime() - d0); if (g < gap) { gap = g; best = m[k]; } });
+    return gap <= 5 * 86400000 ? best : 0;
+  };
+  function tradeCash(ticker, prev, q, a, date, dayPx, curPx) {
+    const pq = prev ? +prev.quantity || 0 : 0, pa = prev ? +prev.avg_price || 0 : 0, book = q * a - pq * pa;
+    if (/^(F|B|D|CASH)-/i.test(ticker)) return book ? { amt: -book, kind: book > 0 ? 'buy' : 'sell', chk: true } : null;
+    if (q === pq) return null;
+    const px = pxOnDay(dayPx, ticker, date);
+    if (q < pq) return { amt: (pq - q) * (px || curPx || pa), kind: 'sell', chk: !q };
+    const dq = q - pq, fix = book <= 0 || (px && Math.abs(book / dq / px - 1) > 0.3);
+    return { amt: -(fix ? dq * (px || curPx || a) : book), kind: 'buy', chk: !prev };
+  }
+
   // ── 은경 저축(회전식 예금) — PC·폰 공용 (2026-12-27, docs/superpowers/specs/2026-12-27-savings-rollover-design.md) ──
   // 회전식 = 계약은 3년인데 1년마다 이자가 확정되고 금리가 바뀌는 예금. 회전일마다 기록(은경저축회전 탭)이 한 줄씩 쌓인다.
   // 기록의 '적용 금리'는 **그날부터 새로 적용되는** 금리다. '세전 이자'는 그날 끝난 기간의 이자다.
@@ -606,6 +627,6 @@ const Calc = (() => {
   const savings = { LIMIT: SV_LIMIT, num: svN, day: svDay, gap: svGap, add: svAdd, tax: svTax, gross: svGross, interest: svInterest, rateOf: svRateOf, rollDates, plan: savingPlan, summary: savingsSummary };
 
   return { realPl, divKrw, costKrw, holding, investValue, projectAnnual, projectMonths, goalRun, toPayMonth, recover, perfFlag, cleanupGroup, cleanupSort, distScheds, sellTiming, HOLIDAYS,
-           SCORECARD_ASOF, SCORECARD_LATE_PAID, savings };
+           SCORECARD_ASOF, SCORECARD_LATE_PAID, tradeCash, savings };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;   // node tools/calc_test.js 용
