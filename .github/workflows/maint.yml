@@ -34,6 +34,7 @@ jobs:
           FN: ${{ github.event.inputs.fn }}
           ARG: ${{ github.event.inputs.arg }}
           TOKEN: ${{ secrets.APP_TOKEN }}
+          DART: ${{ secrets.DART_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${TOKEN:-}" ]; then
@@ -42,6 +43,11 @@ jobs:
           fi
           BASE='https://script.google.com/macros/s/AKfycbwJS1Fd-sDCVKPLJEpEWZmPQEKAOR9pG7y-nPKZOYty65j3ArOmlDzNX2WFqiGNF_s/exec'
           echo "=== runMaint fn=$FN arg=${ARG:-(없음)} ==="
+          # OpenDART 열쇠는 입력칸(공개 로그)이 아니라 Secret 에서만 넘긴다
+          if [ "$FN" = "_setDartKey" ]; then
+            if [ -z "${DART:-}" ]; then echo "::error::DART_KEY Secret 이 없습니다"; exit 1; fi
+            ARG="$DART"
+          fi
           # ⚠️ /exec 는 script.googleusercontent.com 으로 302된 뒤 응답을 돌려주는데 이 배달 구간이
           # 간헐적으로 깨진다 — 오래 끌다 404 로 죽고, 서버 실행 기록에는 '완료됨'으로 남는다
           # (WORKLOG 153). 앱의 api() 는 이미 재시도하는데 이 통로는 안 해서 진단이 반반 확률로

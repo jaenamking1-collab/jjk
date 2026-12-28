@@ -80,7 +80,7 @@ function _unauthorized() {
 const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
-  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_setDartKey', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind'
 ];
 
@@ -5540,9 +5540,11 @@ function distWatchdog() {
   else if (pipelineDead)
     problems.push('분배 선갱신이 ' + Math.floor(beatH) + '시간째 안 돌았다 — 트리거 정지 의심(편집기에서 수리() 실행)');
 
-  // 종목 위험 점검(checkRiskAlerts, 매일 17시)이 사흘 넘게 성공하지 못함 — 조용하면 '이상 없음'과 구별이 안 된다
+  // 종목 위험 점검(checkRiskAlerts, 매일 19시)이 사흘 넘게 성공하지 못함 — 조용하면 '이상 없음'과 구별이 안 된다
   const riskOk = props.getProperty('RISK_LAST_OK');
   if (!riskOk || now.getTime() - new Date(riskOk).getTime() > 3 * 864e5) problems.push('보유 ETF 순자산 점검이 사흘 넘게 안 됨 — maint _diagRisk 로 확인');
+  const dartOk = props.getProperty('DART_LAST_OK');
+  if (dartOk && now.getTime() - new Date(dartOk).getTime() > 3 * 864e5) problems.push('보유 종목 공시(OpenDART) 점검이 사흘 넘게 안 됨 — maint _diagRisk 로 확인');
 
   let all = null;
   try { all = getDistributionAll(); } catch(e) { problems.push('getDistributionAll 실패: ' + e); }
@@ -7207,8 +7209,8 @@ function getPerfScores() {
 // 보유 국내 종목 위험 알림(2026-12-28, 괴리율 -1.5% 알림을 대신함).
 // 왜 바꿨나: 괴리율은 상장폐지·원금 위험을 말해 주지 않는다. 미국 자산 ETF 는 시차 때문에 늘 벌어져 같은 종목이 열흘에 네 번 울렸다.
 //   괴리율은 종목관리 표에서 그대로 볼 수 있다.
-// 보는 것: ① ETF 순자산(상장폐지의 대부분이 규모 미달) ② ETF 목록에서 사라짐. 매일 17시 한 번(checkRiskAlerts).
-// 공시(상장폐지·유상증자)는 아직 못 본다: KIND 는 자주 거절하고, 네이버 종목 공시는 폐지(410), 운용사 공지는 KODEX·ACE 가 분배 게시판만 읽는다.
+// 보는 것: ① ETF 순자산(상장폐지의 대부분이 규모 미달) ② ETF 목록에서 사라짐 ③ 리츠·주식 공시(OpenDART). 매일 19시 한 번(checkRiskAlerts) — 그날 공시가 거의 다 나온 뒤.
+// ETF 의 상장폐지 공시는 OpenDART 목록에 종목코드로 안 잡힐 수 있어 ①② 로 본다.
 // 분배금이 줄어든 것은 알리지 않는다(2026-08-08 사용자: 이미 아는 숫자 알림은 필요 없다).
 const RISK_AUM = 200, RISK_AUM_REARM = 250, RISK_AUM_LAW = 50;   // 억 원. 50 = 상장폐지 요건선
 // 순자산 판정(순수 함수, 시험 tools/test_risk_alert.js). st = {티커: 0 정상 | 1 200억 밑 | 2 50억 밑}. 단계가 나빠질 때만 한 번 알리고 250억을 넘으면 다시 센다.
@@ -7248,7 +7250,69 @@ function _riskEtfList() {   // 네이버 ETF 목록. marketSum = 순자산(억).
   if (ok < 900) throw new Error('순자산이 있는 ETF 가 ' + ok + '개뿐');
   return list;
 }
+// ── 리츠·주식 공시(금감원 OpenDART, 2026-12-28) ──
+// 알릴 제목인가. 정정본(처음 것을 이미 알림)·해제·자회사 일은 뺀다.
+// 리츠의 '자금차입'·'부동산처분'은 한 해 열 번 넘게 나오는 일상 공시라 뺀다(코람코 2026 실제 목록으로 확인). 배당 공시도 뺀다(2026-08-08 사용자).
+function _riskTitle(title) {
+  const t = String(title || '').replace(/\s+/g, '');
+  if (/^\[[^\]]*정정\]|해제|자회사의주요|종속회사의주요/.test(t)) return false;
+  return /상장폐지|관리종목|상장적격성|매매거래정지|유상증자결정|유무상증자결정|(전환사채권|신주인수권부사채권|교환사채권)발행결정|감자결정|회생절차|파산|부도발생|채무불이행|기한이익상실|원리금미지급|의견거절|부적정|영업정지/.test(t);
+}
+// 기간 안의 코스피·코스닥 공시 전부(하루 약 500건 = 요청 5~10번). 종목마다 묻지 않아 고유번호 표가 필요 없다.
+function _dartList(key, from, to) {
+  const out = [];
+  ['Y', 'K'].forEach(cls => {
+    for (let p = 1, tot = 1; p <= tot; p++) {
+      if (p > 100) throw new Error('공시가 너무 많음 ' + cls + ' ' + tot + '쪽');
+      let res;
+      try {
+        res = UrlFetchApp.fetch('https://opendart.fss.or.kr/api/list.json?crtfc_key=' + key + '&bgn_de=' + from + '&end_de=' + to
+          + '&corp_cls=' + cls + '&page_no=' + p + '&page_count=100', { muteHttpExceptions: true });
+      } catch(e) { throw new Error(String(e).split(key).join('***')); }   // 오류 문구에 주소가 통째로 들어온다 — 열쇠를 로그에 남기지 않는다
+      if (res.getResponseCode() !== 200) throw new Error('OpenDART HTTP ' + res.getResponseCode());
+      const d = JSON.parse(res.getContentText('UTF-8'));
+      if (d.status === '013') break;                                       // 조회된 자료 없음(휴일)
+      if (d.status !== '000') throw new Error('OpenDART ' + d.status + ' ' + d.message);
+      (d.list || []).forEach(x => out.push(x));
+      tot = Number(d.total_page) || 1;
+    }
+  });
+  return out;
+}
+// 마지막으로 성공한 날부터 다시 훑는다(며칠 멈췄어도 빠지지 않게, 최대 14일). 이미 보낸 접수번호는 건너뛴다.
+function _checkDart() {
+  const props = PropertiesService.getScriptProperties(), key = props.getProperty('DART_KEY');
+  if (!key) { console.log('공시 점검 건너뜀 — DART_KEY 없음'); return; }
+  const day = d => Utilities.formatDate(d, 'Asia/Seoul', 'yyyyMMdd'), now = new Date(), ago = n => day(new Date(now.getTime() - n * 864e5));
+  const last = props.getProperty('DART_LAST') || ago(7), from = last < ago(14) ? ago(14) : last;
+  const list = _dartList(key, from, day(now));
+  if (!list.length && from !== day(now)) {
+    for (let n = 1; ago(n) >= from; n++) if (!_isOffDay(new Date(now.getTime() - n * 864e5))) throw new Error('영업일이 있는데 공시 0건');
+  }
+  const held = _riskHeld(), seen = JSON.parse(props.getProperty('DART_SEEN') || '[]');
+  const hits = list.filter(x => held[String(x.stock_code || '').trim().toUpperCase()] && _riskTitle(x.report_nm) && seen.indexOf(x.rcept_no) < 0);
+  if (hits.length) {
+    const lines = hits.map(x => x.corp_name + ': ' + String(x.report_nm).replace(/\s+/g, ' ').trim() + ' (' + x.rcept_dt.slice(4, 6) + '/' + x.rcept_dt.slice(6) + ')');
+    if (!sendKakaoMemo('📢 보유 종목 공시\n' + lines.map((l, i) => l + '\nhttps://dart.fss.or.kr/dsaf001/main.do?rcpNo=' + hits[i].rcept_no).join('\n')))
+      throw new Error('발송 실패 — 내일 다시 보낸다');
+    const logSheet = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
+    lines.forEach(ln => _addAlert(logSheet, '종목위험', '공시', ln, '중요'));
+  }
+  props.setProperties({ DART_LAST: day(now), DART_LAST_OK: now.toISOString(), DART_SEEN: JSON.stringify(seen.concat(hits.map(x => x.rcept_no)).slice(-60)) });
+  console.log('공시 점검 완료 — ' + from + '부터 ' + list.length + '건 훑음, 알림 ' + hits.length + '건');
+}
+// 열쇠 넣기. 값은 GitHub Secret(DART_KEY)에서만 온다: maint fn=_setDartKey (arg 는 비운다)
+function _setDartKey(v) {
+  const k = String(v || '').trim();
+  if (!/^[0-9a-f]{40}$/i.test(k)) { console.log('열쇠 모양이 아님(40자리 영문·숫자여야 함, 받은 길이 ' + k.length + ')'); return; }
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
+  const n = _dartList(k, today, today).length;                             // 안 되는 열쇠면 여기서 오류가 나고 저장하지 않는다
+  PropertiesService.getScriptProperties().setProperty('DART_KEY', k);
+  console.log('열쇠 확인·저장 완료 — 오늘 공시 ' + n + '건 읽음');
+}
+
 function checkRiskAlerts() {
+  try { _checkDart(); } catch(e) { console.log('공시 점검 실패 ' + e); }   // 사흘 넘게 이어지면 distWatchdog 이 알린다(DART_LAST_OK)
   const props = PropertiesService.getScriptProperties();
   let st = {};
   try { st = JSON.parse(props.getProperty('RISK_STATE') || '{}'); } catch(e) {}
@@ -8695,7 +8759,7 @@ function setupKakaoTrigger() {
 // 지금은 시트 핸들만 깨우는 한 줄이라 가볍다. 빼두면 5분마다 인증 에러만 내므로 같이 되살린다.
 const TRIGGER_PLAN = [
   ['checkDistNotices',       () => ScriptApp.newTrigger('checkDistNotices').timeBased().everyMinutes(30).create()],
-  ['checkRiskAlerts',        () => ScriptApp.newTrigger('checkRiskAlerts').timeBased().atHour(17).everyDays(1).create()],   // 보유 ETF 순자산(2026-12-28, 괴리율 알림 대신)
+  ['checkRiskAlerts',        () => ScriptApp.newTrigger('checkRiskAlerts').timeBased().atHour(19).everyDays(1).create()],   // 보유 ETF 순자산·리츠 공시(2026-12-28, 괴리율 알림 대신)
   ['keepWarm',               () => ScriptApp.newTrigger('keepWarm').timeBased().everyMinutes(5).create()],
   ['refreshAllDistributions',() => ScriptApp.newTrigger('refreshAllDistributions').timeBased().atHour(5).nearMinute(0).everyDays(1).create()],
   ['clearOldYellowCells',    () => ScriptApp.newTrigger('clearOldYellowCells').timeBased().atHour(6).nearMinute(0).everyDays(1).create()],
@@ -9746,6 +9810,10 @@ function _diagRisk() {
   const a = Object.keys(held).filter(t => by[t] != null).map(t => by[t]).sort((x, y) => x - y);
   console.log('ETF 목록 ' + list.length + '개 / 보유 국내 ' + Object.keys(held).length + '종목 중 ETF ' + a.length + '개');
   console.log('순자산 작은 순 5개(억): ' + a.slice(0, 5).join(', ') + ' / 알림선 ' + RISK_AUM + '억 밑 ' + a.filter(x => x < RISK_AUM).length + '개');
+  console.log('공시로 볼 종목(ETF 아닌 6자리 코드): ' + Object.keys(held).filter(t => by[t] == null && /^[0-9A-Z]{6}$/.test(t)).length + '개 / 마지막 성공 ' + (p.getProperty('DART_LAST_OK') || '없음'));
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
+  try { console.log('OpenDART 오늘 공시 ' + _dartList(p.getProperty('DART_KEY') || '0'.repeat(40), today, today).length + '건'); }
+  catch(e) { console.log('OpenDART 응답: ' + e); }                         // 열쇠가 없을 때 '등록되지 않은 인증키'가 오면 서버에서 열린다는 뜻
 }
 
 // 분배 공지 알림 진단: "공지 떴는데 알림이 안 왔다" 확인용. ▶실행(아무것도 안 바꾸고 상태만 출력).
