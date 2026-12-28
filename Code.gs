@@ -1248,6 +1248,25 @@ function fetchAceApi(url) {
   return JSON.parse(text);
 }
 
+function _kodexNoticeRows(html) {
+  return [...html.matchAll(/notice-view\.do\?no=(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/g)].map(m => {
+    const inner = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), date = (inner.match(/\d{4}\.\d{2}\.\d{2}/) || [''])[0];
+    return { title: inner.replace(date, '').trim(), date: date, url: 'https://www.samsungfund.com/etf/lounge/notice-view.do?no=' + m[1] };
+  });
+}
+// 분배금 분류 목록(items)에 다른 분류로 올라온 분배 변경·특별 글(more)을 최신순으로 끼운다. 시험 node tools/test_kodex_notice.js
+function _kodexAddChanges(items, more, nowMs) {
+  const out = items.slice();
+  more.forEach(n => {
+    if (!/분배|특별\s*배당/.test(n.title) || !/변경|정정|앞당|늦춰|늦추|미뤄|특별|추가|임시/.test(n.title) || /이벤트|퀴즈/.test(n.title)) return;
+    const m = String(n.date).match(/(\d{4})\.(\d{2})\.(\d{2})/);
+    if (!m || nowMs - new Date(+m[1], +m[2] - 1, +m[3]).getTime() > 45 * 864e5 || out.some(x => x.url === n.url)) return;
+    const at = out.findIndex(x => String(x.date) < n.date);
+    out.splice(at < 0 ? out.length : at, 0, n);
+  });
+  return out;
+}
+
 // ── ETF 공지 프록시 ──
 function getEtfNotices(source) {
   // 5건이면 정기 월중·월말 공지만으로 두세 달치가 다 차서, 특별분배·정정 같은 비정기 건이
@@ -1277,6 +1296,16 @@ function getEtfNotices(source) {
         const date = (inner.match(/\d{4}\.\d{2}\.\d{2}/) || [''])[0];
         items.push({ title: inner.replace(date, '').trim(), date, url: 'https://www.samsungfund.com/etf/lounge/notice-view.do?no=' + m[1] });
       });
+      // '분배금 지급일 변경 안내'(2026-12-24)는 분배금 분류가 아니라 전체 목록에만 올라와 빠졌다 → 전체 목록의 분배 변경·특별 글을 더한다.
+      // 전체 목록은 첫 쪽(10건)뿐이라 곧 밀려난다 — 저장해 둔 목록의 변경 글도 45일까지 이어 쓴다.
+      if (items.length) {
+        let extra = [];
+        try {
+          const all = UrlFetchApp.fetch('https://www.samsungfund.com/etf/lounge/notice.do', { muteHttpExceptions: true }).getContentText('UTF-8');
+          extra = _kodexNoticeRows(all);
+        } catch (e) { console.log('KODEX 전체 공지 목록 실패 ' + e); }
+        items = _kodexAddChanges(items, extra.concat((_readLastNotices('kodex') || {}).items || []), Date.now()).slice(0, NOTICE_MAX);
+      }
     } else if (source === 'ace') {
       const json = fetchAceApi('https://papi.aceetf.co.kr/api/notices?categoryNo=61&page=1&searchValue=');
       (json.data || []).slice(0, NOTICE_MAX).forEach(n => items.push({ title: n.title || '', date: (n.regDate || '').replace(/-/g, '.'), url: 'https://www.aceetf.co.kr/cs/notice/' + n.id }));
@@ -4479,6 +4508,27 @@ function _pngOnWhite(bytes) {
   } catch (e) { console.log('PNG 펴기 실패 ' + e); return bytes; }
 }
 
+// 키움 목록에 없는 새 종목은 코드를 그림 글자로만 아는데, 다섯째 글자를 숫자로 잘못 읽는다
+// (2026-12-28: 0207Z0 → 020720, 0247S0 → 024750). 같은 기준일 거래소 공시에서 그 자리만 다르고 금액이 같은 종목이 딱 하나면 그 코드·이름을 쓴다.
+function _kwwFixCodes(codes, amts, names, kind) {
+  return codes.map((c, i) => {
+    if (names[c]) return c;
+    let k = kind.find(x => x.ticker === c);
+    if (!k) {
+      const cand = kind.filter(x => codes.indexOf(x.ticker) < 0 && x.ticker.slice(0, 4) === c.slice(0, 4) && x.ticker.slice(5) === c.slice(5)
+        && Number(x.amount) === amts[i]);
+      if (cand.length === 1) k = cand[0];
+    }
+    if (!k) return c;
+    names[k.ticker] = k.name;
+    return k.ticker;
+  });
+}
+// 분배율. OCR 이 '1.18%' 를 '1. 18%' 로 띄워 읽으면 하나가 빠져 38종목 분배율이 전부 비었다(2026-12-28).
+function _kwwRates(flat) {
+  return [...flat.matchAll(/(\d+)\.\s?(\d+)\s*%/g)].map(m => parseFloat(m[1] + '.' + m[2]));
+}
+
 // KIWOOM 최신 '분배금 지급 안내' 공지가 종목 API 보다 새로우면 본문 그림 2장을 OCR 한다.
 // 그림 ①: '대상자: 2026년 10월 13일 … 매수한 투자자' · '분배금 지급 예정일: 2026년 10월 19일' · 종목코드/주당분배금/분배율 표.
 // 분배락 = 매수기준일 다음 영업일, 기준일 = 그다음 영업일(키움 일정 그림과 같다, 2026-10-13 확인).
@@ -4548,9 +4598,14 @@ function _kiwoomNoticeOcr(apiItems, names) {
         .map(m => fix(m[1])).filter((c, i, a) => /\d/.test(c.slice(1)) && a.indexOf(c) === i);
       console.log('KIWOOM 표 코드 직접 읽기: ' + direct.length + '개 (목록 대조 ' + codes.length + ') ' + direct.join(',')
         + ' | 표 글: ' + flat.slice(flat.indexOf('종목코드'), flat.indexOf('종목코드') + 900));
-      if (direct.length === amts.length) { direct.forEach(c => { if (!names[c]) names[c] = 'KIWOOM ' + c; }); codes = direct; }
+      if (direct.length === amts.length) {
+        const std = Utilities.formatDate(baseD, 'Asia/Seoul', 'yyyyMMdd');
+        const kr = direct.every(c => names[c]) ? null : _kindRounds('kiwoom').find(k => k.std === std);
+        codes = _kwwFixCodes(direct, amts, names, (kr && kr.items) || []);
+        codes.forEach(c => { if (!names[c]) names[c] = 'KIWOOM ' + c; });
+      }
     }
-    const rates = [...flat.matchAll(/(\d+\.\d+)\s*%/g)].map(m => parseFloat(m[1]));
+    const rates = _kwwRates(flat);
     // 2026-11-26 공지는 그림이 일정표뿐이라 종목·금액이 글(HTML 표)로 있을 수 있다 — 그 표를 먼저 본다.
     if (!codes.length) {
       const tItems = [];
