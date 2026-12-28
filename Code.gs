@@ -80,7 +80,7 @@ function _unauthorized() {
 const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
-  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagDeviation', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind'
 ];
 
@@ -5540,6 +5540,10 @@ function distWatchdog() {
   else if (pipelineDead)
     problems.push('분배 선갱신이 ' + Math.floor(beatH) + '시간째 안 돌았다 — 트리거 정지 의심(편집기에서 수리() 실행)');
 
+  // 종목 위험 점검(checkRiskAlerts, 매일 17시)이 사흘 넘게 성공하지 못함 — 조용하면 '이상 없음'과 구별이 안 된다
+  const riskOk = props.getProperty('RISK_LAST_OK');
+  if (!riskOk || now.getTime() - new Date(riskOk).getTime() > 3 * 864e5) problems.push('보유 ETF 순자산 점검이 사흘 넘게 안 됨 — maint _diagRisk 로 확인');
+
   let all = null;
   try { all = getDistributionAll(); } catch(e) { problems.push('getDistributionAll 실패: ' + e); }
   const sources = (all && all.sources) || {};
@@ -7200,73 +7204,66 @@ function getPerfScores() {
   return r;
 }
 
-// 보유 국내 ETF 괴리율이 DEV_ALERT 밑으로 이탈하면 카톡 알림(+앱 알림로그 기록).
-// 크로싱 1회만 발송(DEV_ALERT 밑 진입), DEV_REARM 이상 회복 시 재무장 → 다음 이탈 때 재알림.
-// 히스테리시스(DEV_ALERT~DEV_REARM 유지)로 경계 근처 깜빡임 스팸 방지. 상태는 Script 속성 DEVIATION_STATE(JSON).
-// 장중(평일 09~16시)에만 체크. 트리거 설치는 맨 아래 '수동 실행'의 setupDeviationTrigger() 참고.
-// ⚠️ 2026-09-14 에 -1.0/-0.5 → -1.5/-0.75 로 올렸다. 보유 종목 대부분이 **미국지수 추종
-// 커버드콜**이라, 한국장이 열려 있는 동안 NAV 는 전날 미국 종가 기준이고 가격만 움직여서
-// -1%대 괴리는 구조적으로 늘 생긴다. 그날 아침에만 5건이 울렸는데 전부 -1.10~-1.30% 였고,
-// 같은 날 낮 12시에도 7종목이 여전히 -1%대였다(= 순간 튐이 아니라 상시 상태).
-// 그 수준까지 알리면 '늘 울리는 알림'이 되어 정작 이례적인 값을 놓친다.
-const DEV_ALERT = -1.5;    // 이 밑으로 내려가면 알림
-const DEV_REARM = -0.75;   // 이 위로 회복하면 재무장
-function checkDeviationAlerts() {
-  const now = new Date();
-  const dow = parseInt(Utilities.formatDate(now, 'Asia/Seoul', 'u'), 10);  // 1(월)~7(일)
-  const hour = parseInt(Utilities.formatDate(now, 'Asia/Seoul', 'H'), 10);
-  if (dow > 5 || hour < 9 || hour >= 16) return;  // 평일 장중만
-
-  // 보유 국내(KRW) 종목 티커 → 이름 (미국 종목은 NAV 없어 제외; 비ETF는 목록에 없어 자동 스킵)
+// 보유 국내 종목 위험 알림(2026-12-28, 괴리율 -1.5% 알림을 대신함).
+// 왜 바꿨나: 괴리율은 상장폐지·원금 위험을 말해 주지 않는다. 미국 자산 ETF 는 시차 때문에 늘 벌어져 같은 종목이 열흘에 네 번 울렸다.
+//   괴리율은 종목관리 표에서 그대로 볼 수 있다.
+// 보는 것: ① ETF 순자산(상장폐지의 대부분이 규모 미달) ② ETF 목록에서 사라짐. 매일 17시 한 번(checkRiskAlerts).
+// 공시(상장폐지·유상증자)는 아직 못 본다: KIND 는 자주 거절하고, 네이버 종목 공시는 폐지(410), 운용사 공지는 KODEX·ACE 가 분배 게시판만 읽는다.
+// 분배금이 줄어든 것은 알리지 않는다(2026-08-08 사용자: 이미 아는 숫자 알림은 필요 없다).
+const RISK_AUM = 200, RISK_AUM_REARM = 250, RISK_AUM_LAW = 50;   // 억 원. 50 = 상장폐지 요건선
+// 순자산 판정(순수 함수, 시험 tools/test_risk_alert.js). st = {티커: 0 정상 | 1 200억 밑 | 2 50억 밑}. 단계가 나빠질 때만 한 번 알리고 250억을 넘으면 다시 센다.
+function _riskAumStep(st, held, list) {
+  const lines = [], by = {};
+  list.forEach(r => { by[String(r.itemcode || '').toUpperCase()] = r; });
+  Object.keys(held).forEach(t => {
+    const r = by[t], old = st[t];
+    if (!r) {                                        // 원래 있던 ETF 가 목록에서 빠짐. 개별 주식·리츠는 처음부터 목록에 없어 기록이 없다
+      if (old != null && old !== 9) { st[t] = 9; lines.push(held[t] + '(' + t + '): 상장 ETF 목록에서 사라짐'); }
+      return;
+    }
+    const aum = parseFloat(r.marketSum);
+    if (!(aum > 0)) return;                          // 값이 없으면 판정하지 않는다(0 을 '규모 미달'로 읽지 않게)
+    const now = aum < RISK_AUM_LAW ? 2 : aum < RISK_AUM ? 1 : aum >= RISK_AUM_REARM ? 0 : Math.min(old === 9 ? 0 : (old || 0), 1);
+    if (now > (old === 9 ? 0 : (old || 0)))
+      lines.push(held[t] + '(' + t + '): 순자산 ' + Math.round(aum) + '억' + (now === 2 ? ' — 상장폐지 요건선 50억 밑' : ''));
+    st[t] = now;
+  });
+  return lines;
+}
+function _riskHeld() {   // 지금 들고 있는 국내 종목 {티커: 이름}
   const held = {};
   getHoldings().forEach(h => {
-    if (String(h.currency).toUpperCase() !== 'KRW') return;
-    const t = (h.ticker || '').toString().replace(/^'/, '').trim().toUpperCase();
+    if (String(h.currency).toUpperCase() !== 'KRW' || !(parseFloat(h.quantity) > 0)) return;
+    const t = String(h.ticker || '').replace(/^'/, '').trim().toUpperCase();
     if (t) held[t] = h.name || t;
   });
-  if (!Object.keys(held).length) return;
-
-  // etfItemList 1회 호출 → 티커별 현재가·NAV·괴리율
-  let list;
-  try {
-    const res = UrlFetchApp.fetch('https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc',
-      { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://finance.naver.com/fund/etf/etfMain.naver' } });
-    if (res.getResponseCode() !== 200) return;
-    list = ((JSON.parse(res.getContentText('EUC-KR')).result) || {}).etfItemList || [];
-  } catch(e) { console.log('checkDeviationAlerts fetch', e); return; }
-  if (!list.length) return;
-  const liveCnt = list.filter(r => parseFloat(r.changeRate)).length;
-  if (liveCnt <= list.length * 0.05) return;  // 등락 거의 0 = 휴장 → 스테일 데이터로 알림 안 함
-
+  return held;
+}
+function _riskEtfList() {   // 네이버 ETF 목록. marketSum = 순자산(억). 1,200여 개가 정상이라 확 줄었으면 실패로 본다('사라짐' 오경보 방지)
+  const res = UrlFetchApp.fetch('https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc',
+    { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://finance.naver.com/fund/etf/etfMain.naver' } });
+  if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
+  const list = ((JSON.parse(res.getContentText('EUC-KR')).result) || {}).etfItemList || [];
+  const ok = list.filter(r => parseFloat(r.marketSum) > 0).length;
+  if (ok < 900) throw new Error('순자산이 있는 ETF 가 ' + ok + '개뿐');
+  return list;
+}
+function checkRiskAlerts() {
   const props = PropertiesService.getScriptProperties();
-  let state = {};
-  try { state = JSON.parse(props.getProperty('DEVIATION_STATE') || '{}'); } catch(e) {}
-
-  const lines = [];
-  list.forEach(r => {
-    const t = String(r.itemcode || '').toUpperCase();
-    if (!held[t]) return;
-    const p = parseFloat(r.nowVal), nav = parseFloat(r.nav);
-    if (!(p > 0 && nav > 0)) return;
-    const dev = Math.round((p - nav) / nav * 10000) / 100;   // 괴리율 %
-    const prev = state[t] || 'above';
-    if (prev !== 'below' && dev < DEV_ALERT) {
-      state[t] = 'below';
-      lines.push(`${held[t]}(${t}): ${dev > 0 ? '+' : ''}${dev.toFixed(2)}%`);
-    } else if (prev === 'below' && dev >= DEV_REARM) {
-      state[t] = 'above';   // 재무장(알림 없음)
-    }
-  });
-  props.setProperty('DEVIATION_STATE', JSON.stringify(state));
-  if (!lines.length) return;
-
-  // 장중이라 카톡 발송시간대(08~23) 안 → 즉시 발송. 실패해도 알림로그엔 남긴다.
-  // 문구에 기준선을 박아두지 않는다 — 상수만 고치고 메시지를 안 고치면 서로 어긋난다.
-  try { sendKakaoMemo(('📉 괴리율 ' + DEV_ALERT + '% 이탈\n' + lines.join('\n')).slice(0, 200)); } catch(e) { console.log('deviation kakao', e); }
-  try {
+  let st = {};
+  try { st = JSON.parse(props.getProperty('RISK_STATE') || '{}'); } catch(e) {}
+  let list;
+  try { list = _riskEtfList(); }
+  catch(e) { console.log('checkRiskAlerts 목록 실패 ' + e); return; }   // 사흘 넘게 이어지면 distWatchdog 이 알린다(RISK_LAST_OK)
+  const lines = _riskAumStep(st, _riskHeld(), list);
+  // 보낸 뒤에 상태를 적는다 — 발송이 실패했는데 '알림'으로 적으면 다시 안 울린다
+  if (lines.length) {
+    if (!sendKakaoMemo('⚠️ 보유 종목 상장폐지 위험\n' + lines.join('\n'))) { console.log('발송 실패 — 내일 다시 보낸다'); return; }
     const logSheet = _getOrCreateSheet('알림로그', ['시각','운용사','종류','메시지','중요도','상태']);
-    lines.forEach(ln => _addAlert(logSheet, '괴리율', '괴리율', ln, '정보'));
-  } catch(e) { console.log('deviation log', e); }
+    lines.forEach(ln => _addAlert(logSheet, '종목위험', '종목위험', ln, '중요'));
+  }
+  props.setProperties({ RISK_STATE: JSON.stringify(st), RISK_LAST_OK: new Date().toISOString() });
+  console.log('순자산 점검 완료 — 알림 ' + lines.length + '건');
 }
 
 function guessProvider(name) {
@@ -8132,15 +8129,6 @@ function setupRefreshTrigger() {
   console.log('refreshAllDistributions 트리거 재설정 완료 — 중복분 삭제 후 매일 05시 1회');
 }
 
-// 괴리율 알림 트리거: 30분마다(함수 내부에서 평일 09~16시 장중만 실제 체크). 편집기에서 이 함수 1회 실행(▶)으로 설치.
-function setupDeviationTrigger() {
-  ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'checkDeviationAlerts')
-    .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('checkDeviationAlerts').timeBased().everyMinutes(30).create();
-  console.log('checkDeviationAlerts 트리거(30분마다, 장중만 체크) 설치 완료');
-}
-
 // [수동 1회] 분배금 탭의 누적 노란색(모든 연도 블록의 월별칸)을 지금 즉시 전부 지운다.
 // 기능 도입 시점의 묵은 표시(2025년 등) 정리용. 이후 신규분은 clearOldYellowCells(7일)가 관리.
 function clearAllYellowNow() {
@@ -8707,7 +8695,7 @@ function setupKakaoTrigger() {
 // 지금은 시트 핸들만 깨우는 한 줄이라 가볍다. 빼두면 5분마다 인증 에러만 내므로 같이 되살린다.
 const TRIGGER_PLAN = [
   ['checkDistNotices',       () => ScriptApp.newTrigger('checkDistNotices').timeBased().everyMinutes(30).create()],
-  ['checkDeviationAlerts',   () => ScriptApp.newTrigger('checkDeviationAlerts').timeBased().everyMinutes(30).create()],
+  ['checkRiskAlerts',        () => ScriptApp.newTrigger('checkRiskAlerts').timeBased().atHour(17).everyDays(1).create()],   // 보유 ETF 순자산(2026-12-28, 괴리율 알림 대신)
   ['keepWarm',               () => ScriptApp.newTrigger('keepWarm').timeBased().everyMinutes(5).create()],
   ['refreshAllDistributions',() => ScriptApp.newTrigger('refreshAllDistributions').timeBased().atHour(5).nearMinute(0).everyDays(1).create()],
   ['clearOldYellowCells',    () => ScriptApp.newTrigger('clearOldYellowCells').timeBased().atHour(6).nearMinute(0).everyDays(1).create()],
@@ -8728,7 +8716,7 @@ function resetAllTriggers() {
   const before = ScriptApp.getProjectTriggers();
   const others = {};
   let removed = 0;
-  const retired = ['flushCalPending', 'tabBatteryCheck'];   // 쓰지 않게 된 트리거(2026-11-13 캘린더 알림 끔) — 남아 있으면 지운다
+  const retired = ['flushCalPending', 'tabBatteryCheck', 'checkDeviationAlerts'];   // 쓰지 않게 된 트리거(2026-11-13 캘린더 알림 끔) — 남아 있으면 지운다
   before.forEach(t => {
     const f = t.getHandlerFunction();
     if (known.indexOf(f) >= 0 || retired.indexOf(f) >= 0) { ScriptApp.deleteTrigger(t); removed++; }
@@ -9749,43 +9737,15 @@ function _diagTriggers() {
   });
 }
 
-// 괴리율 알림 진단: "괴리율 카톡이 안 온다" 확인용. 편집기에서 ▶실행(아무것도 안 바꾸고 상태만 출력).
-// checkDeviationAlerts는 조건 미달이면 조용히 return하므로, 안 오는 이유가 ①트리거 없음 ②상태가
-// 'below'로 굳어 재알림 잠김 ③실제로 -1% 미만이 없음 중 무엇인지 이 함수 한 번으로 구분된다.
-function _diagDeviation() {
-  const trigs = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'checkDeviationAlerts');
-  console.log('트리거: ' + (trigs.length ? trigs.length + '개 설치됨' : '❌ 없음 → setupDeviationTrigger() 를 ▶실행할 것'));
-
-  let state = {};
-  try { state = JSON.parse(PropertiesService.getScriptProperties().getProperty('DEVIATION_STATE') || '{}'); } catch(e) {}
-  const below = Object.keys(state).filter(k => state[k] === 'below');
-  console.log('DEVIATION_STATE: 총 ' + Object.keys(state).length + '건, below(재알림 잠김) = ' + (below.join(', ') || '없음'));
-
-  const held = {};
-  getHoldings().forEach(h => {
-    if (String(h.currency).toUpperCase() !== 'KRW') return;
-    const t = (h.ticker || '').toString().replace(/^'/, '').trim().toUpperCase();
-    if (t) held[t] = h.name || t;
-  });
-
-  const res = UrlFetchApp.fetch('https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc',
-    { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://finance.naver.com/fund/etf/etfMain.naver' } });
-  console.log('네이버 ETF API 응답코드: ' + res.getResponseCode());
-  if (res.getResponseCode() !== 200) return;
-  const list = ((JSON.parse(res.getContentText('EUC-KR')).result) || {}).etfItemList || [];
-  const liveCnt = list.filter(r => parseFloat(r.changeRate)).length;
-  console.log('ETF ' + list.length + '건 / 등락≠0 ' + liveCnt + '건 → 휴장가드 ' + (liveCnt <= list.length * 0.05 ? '차단(알림 안 함)' : '통과'));
-
-  const rows = [];
-  list.forEach(r => {
-    const t = String(r.itemcode || '').toUpperCase();
-    if (!held[t]) return;
-    const p = parseFloat(r.nowVal), nav = parseFloat(r.nav);
-    if (p > 0 && nav > 0) rows.push({ t: t, n: held[t], dev: Math.round((p - nav) / nav * 10000) / 100 });
-  });
-  rows.sort((a, b) => a.dev - b.dev);
-  console.log('보유 국내 ' + Object.keys(held).length + '종목 중 ETF목록 매칭 ' + rows.length + '건 (낮은 순, ' + DEV_ALERT + '% 미만이 알림 대상)');
-  rows.forEach(r => console.log('  ' + r.dev.toFixed(2) + '%  ' + r.t + '  ' + r.n + (state[r.t] === 'below' ? '  [below]' : '')));
+// 종목 위험 알림 진단(아무것도 안 바꾸고 상태만). 공개 로그에 남으니 종목 이름은 찍지 않는다.
+function _diagRisk() {
+  const p = PropertiesService.getScriptProperties();
+  console.log('트리거 ' + ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'checkRiskAlerts').length + '개 / 마지막 성공 ' + (p.getProperty('RISK_LAST_OK') || '없음'));
+  const list = _riskEtfList(), held = _riskHeld(), by = {};
+  list.forEach(r => { by[String(r.itemcode).toUpperCase()] = parseFloat(r.marketSum); });
+  const a = Object.keys(held).filter(t => by[t] != null).map(t => by[t]).sort((x, y) => x - y);
+  console.log('ETF 목록 ' + list.length + '개 / 보유 국내 ' + Object.keys(held).length + '종목 중 ETF ' + a.length + '개');
+  console.log('순자산 작은 순 5개(억): ' + a.slice(0, 5).join(', ') + ' / 알림선 ' + RISK_AUM + '억 밑 ' + a.filter(x => x < RISK_AUM).length + '개');
 }
 
 // 분배 공지 알림 진단: "공지 떴는데 알림이 안 왔다" 확인용. ▶실행(아무것도 안 바꾸고 상태만 출력).
