@@ -2406,8 +2406,10 @@ function parseScheduleFromOcr(text) {
 
   out['공시일'] = findNearestBefore(/분배금\s*공시일|공시일/);
   out['분배락일'] = findNearestBefore(/분배락일|분배락(?!\s*전일)/);
-  out['기준일'] = findNearestBefore(/분배금\s*지급기준일|지급기준일/);
+  // 비고의 '지급기준일 다음 영업일로 변경'은 칸 이름이 아니다(ACE 2026-12-28 기준일이 지급일로 찍힘).
+  out['기준일'] = findNearestBefore(/지급기준일(?!\s*(?:다음|익영업일|로부터))/);
   out['지급일'] = findNearestBefore(/분배금\s*지급일(?!정)|(?<!기준)지급일/);
+  if (out['기준일'] === out['지급일']) { out['기준일'] = out['지급일'] = null; }   // 같은 날일 수 없다 → 오독, 계산값에 맡긴다
   Object.keys(out).forEach(k => { if (!out[k]) delete out[k]; });
   return out;
 }
