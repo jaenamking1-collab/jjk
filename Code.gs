@@ -342,8 +342,9 @@ function getCostBasis(year) {
 // 시트 [account_id, name, deposit, transfer, buy, sell, realized, inkind, div, interest, div12, tax, cash, cash_usd].
 // 못 열면 [] → 탭이 안내문을 띄운다.
 // inkind = 타사대체입고(현물이관) 원가. 현금 입금은 아니지만 외부에서 들어온 자본이라 투자원금에 포함한다.
-// v4: 2026-09-28 거래내역 기준(WORKLOG 187). 이 날짜는 portfolio.html 의 SCORECARD_ASOF 와 같아야 한다.
-const SUMMARY_SHEET_ID = '1YF2xePv2bnTA9kXLOR5U482RoqTMWgF_fhz-4mx1EYU';
+// v5: 2026-09-28 거래내역 기준(WORKLOG 187). 이 날짜는 portfolio.html 의 SCORECARD_ASOF 와 같아야 한다.
+// ⚠️ 예수금은 기준일 **마감** 잔액이어야 한다 — v4 는 재남 ISA 만 그날 매수가 빠지기 전 잔액이라 예수금이 부풀었다(2026-12-28).
+const SUMMARY_SHEET_ID = '1BWCYRvGMnoWQM-LLfNBoizyf6D0msIFj0kLs6OfcsGA';
 function getAccountSummary() {
   let rows;
   try {
