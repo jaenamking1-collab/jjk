@@ -81,7 +81,7 @@ const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
 ];
 
 function runMaint(name, arg) {
@@ -3219,6 +3219,23 @@ function _diagKind(arg) {
   });
   return out;
 }
+// 8곳 저장 자료의 날짜 오독 점검 결과만 찍는다(runMaint, 알림은 안 보냄).
+function _diagDateOdd(arg) {
+  const out = {};
+  (arg ? [String(arg)] : DIST_SOURCE_IDS).forEach(s => {
+    const sc = readDistCache(s), items = ((sc && sc.payload && sc.payload.items) || []), ks = _kindRounds(s);
+    const odd = _dateOdd(s, items, ks, new Date()), seen = {};
+    items.filter(it => !it.hist && !it._side).forEach(it => {
+      const c = it.sched || {}, k = [it.cycle, c['기준일'] || '빈칸', c['지급일'] || '빈칸'].join(' ');
+      seen[k] = (seen[k] || 0) + 1;
+    });
+    console.log(' | ' + s + ' 날짜 의심 ' + odd.length + '건 · 저장 ' + items.length + '종목 · 공시 ' + ks.map(k => k.record).join(',')
+      + ' · 읽은 날짜 ' + Object.keys(seen).map(k => k + '×' + seen[k]).join(' / '));
+    odd.forEach(o => console.log(' |   ⛔ ' + o.text));
+    out[s] = odd.length;
+  });
+  return out;
+}
 
 // PLUS = 한화 사이트(막히면 PC 사본) 먼저, 그보다 새 회차가 거래소 공시에 있으면 그 회차는 공시로.
 function fetchDist_plus() { return _kindFill('plus', _fetchDistPlusSite()); }
@@ -4678,6 +4695,71 @@ function _fbStep(prev, result) {
   return { state: [Math.min(n, 9), Math.min(ok, 9), send ? 1 : sent].join(','), via: via, send: send };
 }
 
+// ── 분배 날짜 오독 점검 ─────────────────────────────────────────────
+// 2026-12-28 ACE 공지 그림의 비고를 기준일로 읽어 71종목이 1/4(원본 12/30)로 나갔다. 날짜가 '있기만' 하면 통과하던 틈.
+// 거래소 공시(rounds = _kindRounds)에 있는 종목은 공시와, 없으면 계산한 날짜와 맞춘다. 시험 node tools/test_date_odd.js
+// 지급일 = 기준일 + 영업일 며칠. [이 기준일부터, 며칠] — 없는 운용사는 2일.
+// ⚠️ 화면의 지급일 표(portfolio.html·dist_notice.html distPlanner 의 t1)와 같은 내용이다. 앞당기는 운용사가 나오면 셋을 같이 고친다.
+const PAY_T1_FROM = { sol: '2000-01-01', kodex: '2026-12-30', tiger: '2026-12-30', ace: '2026-12-30', rise: '2027-01-15' };
+// → [{mark, text}] 회차·공시일·읽은 날짜가 같은 종목끼리 한 줄. 빈칸은 위 '일정 빠짐' 알림 몫이라 보지 않는다.
+function _dateOdd(source, items, rounds, today) {
+  const DAY = 86400000, p2 = n => ('0' + n).slice(-2);
+  const key = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const at = k => { const a = k.split('-').map(Number); return new Date(a[0], a[1] - 1, a[2]); };
+  const md = k => Number(k.slice(5, 7)) + '/' + Number(k.slice(8));
+  // '12월 30일'·'12/30' → 'yyyy-mm-dd'. 연도는 ref 에서 가장 가까운 해(12월 기준일의 1월 지급일은 다음 해)
+  const read = (v, ref) => {
+    const m = String(v || '').match(/(\d{1,2})\D+(\d{1,2})/);
+    if (!m) return '';
+    return key([-1, 0, 1].map(y => new Date(ref.getFullYear() + y, m[1] - 1, Number(m[2])))
+      .sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref))[0]);
+  };
+  const near = (list, k) => list.sort((a, b) => Math.abs(at(a) - at(k)) - Math.abs(at(b) - at(k)))[0];
+  const by = {};
+  (items || []).forEach(it => {
+    const c = it.sched || {};
+    if (it.hist || it._side || (it.cycle !== '월중' && it.cycle !== '월말') || !c['기준일'] || !c['지급일']) return;
+    const rec = read(c['기준일'], today), pay = rec && read(c['지급일'], at(rec));
+    if (!rec || !pay) return;
+    let okRec, okPay, why;
+    // ponytail: 같은 기준일에 지급일이 다른 공시가 둘이면 _kindRounds 가 첫 지급일로 합친다. 지금까지 없었다 — 생기면 종목별 지급일을 싣는다.
+    const ks = (rounds || []).filter(k => Math.abs(at(k.record) - at(rec)) <= 7.5 * DAY && k.items.some(x => x.ticker === it.ticker));
+    if (ks.length) {
+      okRec = near(ks.map(k => k.record), rec);
+      okPay = ks.find(k => k.record === okRec).pay;
+      why = '거래소 공시';
+    } else {
+      const d = at(rec), y = d.getFullYear(), m = d.getMonth();
+      if (it.cycle === '월중' && d.getDate() <= 10) return;   // RISE·KIWOOM·ACE 월초 회차 — 규칙이 없어 공시를 기다린다
+      const mk = (f, i, day) => { const b = new Date(y, m + i, 1), r = f(b.getFullYear(), b.getMonth() + 1, day); return b.getFullYear() + '-' + p2(r.m) + '-' + p2(r.d); };
+      // 월말이 1/4 처럼 다음 달로 넘어가 읽히기도 하므로 앞뒤 달에서 가장 가까운 것
+      okRec = near([-1, 0, 1].map(i => it.cycle === '월말' ? mk(lastBizDay, i) : mk(onOrPrevBizDay, i, 15)), rec);
+      const from = PAY_T1_FROM[source], e = at(okRec);
+      for (let n = from && okRec >= from ? 1 : 2; n > 0; ) { e.setDate(e.getDate() + 1); if (!_isOffDay(e)) n--; }
+      okPay = key(e);
+      why = '계산';
+    }
+    if (rec === okRec && pay === okPay) return;
+    const mark = [it.cycle, c['공시일'] || '', md(rec), md(pay)].join('|'), g = by[mark] || (by[mark] = { n: 0 });
+    g.n++;
+    if (!g.why || (g.why === '계산' && why !== '계산')) Object.assign(g, { why: why, cycle: it.cycle, rec: rec, pay: pay, okRec: okRec, okPay: okPay });
+  });
+  return Object.keys(by).map(mark => {
+    const g = by[mark];
+    return { mark: mark, text: source.toUpperCase() + ' ' + g.cycle + ' ' + g.n + '종목 날짜 의심 — '
+      + [['기준일', g.rec, g.okRec], ['지급일', g.pay, g.okPay]].filter(x => x[1] !== x[2])
+        .map(x => x[0] + ' 읽음 ' + md(x[1]) + ', ' + g.why + ' ' + md(x[2])).join(' · ') };
+  });
+}
+// 이미 알린 표식(prev, JSON) → 새로 보낼 것과 다음에 저장할 표식. 지금 걸린 것은 다 남기고 옛것은 합쳐 10개까지.
+function _dateOddStep(prev, odds) {
+  let old = [];
+  try { old = JSON.parse(prev || '[]'); } catch (e) {}
+  const now = odds.map(o => o.mark);
+  return { send: odds.filter(o => old.indexOf(o.mark) < 0),
+    state: JSON.stringify(now.concat(old.filter(m => now.indexOf(m) < 0)).slice(0, Math.max(10, now.length))) };
+}
+
 // 6개 운용사 파싱 후 알림 감지·생성 (getDistribution 호출하며 비교)
 // ── 회차 정체 감시 ──────────────────────────────────────────────────
 // ⛔ **기존 감시는 전부 '파싱이 됐나'만 본다. 엉뚱한 회차를 멀쩡히 파싱해 오면 아무도 모른다.**
@@ -4729,6 +4811,7 @@ function checkAndLogAlerts() {
   const SRC_LABEL = { kodex:'KODEX', tiger:'TIGER', ace:'ACE', rise:'RISE', plus:'PLUS', sol:'SOL', hanaro:'HANARO', kiwoom:'KIWOOM' };
   const newMeta = [];
   const kakaoMsgs = [];  // 이번 실행에서 새로 감지된 공지 → 카톡 발송용
+  const dateOddState = {};   // 날짜 의심 표식 — 알림이 접수됐을 때만 저장
 
   ['kodex','tiger','ace','rise','plus','sol','hanaro','kiwoom'].forEach(source => {
     let result;
@@ -4767,6 +4850,15 @@ function checkAndLogAlerts() {
         && (!(it.sched || {})['기준일'] || !(it.sched || {})['지급일'])).length;
       if (noSched && _addAlert(logSheet, label, '파싱경고', `${label} 일정 빠짐 ${noSched}건 — 공지는 읽었는데 기준일·지급일 없음, 파서 점검`, '경고', true))
         kakaoMsgs.push(`⚠️ ${label} 일정 빠짐 ${noSched}건 (파서 점검)`);
+      // 날짜는 있는데 틀린 것. 발송 조건은 표식(dateOdd_)이고 _addAlert 는 기록만 — 그 반환값을 쓰면 발송 실패 뒤 재시도가 막힌다.
+      try {
+        const st = _dateOddStep(zp.getProperty('dateOdd_' + source), _dateOdd(source, result.items, _kindRounds(source), new Date()));
+        if (st.send.length) {
+          st.send.forEach(o => _addAlert(logSheet, label, '날짜의심', o.text, '중요'));
+          kakaoMsgs.push('⚠️ ' + st.send.slice(0, 3).map(o => o.text).join('\n⚠️ ') + (st.send.length > 3 ? '\n외 ' + (st.send.length - 3) + '건' : ''));
+          dateOddState['dateOdd_' + source] = st.state;
+        }
+      } catch (e) { console.log(label + ' 날짜 점검 오류', e); }
       if (fp.isOcr) _addAlert(logSheet, label, '파싱경고', `${label} 이미지 OCR로 처리됨 — 정확도 확인 권장`, '정보', true);
     }
 
@@ -4865,6 +4957,7 @@ function checkAndLogAlerts() {
   if (accepted) {
     if (metaSheet.getLastRow() > 1) metaSheet.getRange(2,1,metaSheet.getLastRow()-1,8).clearContent();
     if (newMeta.length) metaSheet.getRange(2,1,newMeta.length,8).setValues(newMeta);
+    if (Object.keys(dateOddState).length) PropertiesService.getScriptProperties().setProperties(dateOddState);
   }
 
   return { checked: 6, notified: kakaoMsgs.length, accepted: accepted,
