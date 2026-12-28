@@ -28,8 +28,10 @@
   <button id="bTable" disabled>① 공지 표 복사</button>
   <button id="bImg" disabled>② 달력 그림 복사</button>
   <button id="bSave" class="sub" disabled>달력 그림 저장</button>
+  <button id="bNew" class="sub">🔄 새로 받기</button>
   <span id="msg">불러오는 중...</span>
 </div>
+<div id="state" style="font-size:14px;font-weight:700;margin-bottom:12px"></div>
 <div id="view"></div>
 <script>
 const SITE = 'https://jjk.distributionjn.workers.dev/';
@@ -188,11 +190,42 @@ $('bSave').onclick = saveImg;
 
 // ── 공개 페이지를 화면 밖에 띄우고, 그려질 때마다 다시 읽는다 ──
 try { sessionStorage.setItem('visitCounted', '1'); } catch (e) {}   // 방문자 수를 올리지 않게
+// 공개 페이지는 저장된 자료를 먼저 그리고 몇 초 뒤 서버 자료로 바꾼다. 그 전에 복사하면 옛 공지가 나가므로
+// 서버 응답을 확인할 때까지 복사 단추를 잠근다(2026-12-28 사용자: "하나 더 업데이트되었는데 반영이 안 되었네").
+let loadedAt = 0, live = false, late = false, lateT = 0;
+const LOCK = ['bTable', 'bImg', 'bSave'];
+const gotLive = () => f.contentWindow.performance.getEntriesByType('resource')
+  .some(e => /action=getEtfNoticesAll/.test(e.name) && (e.responseStatus === undefined || e.responseStatus === 200));
+function showState() {
+  if (!data) return;
+  const ready = live || late;
+  LOCK.forEach(id => { $(id).disabled = !ready; });
+  const wait = data.n.brands.filter(b => !b.lines.some(l => !/월중/.test(l.title) && !l.none && l.url)).map(b => b.name);
+  const all = data.n.brands.length, hm = new Date(loadedAt).toTimeString().slice(0, 5);
+  $('state').style.color = !live ? '#c2410c' : wait.length ? '#1d4ed8' : '#047857';
+  $('state').textContent = !ready ? '새 공지를 확인하는 중입니다. 아래는 저장된 자료입니다.'
+    : (live ? `${hm} 확인 · ` : '⚠️ 서버 응답이 없어 저장된 자료입니다 · ')
+      + (wait.length ? `월말 공지 ${all - wait.length}/${all}곳 · 아직: ${wait.join(', ')}` : `월말 공지 ${all}곳 모두 나왔습니다`);
+}
+function reload() {
+  loadedAt = Date.now(); live = late = false; clearTimeout(lateT);
+  lateT = setTimeout(() => { late = true; showState(); }, 60000);
+  $('msg').textContent = '새로 받는 중...'; showState();
+  f.contentWindow.location.reload();
+}
+$('bNew').onclick = reload;
+// 열어 둔 채 10분 넘게 지나 다시 돌아오면 저절로 새로 받는다
+document.addEventListener('visibilitychange', () => { if (!document.hidden && loadedAt && Date.now() - loadedAt > 600000) reload(); });
+
 const f = document.createElement('iframe');
 f.src = 'dist_notice.html';
 f.onload = () => {
   const doc = f.contentDocument;
   let t = 0;
+  const chk = setInterval(() => {   // 서버 자료가 도착해 그려질 시간(1.5초)을 준 뒤 푼다
+    if (f.contentDocument !== doc) return clearInterval(chk);
+    if (gotLive()) { clearInterval(chk); setTimeout(() => { if (f.contentDocument === doc) { live = true; update(); } }, 1500); }
+  }, 500);
   const update = async () => {
     const n = readNotice(doc), c = readCal(doc);
     if (!n.brands.length || c.length !== 25) return;
@@ -205,12 +238,14 @@ f.onload = () => {
     if (pngUrl) URL.revokeObjectURL(pngUrl);
     png = b; pngUrl = URL.createObjectURL(b);
     $('view').innerHTML = tableHtml(n) + `<img src="${pngUrl}" alt="분배 일정 달력">`;
-    $('bTable').disabled = $('bImg').disabled = $('bSave').disabled = false;
+    showState();
     $('msg').textContent = txt(doc.getElementById('dataFresh')) || '저장된 자료로 표시 중';
   };
   new MutationObserver(() => { clearTimeout(t); t = setTimeout(update, 300); }).observe(doc.body, { childList: true, subtree: true });
   update();
 };
+loadedAt = Date.now();
+lateT = setTimeout(() => { late = true; showState(); }, 60000);
 document.body.appendChild(f);
 setTimeout(() => { if (!data) $('msg').textContent = '자료를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'; }, 60000);
 </script>

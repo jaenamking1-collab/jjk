@@ -2198,12 +2198,13 @@ function checkDistNotices() {
   // 예전 직접 받기(30분 안)보다 최대 1시간 늦던 것). 앱을 열 때는 저장분을 그대로 써 KIND 를 두드리지 않는다.
   _TIGER_KIND_FRESH = true;
   CacheService.getScriptCache().remove('tigerKind');
-  const r = checkAndLogAlerts();
   // 공지 목록(notices_v2_)은 2시간 캐시라 분배 데이터보다 늦게 바뀌었다 — 2026-10-13 KODEX·TIGER·ACE 새 공지가
   // 분배 데이터엔 들어왔는데 화면의 공지 목록은 9/28 글이 최신으로 남아, 사용자가 게시판을 보고 먼저 알았다.
   // 그래서 30분마다 목록도 새로 받는다(배경 실행이라 앱 요청을 막지 않는다. 실패하면 마지막 성공분이 남는다).
+  // ⛔ 무거운 분배 데이터(checkAndLogAlerts)보다 **먼저** 받는다(2026-12-28). 뒤에 두었더니 KIWOOM 12/28 이
+  // 분배 데이터엔 11:13 에 들어왔는데 공지 목록엔 11:17 까지도 없었다 — 앞이 오래 걸릴수록 목록이 늦고, 6분 한도에 걸리면 아예 못 받는다.
   _refreshNoticeLists();
-  return r;
+  return checkAndLogAlerts();
 }
 function _refreshNoticeLists() {
   const cache = CacheService.getScriptCache();
