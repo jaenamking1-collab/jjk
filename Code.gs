@@ -6084,13 +6084,42 @@ function getPriceDaily(from) {
     const t = _padTicker(r[1]).toUpperCase(), d = _logDay(r[0]), p = parseFloat(r[2]) || 0;
     if (t && d && p > 0 && d >= from) (items[t] = items[t] || {})[d] = p;
   });
+  _fillTradeDayPx(items, from);
   return { success: true, items };
+}
+// 시세로그는 30일이 지나면 주 1회 값만 남는다(compactPriceLog). 그래서 매매한 날 종가가 사라져 며칠 전 값으로 매도 금액이 계산됐다
+// (2026-12-28: 은경 키움 10/2 매도가 9/28 종가로 잡힘). 매매한 날에 종가가 없는 종목만 시세로그_백업에서 앞뒤 5일을 채운다.
+function _fillTradeDayPx(items, from) {
+  const need = {};
+  getHoldingLog().items.forEach(r => {
+    const t = _padTicker(r.ticker).toUpperCase(), d = String(r.date).slice(0, 10);
+    if (t && d >= from && r.kind !== 'base' && !/^(F|B|D|CASH)(-|$)/.test(t) && !(items[t] && items[t][d])) (need[t] = need[t] || []).push(new Date(d).getTime());
+  });
+  const key = 'tradeDayPx_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(need)));
+  const cache = CacheService.getScriptCache();
+  let fill = null;
+  try { fill = JSON.parse(cache.get(key) || 'null'); } catch (e) {}
+  if (!fill) {
+    fill = {};
+    const bak = Object.keys(need).length && SpreadsheetApp.openById(SHEET_ID).getSheetByName('시세로그_백업');
+    if (bak) bak.getDataRange().getValues().slice(1).forEach(r => {
+      const t = _padTicker(r[1]).toUpperCase(); if (!need[t]) return;
+      const d = _logDay(r[0]), p = parseFloat(r[2]) || 0, ms = new Date(d).getTime();
+      if (d && p > 0 && need[t].some(x => Math.abs(x - ms) <= 5 * 86400000)) (fill[t] = fill[t] || {})[d] = p;
+    });
+    try { cache.put(key, JSON.stringify(fill), 21600); } catch (e) {}
+  }
+  Object.keys(fill).forEach(t => { items[t] = Object.assign({}, fill[t], items[t] || {}); });
 }
 // 확인용(runMaint): 종목 수·날짜 범위만 — 가격·종목은 찍지 않는다(Actions 로그는 공개)
 function _diagPriceDaily() {
   const it = getPriceDaily('2026-08-01').items, ds = {};
   Object.keys(it).forEach(t => Object.keys(it[t]).forEach(d => ds[d] = 1));
   const k = Object.keys(ds).sort();
+  let nT = 0; const miss = [];
+  getHoldingLog().items.forEach(r => { const t = _padTicker(r.ticker).toUpperCase(), d = String(r.date).slice(0, 10);
+    if (d <= '2026-09-28' || r.kind === 'base' || /^(F|B|D|CASH)(-|$)/.test(t)) return; nT++; if (!(it[t] && it[t][d])) miss.push(d); });
+  console.log('매매 기록 ' + nT + '건 중 그날 종가 없음 ' + miss.length + '건 ' + miss.join(' '));
   console.log('날짜별 시세: 종목 ' + Object.keys(it).length + '개 · 날짜 ' + k.length + '개 · ' + (k[0] || '-') + ' ~ ' + (k[k.length - 1] || '-'));
 }
 
