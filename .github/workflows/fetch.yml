@@ -41,6 +41,7 @@ jobs:
                    --max-time 60 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' "$u" 2>"out/$i.err") || true
             echo "$i $u → $code" | tee -a out/index.txt
             [ -s "out/$i.err" ] && cat "out/$i.err" >> out/index.txt
+            [ -e "out/$i.bin" ] || continue   # 한 주소가 막혀도 나머지는 받는다(2026-12-28)
             case "$code" in *image/png*) mv out/$i.bin out/$i.png;; *image/jp*) mv out/$i.bin out/$i.jpg;;
                             *pdf*) mv out/$i.bin out/$i.pdf;; *json*) mv out/$i.bin out/$i.json;; *) mv out/$i.bin out/$i.html;; esac
           done
