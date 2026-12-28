@@ -1,0 +1,5 @@
+url: https://www.kiwoometf.com/service/notice/KO05020102T?noticeNo=11429
+at: 2026-12-28 19:24:01
+status: 오류
+error: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085)>
+bytes: 0
