@@ -9,8 +9,6 @@ W = 'https://notch-hotel.distributionjn.workers.dev/'
 KEYF = os.path.expanduser('~/.notch-hotel-key')
 UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131'  # 긴 브라우저 이름표(AppleWebKit…)나 휴대폰 이름표면 네이버가 500 을 낸다(2026-12-03 확인)
 
-UA2 = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'  # 두 번째 시도용(origin 과 같이 보내면 된다, 2026-12-29 확인)
-
 
 def key():
     if os.path.exists(KEYF):
@@ -122,23 +120,49 @@ def seal(k):
     open(BOX, 'w').write(f'{n:x} {c:x}\n')
 
 
-def call(url, body=None, headers=None):
+def call(url, body=None, headers=None, timeout=40):
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method='GET' if body is None else 'POST',
                                  headers={'content-type': 'application/json', 'user-agent': 'notch-cat', **(headers or {})})
-    r = urllib.request.urlopen(req, timeout=40)
+    r = urllib.request.urlopen(req, timeout=timeout)
     raw = r.read()
     return json.loads(__import__('gzip').decompress(raw) if r.headers.get('Content-Encoding') == 'gzip' else raw)
 
 
+PY_OK = True   # 이번 실행에서 파이썬 길이 막히면 남은 질의는 바로 curl 로
+VIA = set()    # 실제로 통한 길(생존 표시에 붙인다)
+
+
+def curl(job, h):
+    """파이썬 대신 curl 로 묻는다(TLS·머리말 모양이 달라 한쪽만 막힐 때 통한다). 실패하면 어디서 멈췄는지 적는다."""
+    cmd = ['curl', '-s', '-m', '20', '--compressed', '-X', 'POST', '-w', '\n%{http_code} %{time_connect} %{time_appconnect} %{remote_ip}',
+           '-H', 'content-type: application/json']
+    for k, v in h.items():
+        if k != 'accept-encoding':
+            cmd += ['-H', f'{k}: {v}']
+    r = subprocess.run(cmd + ['--data-binary', '@-', job['url']], input=json.dumps(job['body']).encode(), capture_output=True, timeout=30)
+    body, _, info = r.stdout.decode('utf-8', 'replace').rpartition('\n')
+    code, conn, tls, ip = (info.split(' ') + [''] * 4)[:4]
+    if r.returncode == 0 and code == '200':
+        return json.loads(body)
+    at = '연결' if not float(conn or 0) else '암호화' if not float(tls or 0) else '응답'
+    raise RuntimeError(f'curl{r.returncode} {code} {at}{" v6" if ":" in ip else ""}')
+
+
 def ask(job):
-    """네이버에 묻는다. 거절되면 브라우저와 같은 머리말로 한 번 더(2026-12-29: 탭에서만 4건 모두 실패, 같은 시각 집 PC 는 됨)."""
+    """네이버에 묻는다. 파이썬으로 안 되면 curl 로 한 번 더(2026-12-29: 탭에서만 응답이 안 와 시간 초과, 같은 시각 집 PC 는 됨)."""
+    global PY_OK
     h = {'user-agent': UA, 'cookie': 'sessionId=' + str(uuid.uuid4()), 'referer': 'https://hotels.naver.com/', 'accept-encoding': 'gzip'}
-    try:
-        return call(job['url'], job['body'], h)
-    except Exception as e:
-        print('숙소 중계 다시', job['id'], e, file=sys.stderr)
-        time.sleep(2)
-        return call(job['url'], job['body'], {**h, 'user-agent': UA2, 'origin': 'https://hotels.naver.com', 'accept': '*/*', 'accept-language': 'ko-KR,ko;q=0.9'})
+    if PY_OK:
+        try:
+            r = call(job['url'], job['body'], h, 20)
+            VIA.add('py')
+            return r
+        except Exception as e:
+            print('숙소 중계 다시', job['id'], e, file=sys.stderr)
+            PY_OK = False
+    r = curl(job, h)
+    VIA.add('curl')
+    return r
 
 
 def main():
@@ -171,8 +195,9 @@ def main():
         except Exception as e:
             print('숙소 중계 실패', job['id'], e, file=sys.stderr)
             bad += 1
-            why = f'{type(e).__name__} {getattr(e, "code", "") or getattr(e, "reason", "")}'.strip()[:60]
-    return f'성공{ok} 실패{bad}' + (f' ({why})' if bad else '')
+            why = str(e) if isinstance(e, RuntimeError) else f'{type(e).__name__} {getattr(e, "code", "") or getattr(e, "reason", "")}'.strip()
+    note = why[:60] if bad else 'curl' if 'curl' in VIA else ''
+    return f'성공{ok} 실패{bad}' + (f' ({note})' if note else '')
 
 
 if __name__ == '__main__':
