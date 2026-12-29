@@ -80,7 +80,7 @@ function _unauthorized() {
 const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
-  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText',
+  'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText', '_diagGoogleKey',
   '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
 ];
 
@@ -2356,6 +2356,16 @@ function _ocrKeep(k, text) {
   } catch (e) {}
 }
 function _ocrKept(k) { try { return PropertiesService.getScriptProperties().getProperty('ocrP_' + k); } catch (e) { return null; } }
+// Vision 을 부르기 직전에 한 건 센다. 이달 950건이면 false(부르지 말 것). Vision 을 부르는 곳은 모두 이걸 거친다.
+function _ocrCountOk() {
+  const sp = PropertiesService.getScriptProperties();
+  const mk = 'ocrN_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM');
+  const n = parseInt(sp.getProperty(mk) || '0', 10);
+  if (n >= 950) { _ocrDbg = 'monthly cap ' + n; sp.setProperty('ocrQuota', mk.slice(5) + ' ' + n + '건 — 무료 한도 보호로 이달 OCR 중단'); return false; }
+  sp.setProperty(mk, String(n + 1));
+  if (n + 1 === 500 || n + 1 === 800) sp.setProperty('ocrQuota', mk.slice(5) + ' ' + (n + 1) + '건 사용 (무료 1,000건, 950건에서 자동 중단)');
+  return true;
+}
 // 이미지 바이트 → Vision 글자. 무료 한도 보호·장애 표시·캐시는 여기 한 곳에서 한다(KIWOOM 공지처럼 본문에 박힌 그림도 쓴다).
 function _ocrBytes(bytes, _ock) {
   try {
@@ -2368,15 +2378,11 @@ function _ocrBytes(bytes, _ock) {
     // 500·800건에 카톡으로 미리 알리고(checkAndLogAlerts 가 ocrQuota 를 읽는다), 950건이면 이달은 더 안 부른다.
     // 그러면 결제 계정이 연결돼 있어도 청구가 생길 수 없다(2026-09-28 사용자: "결제 상황이 오기 전 알람부터").
     // 막히면 PLUS 는 달력 '예정'으로 버티고, 다음 달 1일에 저절로 풀린다.
-    const _sp = PropertiesService.getScriptProperties();
-    const _mk = 'ocrN_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM');
-    const _n = parseInt(_sp.getProperty(_mk) || '0', 10);
-    if (_n >= 950) { _ocrDbg = 'monthly cap ' + _n; _sp.setProperty('ocrQuota', _mk.slice(5) + ' ' + _n + '건 — 무료 한도 보호로 이달 OCR 중단'); return ''; }
-    _sp.setProperty(_mk, String(_n + 1));
-    if (_n + 1 === 500 || _n + 1 === 800) _sp.setProperty('ocrQuota', _mk.slice(5) + ' ' + (_n + 1) + '건 사용 (무료 1,000건, 950건에서 자동 중단)');
+    if (!_ocrCountOk()) return '';
     const b64 = Utilities.base64Encode(bytes);
     const payload = { requests: [{ image: { content: b64 }, features: [{ type: 'DOCUMENT_TEXT_DETECTION' }] }] };
-    const res = UrlFetchApp.fetch('https://vision.googleapis.com/v1/images:annotate?key=' + key, {
+    const res = UrlFetchApp.fetch('https://vision.googleapis.com/v1/images:annotate', {
+      headers: { 'X-Goog-Api-Key': key }, // 주소에 실으면 통신 오류 문구(_ocrDbg)에 열쇠가 섞여 공개 로그로 샌다(2026-12-29)
       method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
     });
     const json = JSON.parse(res.getContentText('UTF-8'));
@@ -2484,8 +2490,10 @@ function ocrScheduleFromBase64Html(content) {
     if (text !== null) {
       _ocrDbg = 'cache hit len=' + text.length;
     } else {
+      if (!_ocrCountOk()) return {};
       const payload = { requests: [{ image: { content: m[1] }, features: [{ type: 'DOCUMENT_TEXT_DETECTION' }] }] };
-      const res = UrlFetchApp.fetch('https://vision.googleapis.com/v1/images:annotate?key=' + key, {
+      const res = UrlFetchApp.fetch('https://vision.googleapis.com/v1/images:annotate', {
+        headers: { 'X-Goog-Api-Key': key },
         method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
       });
       const json = JSON.parse(res.getContentText('UTF-8'));
@@ -7923,7 +7931,8 @@ function _aptFetch(sgg, ym) {
   for (let page = 1; page <= 20; page++) {
     const url = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev?serviceKey=' + encodeURIComponent(key)
       + '&LAWD_CD=' + sgg + '&DEAL_YMD=' + ym + '&pageNo=' + page + '&numOfRows=1000';
-    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    let res; try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); }
+    catch (e) { throw new Error('국토부 연결 실패 ' + String(e).split(key).join('(가림)').split(encodeURIComponent(key)).join('(가림)').slice(0, 200)); } // 오류 문구에 주소(열쇠)가 통째로 섞인다
     const body = res.getContentText('UTF-8');
     if (res.getResponseCode() !== 200 || body.indexOf('<items') < 0) throw new Error('API ' + res.getResponseCode() + ' ' + body.replace(/\s+/g, ' ').slice(0, 200));
     const root = XmlService.parse(body).getRootElement();
@@ -9975,6 +9984,25 @@ function _diagRisk() {
 function _diagOcrText(url) {
   const t = ocrImageText(String(url || ''));
   console.log('[' + _ocrDbg + '] ' + String(t).replace(/\s+/g, ' '));
+}
+
+// 구글 열쇠 점검: 월 사용 건수와, 이 열쇠가 Vision 말고 다른 구글 API(특히 요금이 큰 Gemini)에도 먹히는지. 열쇠 값은 찍지 않는다.
+function _diagGoogleKey() {
+  const p = PropertiesService.getScriptProperties(), all = p.getProperties();
+  console.log('월별 그림 읽기: ' + Object.keys(all).filter(k => /^ocrN_/.test(k)).sort().map(k => k.slice(5) + '=' + all[k]).join(' · '));
+  console.log('구글 열쇠 모양인 속성: ' + Object.keys(all).filter(k => /^(AIza|AQ\.)/.test(all[k])).join(', '));
+  const key = all.VISION_API_KEY; if (!key) { console.log('VISION_API_KEY 없음'); return; }
+  [['Gemini', 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1'],
+   ['번역', 'https://translation.googleapis.com/language/translate/v2/languages']].forEach(x => {
+    try {
+      const r = UrlFetchApp.fetch(x[1], { headers: { 'X-Goog-Api-Key': key }, muteHttpExceptions: true });
+      const m = r.getContentText().match(/"reason":\s*"([A-Za-z_]+)"/g) || [];
+      console.log(x[0] + ': ' + r.getResponseCode() + ' ' + m.join(' '));
+    } catch (e) { console.log(x[0] + ': 통신 오류'); }
+  });
+  // Vision 이 새 방식(머리에 열쇠)으로 되는지 — 빈 요청이라 읽은 건수로 안 잡힌다
+  const v = UrlFetchApp.fetch('https://vision.googleapis.com/v1/images:annotate', { method: 'post', contentType: 'application/json', payload: '{"requests":[]}', headers: { 'X-Goog-Api-Key': key }, muteHttpExceptions: true });
+  console.log('Vision(빈 요청): ' + v.getResponseCode());
 }
 
 function _diagOcr(source) {
