@@ -103,6 +103,7 @@ test('새 모드 확인 멈춤 감지', () => {
 
 test('작업 환경 이름', () => {
   expect(whereIs('조재남1\r\n', 'windows').name).toBe('🏫 학교 PC')
+  expect(whereIs('조재남\r\n', 'windows').name).toBe('🏫 학교 PC')
   expect(whereIs('JAENAMHOME', 'windows').name).toBe('🏠 집 PC')
   expect(whereIs('', 'linux').name).toBe('☁️ 클라우드')
   expect(whereIs('LAB-07', 'windows').name).toContain('LAB-07')

@@ -88,7 +88,7 @@ export function whereIs(host: string, platform?: string): Where {
   const h = host.trim().toLowerCase()
   if (platform === 'linux' || platform === 'unknown' || !h)
     return { name: '☁️ 클라우드', lines: ['PC를 꺼도 작업이 이어집니다', '어느 기기에서 열어도 같은 대화', 'PC 안 파일·프로그램은 못 만집니다'] }
-  if (h === '조재남1')
+  if (h === '조재남' || h === '조재남1') // 2026-12-29 포맷 뒤 이름에서 1이 빠졌다
     return { name: '🏫 학교 PC', lines: ['15분 쉬면 잠들어 휴대폰 연결이 끊깁니다', '(PC지키미 때문에 절전은 그대로 둡니다)', '휴대폰으로 이어서 하려면 → 집 PC나 클라우드'] }
   if (h.includes('jaenamhome'))
     return { name: '🏠 집 PC', lines: ['휴대폰에서 이어서 할 본부입니다', '이 PC가 켜져 있으면 어디서든 붙을 수 있습니다'] }
