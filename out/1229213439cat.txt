@@ -1,0 +1,5 @@
+url: https://hermes-hotel-svc-api.naver.com/
+at: 2026-12-29 21:35:44
+status: 오류
+error: The read operation timed out
+bytes: 0

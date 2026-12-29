@@ -1,0 +1,6 @@
+url: https://hotels.naver.com/
+at: 2026-12-29 21:35:43
+status: 200
+type: text/html; charset=utf-8
+final: https://hotels.naver.com/accommodation
+bytes: 62565
