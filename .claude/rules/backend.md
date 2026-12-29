@@ -68,3 +68,4 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 - 리츠·주식 공시(유상증자·전환사채·상장폐지 등)는 클라우드 예약 작업 '보유 종목 중요 공시 알림'(`trig_01RNDLx2DshVcXgPBgfKQSs3`, 평일 19:47)이 PlayMCP opendart 로 본다. 볼 종목·제목 기준은 그 예약의 지시문에만 있다(공개 저장소에 종목을 적지 않는다). **해당 공시나 조회 실패가 있을 때만** 알린다(사용자 2026-12-28). ⛔ 구글 서버에서 OpenDART 는 안 열린다(`Address unavailable`) — 서버로 되돌리지 않는다.
 - ⛔ 세션에서 만든 예약에는 커넥터가 저장되지 않는다(`connectors` 를 적어도 빠짐, 2026-12-28 시험 실행으로 확인). 커넥터가 필요한 예약은 사용자가 예약 편집 화면에서 붙여야 한다. 또 `fire_trigger` 의 추가 문구는 본 지시가 끝난 뒤 따로 전달돼, 시험 조건을 거기 적으면 본 지시가 먼저 그대로 돈다.
 - ETF 아닌 종목을 새로 사면 `checkRiskAlerts` 가 '공시 볼 종목에 추가 필요'를 한 번 알린다(`RISK_STOCKS` 에 아는 종목 기록). 그때 예약 지시문에 고유번호를 더한다. 분배금 감소는 알리지 않는다(사용자 결정 2026-08-08).
+- ⛔ **열쇠는 주소(`?key=`)가 아니라 헤더로 보낸다**(2026-12-29). `UrlFetchApp` 통신 오류 문구에는 주소가 통째로 들어가 공개 로그로 샐 수 있다. Vision 은 `X-Goog-Api-Key`, 부르기 전에 `_ocrCountOk()`(월 950건). 점검은 `maint` `_diagGoogleKey`.
