@@ -80,9 +80,21 @@ r = side('kodex', many(32, '월중', '12월 15일').concat(many(30, '월말', '1
 assert.deepStrictEqual([r.items.length, r.items[62].cycle, r.items[62]._side, r.items[62].sched['분배락일']], [63, '월말', true, '12월 22일']);
 assert.strictEqual(side('kiwoom', main4().map(x => Object.assign(x, { hist: true })), [s9]).items[4].hist, true);     // 지난달 회차면 이것도 지난 회차
 
+// ⑪ 지급이 끝난 회차의 분배율은 고정(2026-12-29). 지급 전엔 따라가고, NAV 를 못 받으면 마지막 값, 금액이 고쳐지면 새로 계산
+const props = {}, P = { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) };
+const fixRate = (today, nav, amount, record) => {
+  const D = class extends Date { static now() { return Date.parse(today + 'T12:00:00+09:00'); } };
+  const f = new Function('PropertiesService', 'getNavMap', 'Date', 'console', cut('function _rateFixer', '\n// 8곳의 공시 회차') + '\nreturn _rateFixer;')(P, () => ({ navs: nav ? { T0: nav } : {} }), D, console)('rise');
+  const v = f.rate({ ticker: 'T0', amount: amount || 9 }, record || '2026-12-09', '2026-12-11'); f.save(); return v;
+};
+assert.deepStrictEqual([fixRate('2026-12-10', 900), fixRate('2026-12-11', 1000), fixRate('2026-12-12', 800), fixRate('2026-12-29', 0), fixRate('2026-12-29', 900, 18)], [1, 0.9, 0.9, 0.9, 2]);
+assert.strictEqual(Object.keys(JSON.parse(props.rateFix_rise)).length, 2);
+fixRate('2027-04-01', 900, 9, '2027-03-30');
+assert.deepStrictEqual(Object.keys(JSON.parse(props.rateFix_rise)), ['2027-03-30|T0|9']);   // 100일 지난 것은 비운다
+
 // ⑨ 대체 자료 알림: 두 번 연속일 때 한 번만, 원본으로 두 번 연속 돌아온 뒤 또 넘어가면 다시
 const step = new Function(cut('function _fbStep', '\n// 6개 운용사 파싱 후') + '\nreturn _fbStep;')();
 let st = ''; const seq = 'bb.bbb..bb.b'.split('').map(c => { const o = step(st, c === 'b' ? { _fallback: 'blog' } : {}); st = o.state; return o.send ? 1 : 0; }).join('');
 assert.strictEqual(seq, '010000000100');
 assert.strictEqual(step('1,0,0', { fallback: true, _fallback: 'news' }).send, false);   // 뉴스 우회는 따로 알림이 있다
-console.log('OK — 거래소 공시 보충 8가지 + 따로 나온 회차 8가지 + 대체 자료 알림 통과');
+console.log('OK — 거래소 공시 보충 8가지 + 따로 나온 회차 8가지 + 분배율 고정 + 대체 자료 알림 통과');

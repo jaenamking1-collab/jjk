@@ -3160,7 +3160,8 @@ function _kindFill(source, r) {
       return y + ('0' + mo).slice(-2) + ('0' + m[2]).slice(-2);
     };
     const ms = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
-    let items = r.items || [], used = null, navs = null, filled = 0;
+    let items = r.items || [], used = null, filled = 0;
+    const fixer = _rateFixer(source);
     // 통째로 실패했을 땐 저장해 둔 회차를 바탕으로 본다 — 한 번 접속 실패로 분배율까지 있는 자료를 공시로 바꾸지 않게.
     const empty = !items.length;
     if (empty && source !== 'plus') { const sc = readDistCache(source); items = ((sc && sc.payload && sc.payload.items) || []).filter(it => !it.hist); }
@@ -3189,11 +3190,11 @@ function _kindFill(source, r) {
         });
         return;
       }
-      if (!navs) { try { navs = getNavMap().navs || {}; } catch (e) { navs = {}; } }
       items = items.filter(it => it.cycle !== c || it.hist).concat(kr.items.map(x => ({ name: x.name, ticker: x.ticker, amount: x.amount,
-        rate: navs[x.ticker] ? Math.round(x.amount / navs[x.ticker] * 10000) / 100 : null, cycle: c, sched: Object.assign({}, sched) })));
+        rate: fixer.rate(x, kr.record, kr.pay), cycle: c, sched: Object.assign({}, sched) })));
       if (!used || kr.std > used.std) used = { std: kr.std, sched: sched };
     });
+    fixer.save();
     if (!used) {
       if (!filled || empty) return r;
       _stageLog(source, label + ' 공지에서 날짜를 못 읽음 → 거래소 공시로 ' + filled + '종목 날짜 채움');
@@ -3216,8 +3217,7 @@ function _kindSide(source, r) {
     if (KIND_SIDE_SOURCES.indexOf(source) < 0 || !r || !(r.items || []).length) return r;
     const ko = d => Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일';
     const mdOf = it => _mdOfSched((it.sched || {})['기준일']);
-    let navs = null;
-    const add = [];
+    const fixer = _rateFixer(source), add = [];
     _kindRounds(source).forEach(k => {
       const km = Number(k.record.slice(5, 7)), kd = Number(k.record.slice(8, 10));
       const main = r.items.filter(it => { const b = mdOf(it); return it.cycle === k.cycle && b && b.m === km; });
@@ -3225,16 +3225,40 @@ function _kindSide(source, r) {
       const d = new Date(Number(k.record.slice(0, 4)), km - 1, kd);
       do { d.setDate(d.getDate() - 1); } while (_isOffDay(d));
       k.items.filter(x => !main.some(it => it.ticker === x.ticker)).forEach(x => {
-        if (!navs) { try { navs = getNavMap().navs || {}; } catch (e) { navs = {}; } }
-        const it = { name: x.name, ticker: x.ticker, amount: x.amount, rate: navs[x.ticker] ? Math.round(x.amount / navs[x.ticker] * 10000) / 100 : null, cycle: k.cycle, _side: true,
+        const it = { name: x.name, ticker: x.ticker, amount: x.amount, rate: fixer.rate(x, k.record, k.pay), cycle: k.cycle, _side: true,
           sched: { '공시일': ko(k.pub), '분배락일': (d.getMonth() + 1) + '월 ' + d.getDate() + '일', '기준일': ko(k.record), '지급일': ko(k.pay) } };
         if (main.every(m => m.hist)) it.hist = true;
         add.push(it);
       });
     });
+    fixer.save();
     if (add.length) r.items = r.items.concat(add);
   } catch (e) { console.log(source + ' 따로 나온 회차 보충 실패: ' + e); }
   return r;
+}
+// 공시에 없는 분배율은 순자산가치(NAV)로 계산한다. 지급일이 지난 회차는 마지막으로 계산한 값에 고정한다
+// (2026-12-29 사용자 결정 — RISE 월초 회차가 지급 뒤에도 매일 0.01~0.02 씩 움직였다). 스크립트 속성 rateFix_<운용사>.
+// 키에 금액을 넣어, 공시가 고쳐지면 새로 계산한다. record·pay 는 'yyyy-MM-dd'.
+function _rateFixer(source) {
+  const key = 'rateFix_' + source, day = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10), today = day(Date.now());
+  let saved = {}, before = '{}', navs = null;
+  try { before = PropertiesService.getScriptProperties().getProperty(key) || '{}'; saved = JSON.parse(before); } catch (e) {}
+  return {
+    rate: (x, record, pay) => {
+      const k = record + '|' + x.ticker + '|' + x.amount, old = saved[k];
+      if (old != null && today > pay) return old;
+      if (!navs) { try { navs = getNavMap().navs || {}; } catch (e) { navs = {}; } }
+      if (!navs[x.ticker]) return old != null ? old : null;
+      return (saved[k] = Math.round(x.amount / navs[x.ticker] * 10000) / 100);
+    },
+    save: () => {
+      const from = day(Date.now() - 100 * 864e5);   // 공시는 최근 회차만 온다 — 오래된 것은 비운다
+      Object.keys(saved).forEach(k => { if (k.slice(0, 10) < from) delete saved[k]; });
+      const now = JSON.stringify(saved);
+      if (now === before) return;
+      try { PropertiesService.getScriptProperties().setProperty(key, now); before = now; } catch (e) { console.log(source + ' 분배율 고정 저장 실패: ' + e); }
+    }
+  };
 }
 // 8곳의 공시 회차 ↔ 저장된 분배 자료를 나란히 찍는다(runMaint, 공개 정보만). 금액은 같은 기준일·종목끼리 센다.
 function _diagKind(arg) {
