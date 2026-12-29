@@ -48,6 +48,8 @@ fi
 lastH=$(cat "$HOME/.tab_last_hotel" 2>/dev/null || echo 0)
 # 열쇠가 아직 없으면(자물쇠로 넘겨받는 중) 5분마다 다시 본다. 결과 문구가 바뀌면 생존 표시를 바로 올려 밖에서 보이게 한다.
 hgap=3570; [ -f "$HOME/.notch-hotel-key" ] || hgap=270
+# 실패가 있으면 한 시간 기다리지 않고 10분 뒤 다시(2026-12-29: 저녁 세 번 연속 실패로 가격이 3시간 비었다)
+case "$(cat "$HOME/.tab_hotel_status" 2>/dev/null)" in *"실패0"*|"") ;; *"실패"*) hgap=570;; esac
 if [ "$h" -ge 7 ] && [ "$h" -le 23 ] && [ $((now - lastH)) -ge $hgap ]; then
   prevH=$(cut -c7- "$HOME/.tab_hotel_status" 2>/dev/null)
   echo "$now" > "$HOME/.tab_last_hotel"

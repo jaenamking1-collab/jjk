@@ -3,11 +3,13 @@
 # 무엇을 물을지는 Worker(/jobs)가 정한다. 탭은 받은 질의를 그대로 보내고 답을 그대로 올리기만 한다.
 # 열쇠는 공개 저장소에 두지 않는다: ~/.notch-hotel-key. 없으면 이 탭의 GitHub 인증으로 비공개 기억 저장소에서 한 번 읽어 둔다.
 #   python tools/hotel_relay.py [열쇠]   (열쇠를 주면 그것을 쓴다 — PC 에서 시험할 때)
-import json, os, re, subprocess, sys, urllib.request, uuid
+import json, os, re, subprocess, sys, time, urllib.request, uuid
 
 W = 'https://notch-hotel.distributionjn.workers.dev/'
 KEYF = os.path.expanduser('~/.notch-hotel-key')
 UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131'  # 긴 브라우저 이름표(AppleWebKit…)나 휴대폰 이름표면 네이버가 500 을 낸다(2026-12-03 확인)
+
+UA2 = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'  # 두 번째 시도용(origin 과 같이 보내면 된다, 2026-12-29 확인)
 
 
 def key():
@@ -128,6 +130,17 @@ def call(url, body=None, headers=None):
     return json.loads(__import__('gzip').decompress(raw) if r.headers.get('Content-Encoding') == 'gzip' else raw)
 
 
+def ask(job):
+    """네이버에 묻는다. 거절되면 브라우저와 같은 머리말로 한 번 더(2026-12-29: 탭에서만 4건 모두 실패, 같은 시각 집 PC 는 됨)."""
+    h = {'user-agent': UA, 'cookie': 'sessionId=' + str(uuid.uuid4()), 'referer': 'https://hotels.naver.com/', 'accept-encoding': 'gzip'}
+    try:
+        return call(job['url'], job['body'], h)
+    except Exception as e:
+        print('숙소 중계 다시', job['id'], e, file=sys.stderr)
+        time.sleep(2)
+        return call(job['url'], job['body'], {**h, 'user-agent': UA2, 'origin': 'https://hotels.naver.com', 'accept': '*/*', 'accept-language': 'ko-KR,ko;q=0.9'})
+
+
 def main():
     try:
         k = sys.argv[1] if len(sys.argv) > 1 else key()
@@ -143,14 +156,14 @@ def main():
     except Exception as e:
         return '공유판오류 ' + type(e).__name__
     ok = bad = 0
+    why = ''
     for job in jobs:
         if not job.get('url', '').startswith('https://hermes-hotel-svc-api.naver.com/'):
             continue  # Worker 가 엉뚱한 곳을 시키면 따르지 않는다
         try:
             # 2026-12-09 밤부터 네이버가 'Accept-Encoding: identity'(파이썬 기본)나 origin 머리말이 붙은 요청에 500 을 낸다
             # (2026-12-10 확인: 브라우저·curl 은 됨) → 압축(gzip)으로 받고 origin 은 뺀다
-            data = call(job['url'], job['body'], {'user-agent': UA, 'cookie': 'sessionId=' + str(uuid.uuid4()),
-                                                  'referer': 'https://hotels.naver.com/', 'accept-encoding': 'gzip'})
+            data = ask(job)
             r = call(base + 'naver', {'id': job['id'], 'vars': job['body']['variables'], 'data': data})
             n = len(((data.get('data') or {}).get('domesticHotelRates') or {}).get('rates') or [])
             print('숙소 중계', job['id'], n, '건', r, file=sys.stderr)
@@ -158,7 +171,8 @@ def main():
         except Exception as e:
             print('숙소 중계 실패', job['id'], e, file=sys.stderr)
             bad += 1
-    return f'성공{ok} 실패{bad}'
+            why = f'{type(e).__name__} {getattr(e, "code", "") or getattr(e, "reason", "")}'.strip()[:60]
+    return f'성공{ok} 실패{bad}' + (f' ({why})' if bad else '')
 
 
 if __name__ == '__main__':
