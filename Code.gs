@@ -9997,7 +9997,8 @@ function _diagGoogleKey() {
     try {
       const r = UrlFetchApp.fetch(x[1], { headers: { 'X-Goog-Api-Key': key }, muteHttpExceptions: true });
       const m = r.getContentText().match(/"reason":\s*"([A-Za-z_]+)"/g) || [];
-      console.log(x[0] + ': ' + r.getResponseCode() + ' ' + m.join(' '));
+      const why = (r.getContentText().match(/"message":\s*"([^"]+)"/) || [])[1] || '';
+      console.log(x[0] + ': ' + r.getResponseCode() + ' ' + m.join(' ') + ' ' + why.replace(/\d{6,}/g, '#').slice(0, 200));
     } catch (e) { console.log(x[0] + ': 통신 오류'); }
   });
   // Vision 이 새 방식(머리에 열쇠)으로 되는지 — 빈 요청이라 읽은 건수로 안 잡힌다
