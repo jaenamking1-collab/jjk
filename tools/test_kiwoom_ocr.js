@@ -2,7 +2,7 @@
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8').replace(/\r/g, '');
 const cut = n => { const i = src.indexOf('function ' + n + '('), j = src.indexOf('\n}\n', i) + 3; assert.ok(i >= 0 && j > i, n + ' 를 못 찾음'); return src.slice(i, j); };
-const { fix, rates } = new Function(cut('_kwwFixCodes') + cut('_kwwRates') + 'return { fix: _kwwFixCodes, rates: _kwwRates };')();
+const { fix, rates, amts } = new Function(cut('_kwwFixCodes') + cut('_kwwRates') + cut('_kwwAmts') + 'return { fix: _kwwFixCodes, rates: _kwwRates, amts: _kwwAmts };')();
 // 2026-12-28 실제: 목록에 없는 새 종목 둘의 다섯째 글자를 숫자로 읽었다.
 const kind = [{ ticker: '0207Z0', name: 'KIWOOM 미국우주데이터센터인프라', amount: 7 }, { ticker: '0247S0', name: 'KIWOOM 글로벌MLCC&AI기판TOP4+', amount: 5 },
   { ticker: '460270', name: 'KIWOOM 미국달러SOFR금리액티브(합성)', amount: 5 }, { ticker: '459790', name: 'KIWOOM 미국성장기업30액티브', amount: 60 }];
@@ -15,4 +15,10 @@ assert.deepStrictEqual(fix(['020720'], [7], {}, []), ['020720']);
 // 후보가 둘이면 고르지 않는다.
 assert.deepStrictEqual(fix(['020720'], [7], {}, [kind[0], { ticker: '0207S0', name: 'x', amount: 7 }]), ['020720']);
 assert.deepStrictEqual(rates('181원 1.28% 58원 1. 18% 1,273원 1.06%'), [1.28, 1.18, 1.06]);
+// 2026-12-29 실제: 고쳐 올린 그림에서 첫 줄 '원' 이 빠졌다(1,711원 → 1,711).
+assert.deepStrictEqual(amts('476450 |KIWOOM 머니마켓액티브 1,711 3.20% 130730 |KIWOOM 단기자금 2,725원 2.62% 122260 KIWOOM 통안채 1년 2,654원 2.52% '
+  + '0279A0 KIWOOM 미국반도체TOP10커버드콜 221원 2.00% 230480 KIWOOM 미국달러선물인버스2X 58원 1. 18% 0216K0 KIWOOM 미국우주테크TOP2채권혼합 50 10 0.12%'),
+  [1711, 2725, 2654, 221, 58, 10]);
+// 금액이 통째로 빠지면 종목명 숫자를 금액으로 삼지 않는다(개수가 어긋나 거래소 공시로 넘어간다).
+assert.deepStrictEqual(amts('0190M0 KIWOOM 미국TOP10 0.09% 5원 0.08%'), [5]);
 console.log('ok');

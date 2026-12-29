@@ -4529,6 +4529,12 @@ function _kwwRates(flat) {
   return [...flat.matchAll(/(\d+)\.\s?(\d+)\s*%/g)].map(m => parseFloat(m[1] + '.' + m[2]));
 }
 
+// 주당분배금. OCR 이 '1,711원' 의 '원' 을 빠뜨리면 금액이 하나 모자라 공지 전체를 버렸다(2026-12-29: 종목 39 · 금액 38).
+// '원' 이 없어도 바로 뒤가 분배율이면 금액으로 본다. 종목명 끝 숫자(TOP10)는 앞이 빈칸이 아니라 안 걸린다.
+function _kwwAmts(flat) {
+  return [...flat.matchAll(/([\d,]+)\s*원|(?<![0-9A-Za-z가-힣.,])(\d[\d,]*)(?=\s+\d{1,2}\.\s?\d+\s*%)/g)].map(m => Number((m[1] || m[2]).replace(/,/g, '')));
+}
+
 // KIWOOM 최신 '분배금 지급 안내' 공지가 종목 API 보다 새로우면 본문 그림 2장을 OCR 한다.
 // 그림 ①: '대상자: 2026년 10월 13일 … 매수한 투자자' · '분배금 지급 예정일: 2026년 10월 19일' · 종목코드/주당분배금/분배율 표.
 // 분배락 = 매수기준일 다음 영업일, 기준일 = 그다음 영업일(키움 일정 그림과 같다, 2026-10-13 확인).
@@ -4587,7 +4593,7 @@ function _kiwoomNoticeOcr(apiItems, names) {
     const fuzzy = c => new RegExp('(^|[^0-9A-Z])' + c.split('').map(ch => ch === '0' ? '[0OoQD]' : ch === '1' ? '[1Il|]' : ch === 'O' ? '[0O]' : ch).join('') + '(?![0-9A-Z])');
     let codes = Object.keys(names).map(c => { const m = flat.match(fuzzy(c)); return m ? { c, at: m.index } : null; })
                     .filter(Boolean).sort((a, b) => a.at - b.at).map(x => x.c);
-    const amts = [...flat.matchAll(/([\d,]+)\s*원/g)].map(m => Number(m[1].replace(/,/g, '')));
+    const amts = _kwwAmts(flat);
     // 키움 '분배금 정보' 목록에 아직 없는 새 종목이 표에 있으면 개수가 어긋난다(2026-11-26 13 vs 14).
     // 그땐 표('종목코드' 뒤)의 6자리 코드를 글 순서대로 직접 읽는다 — OCR 이 0 을 O·Q·D 로 읽은 것은 바로잡는다.
     if (codes.length !== amts.length && flat.indexOf('종목코드') >= 0) {
