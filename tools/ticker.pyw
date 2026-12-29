@@ -4,7 +4,7 @@
 import base64, ctypes, ctypes.wintypes, datetime, html, json, os, re, shutil, subprocess, sys, time, webbrowser
 import tkinter as tk
 import urllib.error, urllib.parse, urllib.request
-from threading import Thread
+from threading import Lock, Thread
 
 REPO = "jaenamking1-collab/jjk"
 # [exe-cut] 여기부터 [/exe-cut] 까지는 남에게 주는 exe 에서 빠진다(tools/make_exe.py).
@@ -108,18 +108,66 @@ def sync():
     """종목 목록을 다른 PC와 맞춘다. 켤 때 한 번, 목록을 고칠 때 한 번.
     Claude Code 훅에만 기대면 그 폴더에서 세션을 안 연 날은 설정이 그대로 어긋난다
     (2026-08-24: 집 PC가 사흘째 옛 목록을 보고 있었다). 위젯이 직접 챙긴다.
-    양쪽이 목록을 고쳤으면 다른 PC 것을 따르고, 내 것은 .conflict 파일로 옆에 남긴다."""
+    양쪽이 목록을 고쳤으면 다른 PC 것을 따르고, 내 것은 .conflict 파일로 옆에 남긴다.
+    ⛔ 이 저장소는 다른 작업도 같이 쓴다. ticker 폴더만 커밋하고, 남의 변경을 지우는 명령
+    (reset --hard, 자동 stash)은 쓰지 않는다. 못 맞추면 그대로 두고 다음 번에 다시 한다
+    (2026-12-29: 커밋 안 한 일지 8줄이 reset --hard 로 지워졌다)."""
     if not SHARED:
         return
-    repo = os.path.dirname(os.path.dirname(SHARED))
-    git(repo, "add", "ticker")
-    git(repo, "commit", "-m", "ticker: 종목 목록 변경")     # 바뀐 게 없으면 조용히 실패
-    if git(repo, "pull", "--rebase", "--quiet", "origin", "main"):
-        git(repo, "rebase", "--abort")
-        if os.path.exists(SHARED):
+    with sync_lock:
+        _sync(os.path.dirname(os.path.dirname(SHARED)))
+
+
+sync_lock = Lock()                       # 켤 때와 목록 고칠 때의 동기화가 겹치지 않게
+
+
+def _sync(repo):
+    def busy(*names):
+        return any(os.path.exists(os.path.join(repo, ".git", n)) for n in names)
+
+    def same(*args):                                 # 차이가 없을 때만 True
+        return git(repo, "diff", "--quiet", *args, "--", "ticker") == 0
+
+    def commit():                                    # ticker 만. 남이 add 해 둔 것은 그대로 남는다
+        git(repo, "add", "ticker")
+        git(repo, *who, "commit", "-q", "-m", "ticker: 종목 목록 변경", "--", "ticker")
+        return same("HEAD")
+
+    def merge():
+        ok = git(repo, *who, "merge", "-q", "--no-edit", "origin/main") == 0
+        if not ok and busy("MERGE_HEAD"):            # 내가 시작한 병합만 물린다
+            git(repo, "merge", "--abort")
+        return ok
+
+    # 누가 병합·리베이스를 하던 중이거나 다른 브랜치에 있으면 손대지 않는다
+    if busy("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        return
+    if not on_main(repo):
+        return
+    # 새로 깐 PC엔 작성자 이름이 없어 커밋이 실패한다. 그때만 위젯 이름으로 남긴다
+    who = ()
+    if git(repo, "config", "user.name") or git(repo, "config", "user.email"):
+        who = ("-c", "user.name=ticker-widget", "-c", "user.email=ticker-widget@localhost")
+    if not commit():
+        return
+    if git(repo, "fetch", "--quiet", "origin", "main"):
+        return                                       # 오프라인. 커밋은 남아 있으니 다음에 올린다
+    if not merge() and not same("HEAD...origin/main"):
+        # 다른 PC가 목록을 바꿨는데 합치지 못했다 → 목록만 그쪽 것으로 바꾸고 한 번 더
+        if not same("origin/main...HEAD") and os.path.exists(SHARED):
             shutil.copy(SHARED, LOCAL + ".conflict")   # 저장소 밖에 둔다(커밋 지저분해짐 방지)
-        git(repo, "reset", "--hard", "origin/main")
-    git(repo, "push", "--quiet", "origin", "main")
+        git(repo, "checkout", "-q", "origin/main", "--", "ticker")
+        if commit():
+            merge()
+    git(repo, "push", "--quiet", "origin", "main")   # 못 합쳤으면 거절될 뿐, 잃는 것은 없다
+
+
+def on_main(repo):
+    try:
+        with open(os.path.join(repo, ".git", "HEAD"), encoding="utf-8") as f:
+            return f.read().strip() == "ref: refs/heads/main"
+    except OSError:
+        return False
 
 
 def shared_path():
