@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from pathlib import Path
@@ -778,6 +779,35 @@ def pc_locked():
     return LOCK["on"]
 
 
+# ── PC 모니터가 꺼졌나(학교만) ── 학교 PC 는 절전이 없어 대기 때 모니터만 꺼지고 잠기지도 않는다(2026-12-30).
+# 윈도우가 바뀔 때마다 알려 준다. 등록이 안 되면 off 가 거짓으로 남아 예전처럼 잠금만 본다.
+SCREEN = {"off": False, "seen": False}
+
+
+@ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p)
+def on_screen(_, kind, setting):
+    if kind == 0x8013 and setting:                                        # PBT_POWERSETTINGCHANGE
+        off = ctypes.c_ulong.from_address(setting + 20).value == 0        # GUID(16)·길이(4) 뒤가 값: 0 꺼짐, 1 켜짐, 2 어두움
+        if off != SCREEN["off"] or not SCREEN["seen"]:
+            SCREEN.update(off=off, seen=True)
+            print(time.strftime("%H:%M:%S"), "PC 화면 꺼짐" if off else "PC 화면 켜짐")
+    return 0
+
+
+def watch_screen():
+    class Sub(ctypes.Structure):
+        _fields_ = [("callback", type(on_screen)), ("context", ctypes.c_void_p)]
+    guid = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID("6fe69556-704a-47a0-8f24-c28d936fda47").bytes_le)   # GUID_CONSOLE_DISPLAY_STATE
+    SCREEN["keep"] = (Sub(on_screen, None), guid, ctypes.c_void_p())      # 등록이 살아 있는 동안 붙잡아 둔다
+    try:
+        err = ctypes.WinDLL("powrprof").PowerSettingRegisterNotification(
+            ctypes.byref(guid), 2, ctypes.byref(SCREEN["keep"][0]), ctypes.byref(SCREEN["keep"][2]))   # 2 = DEVICE_NOTIFY_CALLBACK
+    except Exception as e:
+        err = e
+    if err:
+        print("PC 화면 상태를 못 받음(잠금만 봄):", err)
+
+
 # ── 아이패드 배터리(USB로 꽂혀 있을 때) ── 애플 연결 서비스(Apple Mobile Device Service) + pymobiledevice3(별도 폴더
 # ~/.ipad_batt_venv, 11.67.2 고정)로 1분마다 읽는다. 구형 아이패드 사파리는 배터리를 웹페이지에 안 알려 준다.
 BATT = {"pct": None, "charging": False, "plugged": False, "at": "", "rate": None, "err": ""}
@@ -1011,12 +1041,13 @@ class H(BaseHTTPRequestHandler):
             vm = psutil.virtual_memory()
             du = psutil.disk_usage("C:\\")
             down, up = net_speed()
+            locked = pc_locked()
             return self.send(200, {
                 "ok": 1, "now": int(time.time() * 1000), "pc": socket.gethostname(),
                 "cpu": round(psutil.cpu_percent()), "mem": round(vm.percent),
                 "memUsed": round(vm.used / 2**30, 1), "memTotal": round(vm.total / 2**30),
                 "disk": round(du.percent), "diskFree": round(du.free / 2**30),
-                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": pc_locked(), "client": CLIENT, "batt": BATT,
+                "down": round(down), "up": round(up), "awake": AWAKE["on"], "ai": AI, "asset": ASSET, "locked": locked or SCREEN["off"], "screenOff": SCREEN["off"] and not locked, "client": CLIENT, "batt": BATT,
                 # 화면 파일 버전 — 바뀌면 아이패드가 스스로 새로고침(껐다 켤 필요 없음)
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"], "night": DATA["night"]})
@@ -1094,6 +1125,7 @@ if __name__ == "__main__":
     threading.Thread(target=ai_loop, daemon=True).start()
     if SITE:                       # 학교: 자산·아이패드 배터리는 안 받고, USB 태블릿을 잇는다
         threading.Thread(target=usb_loop, daemon=True).start()
+        watch_screen()             # 집 아이패드는 켤 때마다 홈 버튼을 눌러야 해서 학교만 모니터를 따라간다
     else:
         threading.Thread(target=asset_loop, daemon=True).start()
         threading.Thread(target=battery_loop, daemon=True).start()

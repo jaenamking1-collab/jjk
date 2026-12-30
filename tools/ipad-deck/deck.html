@@ -265,7 +265,7 @@ svg { display: block; }
   <div class="mb" data-m="mute"></div><div class="mb" data-m="voldown"></div><div class="mb" data-m="volup"></div>
 </div>
 
-<div id="sleep"><div id="sleepin"><div id="sleepwhy"></div>곧 화면이 꺼집니다 · PC를 켜면 다시 살아나요</div></div>
+<div id="sleep"><div id="sleepin"><div id="sleepwhy"></div>곧 화면이 꺼집니다 · PC를 다시 쓰면 살아나요</div></div>
 <div id="pin">
   <h1>비밀번호 4자리</h1>
   <p>PC의 버튼판 창에 적힌 숫자입니다. 한 번만 넣으면 됩니다.</p>
@@ -696,7 +696,7 @@ function tick() {
 }
 
 // ── PC 따라 화면 켜고 끄기 ──
-// PC 가 켜져 있고 잠기지 않았으면 아이패드가 잠들지 않게 붙잡고, PC 가 꺼지거나(응답 없음) 잠기면 놓아 준다.
+// PC 가 켜져 있고 잠기지 않았으면 아이패드가 잠들지 않게 붙잡고, PC 가 꺼지거나(응답 없음) 잠기면 놓아 준다. 학교는 PC 모니터가 꺼져도 놓는다.
 // 놓으면 아이패드 '자동 잠금' 시간이 지나 화면이 꺼진다(설정 > 일반 > 자동 잠금 = 2분).
 // 붙잡는 방법: 소리 없는 10초 영상(keep.mp4)을 반복 재생한다 — 영상이 도는 동안 iOS 는 화면을 끄지 않는다.
 // (처음엔 '주소 이동을 시작했다 멈추기' 방식을 썼는데 홈 화면 웹앱에선 안 먹혀 2분 뒤 꺼졌다, 2026-12-20)
@@ -724,17 +724,17 @@ document.addEventListener("touchend", function () { if (keepOn && !window.DeckAp
 document.addEventListener("click", function () { if (keepOn && !window.DeckApp) { var v = keepVideo(); if (v.paused) { try { v.play(); } catch (e) {} } } }, true);
 function setActive(on, why) {
   holdAwake(on);
+  if (!on) $("sleepwhy").innerHTML = why || "";
   if (on === pcActive) return;
   pcActive = on;
   $("sleep").style.display = on ? "none" : "block";
-  $("sleepwhy").innerHTML = why || "";
 }
 
 // 살아 있나 표시: 응답이 10초 넘게 없으면 주황 경고로 바꾼다
 function poll() {
   if (!pin) return askPin();
   api("/api/state?w=" + keepState(), function (s, d) {
-    if (s === 200 && d) { lastOk = new Date().getTime(); render(d); setActive(!d.locked, "PC가 잠겨 있어요"); }
+    if (s === 200 && d) { lastOk = new Date().getTime(); render(d); setActive(!d.locked, d.screenOff ? "PC 화면이 꺼져 있어요" : "PC가 잠겨 있어요"); }
     else if (s === 403) return askPin();
     if (new Date().getTime() - lastOk > 60000) setActive(false, "PC가 꺼져 있어요");
     if (new Date().getTime() - lastOk > 10000) {
