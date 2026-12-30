@@ -25,6 +25,7 @@ PORT = 8765
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 CONF = Path.home() / ".ipad_deck.json"          # 비밀번호는 저장소 밖(공개 저장소)
+APK = Path.home() / "ipad_deck_app" / "deck.apk"  # 태블릿 앱. PC 주소가 들어 있어 저장소 밖에 둔다. 없으면 설치 화면에 앱 단추가 안 나온다
 TICKER_CONF = Path.home() / "claude-memory" / "ticker" / "ticker_config.json"   # 시세 위젯과 같은 종목 목록
 def first(*paths):
     """PC마다 설치 위치가 다르다 — 실제로 있는 첫 번째(집, 학교 순서)."""
@@ -989,6 +990,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, (d / (m.group(1) + ".png")).read_bytes(), "image/png")
         if u.path == "/keep.mp4":      # 잠들기 막는 무음 영상. 아이패드 사파리는 '부분 받기(Range)'가 돼야 영상을 튼다
             return self.send_range((HERE / "keep.mp4").read_bytes(), "video/mp4")
+        if u.path == "/install":       # QR 로 여는 설치 화면(2026-12-30) — 다른 태블릿을 케이블 없이 붙인다
+            return self.send(200, install_page(), "text/html; charset=utf-8")
+        if u.path == "/deck.apk" and APK.is_file():
+            return self.send(200, APK.read_bytes(), "application/vnd.android.package-archive")
         if not u.path.startswith("/api/"):
             return self.send(404, {"err": "없는 주소"})
         if not pin_ok(self.client_address[0], q.get("k", "")):
@@ -1045,6 +1050,19 @@ class H(BaseHTTPRequestHandler):
                 press(m[0])
             return self.send(200, {"ok": 1})
         return self.send(404, {"err": "없는 주소"})
+
+
+def install_page():
+    app = """<a class="b" href="/deck.apk" download="deck.apk">앱 받기</a>
+<ol><li>받은 파일을 엽니다.</li><li>'알 수 없는 앱' 안내가 나오면 설정에서 이번만 허용합니다.</li>
+<li>설치한 뒤 버튼판을 열고 비밀번호를 넣습니다.</li></ol>""" if APK.is_file() else ""
+    return """<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>버튼판 설치</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{margin:0;background:#20242C;color:#EEF1F5;font:18px/1.6 sans-serif}
+div{max-width:460px;margin:0 auto;padding:40px 24px}h1{font-size:28px;margin:0 0 24px}
+a{color:#FF9A78}a.b{display:block;background:#FF6132;color:#20242C;text-align:center;font-weight:bold;
+font-size:22px;padding:18px;border-radius:14px;text-decoration:none}li{margin:8px 0}</style></head>
+<body><div><h1>버튼판 설치</h1>""" + app + """<p><a href="/">앱 없이 브라우저로 열기</a> (아이패드는 이쪽)</p></div></body></html>"""
 
 
 def lan_ip():
