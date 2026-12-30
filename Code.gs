@@ -4451,10 +4451,43 @@ function fetchDist_kiwoom() {
       return { success: true, items: ocr.items.concat(keep), schedule: ocr.sched, title: 'KIWOOM 분배금 (공지 그림 OCR — 종목 API 갱신 전)', _source: 'ocr' };
     }
     if (!items.length) return { items: [], error: 'KIWOOM: 최근 45일 분배 0건 (종목 ' + prods.length + '개 조회)' };
-    return { success: true, items, schedule, title: 'KIWOOM 분배금 (분배금 정보 API)', _source: 'api' };
+    return { success: true, items: _kwwVsKind(items), schedule, title: 'KIWOOM 분배금 (분배금 정보 API)', _source: 'api' };
   } catch(e) {
     return { items: [], error: 'KIWOOM: ' + e.toString() };
   }
+}
+
+// 키움 '분배금 정보' 자료를 같은 기준일의 거래소 공시와 맞춘다. 키움이 손으로 넣는 자료라 틀릴 때가 있다
+// (2026-12-30: 물가채KIS 1,273원이 127원으로, 200선물인버스2X 1원은 통째로 빠져 공개 페이지에 그대로 나갔다).
+// 빠진 종목은 공시로 넣고, 금액이 다르면 키움이 적은 분배율에 공시 금액이 더 가까울 때만 고친다(정정된 옛 공시로 덮지 않게).
+function _kwwVsKind(items) {
+  try {
+    let navs = null;
+    const fixer = _rateFixer('kiwoom'), log = [];
+    _kindRounds('kiwoom').forEach(k => {
+      const key = Number(k.record.slice(5, 7)) + '-' + Number(k.record.slice(8, 10));
+      const cur = items.filter(it => { const b = _mdOfSched((it.sched || {})['기준일']); return b && b.m + '-' + b.d === key; });
+      if (!cur.length || cur.length < k.items.length / 2) return;   // 키움이 아직 다 안 올린 회차는 다른 길(_kindFill·_kindSide)이 본다
+      k.items.forEach(x => {
+        const it = cur.find(y => y.ticker === x.ticker);
+        if (!it) {
+          const add = Object.assign({}, cur[0], { name: x.name, ticker: x.ticker, amount: x.amount, rate: fixer.rate(x, k.record, k.pay), sched: Object.assign({}, cur[0].sched) });
+          delete add.prevAmount;
+          items.splice(items.indexOf(cur[cur.length - 1]) + 1, 0, add);
+          log.push(x.ticker + ' 빠짐 → ' + x.amount);
+        } else if (Number(it.amount) !== Number(x.amount) && it.rate) {
+          if (!navs) navs = getNavMap().navs || {};
+          const nav = navs[x.ticker], off = a => Math.abs(a / nav * 100 - it.rate);
+          if (!nav || off(x.amount) >= off(it.amount)) return;
+          log.push(x.ticker + ' ' + it.amount + ' → ' + x.amount);
+          it.amount = x.amount;
+        }
+      });
+    });
+    fixer.save();
+    if (log.length) console.log('KIWOOM 자료를 거래소 공시로 바로잡음: ' + log.join(', '));
+  } catch (e) { console.log('KIWOOM 공시 대조 실패: ' + e); }
+  return items;
 }
 
 // ── 투명 PNG → 흰 바탕 회색조 BMP ── Vision 은 투명 칸을 검정으로 본다(검은 글씨가 사라짐, 2026-11-26 KIWOOM 종목표).

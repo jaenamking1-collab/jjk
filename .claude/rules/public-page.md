@@ -60,3 +60,4 @@ paths:
 - **KODEX 는 분배 변경 안내를 분배금 분류가 아닌 전체 목록에만 올린다**(2026-12-28, 12/24 지급일 변경 글) → `_kodexAddChanges`. 시험 `node tools/test_kodex_notice.js`.
 - **공지 감지는 새 글이 뜬 운용사부터 읽는다**(2026-12-28, `_newNoticeFirst`). 고정 순서면 6분 한도에 잘릴 때 SOL·HANARO·KIWOOM 이 늘 빠진다. 시험 `node tools/test_notice_order.js`.
 - **공시에 없는 분배율은 NAV 로 계산하고, 지급일이 지나면 마지막 값에 고정한다**(2026-12-29 사용자 결정, `_rateFixer`, 스크립트 속성 `rateFix_<운용사>`). 새로 NAV 로 분배율을 만들 땐 직접 나누지 말고 이것을 쓴다. 시험 `node tools/test_kind_fill.js` ⑪.
+- **KIWOOM '분배금 정보' 자료는 키움이 틀리게 올릴 때가 있다**(2026-12-30 물가채KIS 1,273원→127원, 200선물인버스2X 빠짐. 공지 그림에서 이 자료로 넘어간 아침부터 9시간 나감) → `_kwwVsKind` 가 거래소 공시와 맞춘다. 출처(`_source`)가 바뀐 날은 바뀌기 전 회차와 종목 수·금액을 견준다. 시험 `node tools/test_kiwoom_ocr.js`.
