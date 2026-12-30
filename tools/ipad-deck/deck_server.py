@@ -523,7 +523,7 @@ def fetch_gpt():
 # 사이트: 크롬 창 제목이 그 사이트면 그 탭만 닫는다(Ctrl+W).
 CLOSE_APP = {   # 버튼 → (프로세스 이름들, 창 제목에 들어갈 말 — 없으면 None)
     "chrome": (("chrome.exe",), None),
-    "kakao": (("kakaotalk.exe",), None),
+    "kakao": (("kakaotalk.exe", "kakaotalkui.exe"), None),   # 새 카톡은 KakaoTalkUI.exe
     "claude": (("claude.exe",), None),
     "gpt": (("chatgpt.exe", "codex.exe"), None),
     "calc": (("applicationframehost.exe", "calculatorapp.exe"), ("계산기", "Calculator")),
