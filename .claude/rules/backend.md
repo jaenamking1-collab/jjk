@@ -65,6 +65,7 @@ Writes (`apiPost`): `addAccount` / `updateAccount` / `deleteAccount`, `addHoldin
 
 ### 보유 종목 위험 알림 = 순자산 (2026-12-28)
 - 괴리율 알림은 없앴다(시차 때문에 늘 울리고 상장폐지와 무관). `checkRiskAlerts` 가 매일 19시에 순자산 200억·50억 밑, 상장 ETF 목록에서 사라짐만 알린다. 점검 `maint _diagRisk`, 시험 `node tools/test_risk_alert.js`.
+- ⛔ **'내렸다/올랐다' 알림은 직전 확인값이 아니라 마지막으로 알린 값과 비교한다**(2026-12-31). 한 업체 값이 잠깐 빠졌다 돌아오면 같은 가격이 또 '내림'으로 나간다 — 숙소 알림 `_hotelJudge`, 노치 `workers/notch-hotel` 의 `apply`. 흐름은 maint `_diagHotel`.
 - 리츠·주식 공시(유상증자·전환사채·상장폐지 등)는 클라우드 예약 작업 '보유 종목 중요 공시 알림'(`trig_01RNDLx2DshVcXgPBgfKQSs3`, 평일 19:47)이 PlayMCP opendart 로 본다. 볼 종목·제목 기준은 그 예약의 지시문에만 있다(공개 저장소에 종목을 적지 않는다). **해당 공시나 조회 실패가 있을 때만** 알린다(사용자 2026-12-28). ⛔ 구글 서버에서 OpenDART 는 안 열린다(`Address unavailable`) — 서버로 되돌리지 않는다.
 - ⛔ 세션에서 만든 예약에는 커넥터가 저장되지 않는다(`connectors` 를 적어도 빠짐, 2026-12-28 시험 실행으로 확인). 커넥터가 필요한 예약은 사용자가 예약 편집 화면에서 붙여야 한다. 또 `fire_trigger` 의 추가 문구는 본 지시가 끝난 뒤 따로 전달돼, 시험 조건을 거기 적으면 본 지시가 먼저 그대로 돈다.
 - ETF 아닌 종목을 새로 사면 `checkRiskAlerts` 가 '공시 볼 종목에 추가 필요'를 한 번 알린다(`RISK_STOCKS` 에 아는 종목 기록). 그때 예약 지시문에 고유번호를 더한다. 분배금 감소는 알리지 않는다(사용자 결정 2026-08-08).
