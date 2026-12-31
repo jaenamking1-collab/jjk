@@ -16,6 +16,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from pathlib import Path
@@ -520,8 +521,8 @@ def fetch_gpt():
             "wk": round(s.get("used_percent") or 0), "wkReset": int(s.get("reset_at") or 0) * 1000}
 
 
-# ── 같은 버튼을 다시 누르면 닫기 ──
-# 지금 맨 앞에 떠 있는 창이 그 버튼으로 연 것이면 닫는다(맨 앞일 때만 — 뒤에 깔린 창은 건드리지 않는다).
+# ── 누르면 맨 앞으로, 맨 앞에 있을 때 다시 누르면 닫기 ──
+# 다른 창에 가려져 있으면 닫지 않고 앞으로 꺼낸다(2026-12-31 사용자: "최상단으로 나와야지 달력처럼").
 # 앱: 창에 '닫기'(WM_CLOSE)를 보낸다 = 오른쪽 위 X 를 누른 것과 같다(저장 안 한 게 있으면 앱이 묻는다).
 # 사이트: 크롬 창 제목이 그 사이트면 그 탭만 닫는다(Ctrl+W).
 CLOSE_APP = {   # 버튼 → (프로세스 이름들, 창 제목에 들어갈 말 — 없으면 None)
@@ -539,6 +540,14 @@ CLOSE_SITE = {  # 버튼 → 크롬 창 제목(=보고 있는 탭 제목)에 들
     "therich": ("더리치", "The Rich", "TheRich"), "asset": ("Google 스프레드시트", "Google Sheets"),
     "portfolio": ("포트폴리오 관리",), "notice": ("ETF 분배금 공지",),
 }
+# 닫기는 없고 앞으로만 꺼내는 버튼
+FRONT_ONLY = {
+    "hwp": (("hwp.exe",), None), "hcell": (("hcell.exe",), None), "hshow": (("hshow.exe",), None),
+    "notepad": (("notepad.exe",), None), "taskmgr": (("taskmgr.exe",), None),
+    "downloads": (("explorer.exe",), ("다운로드", "Downloads")), "recycle": (("explorer.exe",), ("휴지통", "Recycle Bin")),
+    "settings": (("applicationframehost.exe",), ("설정", "Settings")),
+}
+SINGLE = ("kakao", "claude", "gpt", "steam", "epic", "settings", "taskmgr")   # 창이 하나뿐 — 떠 있으면 새 창을 안 기다린다
 U32 = user32
 
 
@@ -586,6 +595,7 @@ def app_windows(bid, spec=None):
         except Exception:
             return True
         if proc in procs and (not words or any(k in buf.value for k in words)) \
+                and (U32.IsIconic(h) or min(rect_of(h)[2] - rect_of(h)[0], rect_of(h)[3] - rect_of(h)[1]) > 100) \
                 and (proc != "explorer.exe" or cls.value == "CabinetWClass"):  # 탐색기는 폴더 창만(바탕화면·작업표시줄 제외)
             out.append(h)
         return True
@@ -593,25 +603,17 @@ def app_windows(bid, spec=None):
     return out
 
 
-def remember_new(bid, before):
-    """누른 뒤 5초 안에 새로 보인 창을 그 버튼 것으로 기억한다."""
-    for _ in range(10):
-        time.sleep(0.5)
-        new = [h for h in app_windows(bid) if h not in before]
-        if new:
-            OPENED[bid] = new
-            return
-
-
 def front_spec(bid):
-    """학교 버튼 → (프로세스 이름들, 창 제목에 들어갈 말). 실행 파일과 창 주인이 다르면 목록의 front 로 적는다."""
+    """버튼 → (프로세스 이름들, 창 제목에 들어갈 말). 학교에서 실행 파일과 창 주인이 다르면 목록의 front 로 적는다."""
     b = next((x for x in (SITE or {}).get("apps", []) if x["id"] == bid), None)
-    if not b or bid == "capture":
+    if bid == "capture":
         return None
+    if not b or not ("run" in b or "front" in b or "exe" in b):      # 집 버튼과 학교의 기본 버튼
+        if bid in CLOSE_SITE:
+            return ("chrome.exe",), CLOSE_SITE[bid]
+        return CLOSE_APP.get(bid) or FRONT_ONLY.get(bid)
     if "front" in b:
         return tuple(b["front"]["proc"]), b["front"].get("title")
-    if bid in CLOSE_APP and "run" not in b:
-        return CLOSE_APP[bid]
     run = b.get("run") or b.get("exe") or ""
     exe = run[0] if isinstance(run, list) else run
     if exe.lower().endswith(".exe"):
@@ -619,30 +621,206 @@ def front_spec(bid):
     return (("explorer.exe",), (Path(year_path(run)).name,)) if run and "." not in Path(run).name else None
 
 
-def bring(bid, spec, before):
-    """누른 뒤 8초 동안 지켜보다 새로 뜬 창을 앞으로. 2초 안에 없으면(이미 켜진 프로그램) 있던 창을 먼저 꺼낸다."""
-    t0, raised = time.time(), False
-    while time.time() - t0 < 8:
-        time.sleep(0.3)
-        now = app_windows(bid, spec)
-        new = [h for h in now if h not in before]
-        if new or (now and not raised and time.time() - t0 > 2):
-            h, raised = (new or now)[0], True
-            for _ in range(3):
-                if U32.GetForegroundWindow() == h:
-                    break
-                to_front(h)
-            print(time.strftime("%H:%M:%S"), "앞으로:", bid, "새 창" if new else "있던 창", "됨" if U32.GetForegroundWindow() == h else "안 됨")
-            if new:
-                return
+def bring(bid, spec, before, spot):
+    """누른 뒤 지켜보다 새로 뜬 창을 마지막 자리(spot)에 놓고 앞으로. 새 창이 없으면(이미 켜진 프로그램) 있던 창을 꺼낸다.
+    새 창이 뜨면 3초 더 본다 — 시작 그림 뒤에 진짜 창이 뜨는 프로그램, 뜬 뒤 스스로 자리를 옮기는 프로그램."""
+    t0, end, done, fixed = time.time(), 25, [], False
+    while time.time() - t0 < end:
+        time.sleep(0.2)
+        now, t = app_windows(bid, spec), time.time() - t0
+        new = [h for h in now if h not in before and h not in done]
+        if new:
+            place(new[0], spot)
+            show(bid, new[0], "새 창")
+            done += new
+            end = t + 3
+            if bid in CLOSE_APP:
+                OPENED[bid] = [h for h in done if U32.IsWindow(h)]
+        elif done and not fixed and t > end - 1.8:
+            fixed = True
+            if U32.IsWindow(done[-1]) and U32.IsWindowVisible(done[-1]):
+                place(done[-1], spot)
+        elif now and not done and end == 25 and (bid in SINGLE or t > 2):
+            show(bid, next((h for h in now if title_of(h) in ("카카오톡", "KakaoTalk")), now[0]), "있던 창")
+            end = 8
+
+
+def show(bid, h, what):
+    to_front(h)
+    print(time.strftime("%H:%M:%S"), "앞으로:", bid, what, "안 됨" if covered(h) else "됨")
 
 
 def to_front(h):
-    press(0x12)                      # Alt 를 한 번 눌러 두면 뒤에서도 창을 앞으로 올릴 수 있다(윈도우 규칙)
+    calendar_down(h)
     if U32.IsIconic(h):
         U32.ShowWindow(h, 9)         # 최소화돼 있을 때만 되살림(최대화한 창이 줄어들지 않게)
-    U32.SetForegroundWindow(h)
-    time.sleep(0.25)
+    if not W.GetWindowLongW(h, -20) & 8:
+        for after in (-1, -2):       # '항상 위'로 올렸다가 바로 푼다 → 맨 앞에 남는다
+            W.SetWindowPos(h, after, 0, 0, 0, 0, 0x13)
+    for _ in range(3):
+        U32.SetForegroundWindow(h)
+        time.sleep(0.1)
+        if U32.GetForegroundWindow() == h:
+            return
+        press(0x12)                  # Alt 를 한 번 눌러 두면 뒤에서도 앞으로 올릴 수 있다(윈도우 규칙)
+
+
+def calendar_down(h):
+    """달력 버튼으로 맨 위에 올려 둔 달력이 이 창을 가리면 바탕화면으로 돌려보낸다(달력은 '항상 위'라 안 그러면 못 이긴다)."""
+    mine = rect_of(h)
+    up = [c for c in app_windows("deskcal", (("바탕화면 달력.exe",), None)) if W.GetWindowLongW(c, -20) & 8 and overlap(rect_of(c), mine)]
+    if up and "deskcal" in ACTIONS:
+        ACTIONS["deskcal"]()
+        for _ in range(15):
+            time.sleep(0.1)
+            if not W.GetWindowLongW(up[0], -20) & 8:
+                return
+
+
+# ── 창 자리 기억 ── 모니터가 여러 개일 때 마지막에 있던 모니터·자리로 연다(2026-12-31 사용자).
+# 맨 앞 창을 1초마다 보고, 버튼에 있는 프로그램이면 자리를 적어 둔다 → 손으로 옮긴 자리도 그대로 기억된다.
+class PLACEMENT(ctypes.Structure):
+    _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                ("min", wintypes.POINT), ("max", wintypes.POINT), ("normal", wintypes.RECT)]
+
+
+class MONITOR(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("full", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+
+W = ctypes.WinDLL("user32")      # 자리 옮기기용 — 다른 코드와 인자 형식이 섞이지 않게 따로 연다
+W.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+W.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+W.GetWindowPlacement.argtypes = [wintypes.HWND, ctypes.POINTER(PLACEMENT)]
+W.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+W.GetWindow.argtypes, W.GetWindow.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+W.MonitorFromRect.argtypes, W.MonitorFromRect.restype = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD], wintypes.HANDLE
+W.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITOR)]
+POS_FILE = Path.home() / ".ipad_deck_pos.json"
+try:
+    POS = json.loads(POS_FILE.read_text(encoding="utf-8"))
+except Exception:
+    POS = {}
+
+
+def box(r):
+    return [r.left, r.top, r.right, r.bottom]
+
+
+def rect_of(h):
+    r = wintypes.RECT()
+    W.GetWindowRect(h, ctypes.byref(r))
+    return box(r)
+
+
+def overlap(a, b):
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def monitor_at(r):
+    """이 자리가 걸친 모니터의 (전체, 작업 표시줄 뺀 곳). 어느 모니터에도 없으면 None."""
+    m = W.MonitorFromRect(ctypes.byref(wintypes.RECT(*r)), 0)
+    if not m:
+        return None
+    i = MONITOR(cbSize=ctypes.sizeof(MONITOR))
+    W.GetMonitorInfoW(m, ctypes.byref(i))
+    return box(i.full), box(i.work)
+
+
+def title_of(h):
+    buf = ctypes.create_unicode_buffer(256)
+    U32.GetWindowTextW(h, buf, 256)
+    return buf.value
+
+
+def cloaked(h):
+    """다른 가상 데스크톱에 있거나 숨은 스토어 앱 창"""
+    v = ctypes.c_int()
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(h), 14, ctypes.byref(v), 4)
+    return bool(v.value)
+
+
+def covered(h):
+    """최소화됐거나 앞에 있는 다른 프로그램 창이 3분의 1 넘게 가리고 있나"""
+    if U32.IsIconic(h) or cloaked(h):
+        return True
+    mine = rect_of(h)
+    size = overlap(mine, mine)
+    c = W.GetWindow(h, 3)            # 3 = 바로 앞 창
+    while c:
+        if U32.IsWindowVisible(c) and U32.GetWindowTextLengthW(c) and not W.GetWindowLongW(c, -20) & 0x080000A0 \
+                and not U32.IsIconic(c) and overlap(rect_of(c), mine) * 3 > size and not cloaked(c):
+            return True              # 0x080000A0 = 노치·오버레이처럼 클릭을 안 받는 창은 가리는 것으로 안 친다
+        c = W.GetWindow(c, 3)
+    return False
+
+
+def spot_of(h):
+    """창의 지금 자리 {r: 보통 크기일 때 자리, max: 최대화, mon: 모니터}. 기억할 만한 상태가 아니면 None."""
+    r = rect_of(h)
+    if U32.IsIconic(h) or r[2] - r[0] < 250 or r[3] - r[1] < 200:
+        return None
+    m = monitor_at(r)
+    if not m:
+        return None
+    big = bool(U32.IsZoomed(h))
+    if big:
+        p = PLACEMENT(length=ctypes.sizeof(PLACEMENT))
+        W.GetWindowPlacement(h, ctypes.byref(p))
+        r = box(p.normal)
+    elif r[0] <= m[0][0] and r[1] <= m[0][1] and r[2] >= m[0][2] and r[3] >= m[0][3]:
+        return None                  # 전체 화면(동영상 등)은 자리로 안 친다
+    return {"r": r, "max": big, "mon": m[0]}
+
+
+def place(h, spot):
+    """기억한 자리로 옮긴다. 그 모니터가 지금 없으면 프로그램이 연 자리에 둔다."""
+    now = spot_of(h)
+    if not spot or not now or now == spot or (now["max"] and spot["max"] and now["mon"] == spot["mon"]):
+        return
+    m = monitor_at(spot["mon"])
+    if not m or m[0] != spot["mon"]:
+        return
+    r, (l, t, rr, b) = spot["r"], m[1]
+    if spot["max"] and (monitor_at(r) or [None])[0] != spot["mon"]:     # 최대화한 채 모니터를 옮긴 창
+        r = [l + (rr - l) // 8, t + (b - t) // 8, rr - (rr - l) // 8, b - (b - t) // 8]
+    if now["max"]:
+        U32.ShowWindow(h, 9)
+    W.SetWindowPos(h, None, r[0], r[1], r[2] - r[0], r[3] - r[1], 0x14)
+    if spot["max"]:
+        U32.ShowWindow(h, 3)
+
+
+def pos_key(bid):
+    return "chrome" if bid in CLOSE_SITE else bid     # 사이트는 크롬 창 안의 탭이라 크롬 자리를 같이 쓴다
+
+
+def button_of(h):
+    """이 창이 어느 버튼의 프로그램인가. 제목까지 맞는 버튼이 먼저."""
+    ids = [b["id"] for b in (SITE or {}).get("apps", [])] + list(CLOSE_APP) + list(FRONT_ONLY)
+    specs = [(i, front_spec(i)) for i in dict.fromkeys(ids)]
+    for i, sp in sorted((x for x in specs if x[1]), key=lambda x: not x[1][1]):
+        if h in app_windows(i, sp):
+            return pos_key(i)
+    return None
+
+
+def place_loop():
+    last = seen = None
+    while True:
+        time.sleep(1)
+        try:
+            h = U32.GetForegroundWindow()
+            now = (h, spot_of(h)) if h else None
+            if now and now[1] and now == last and now != seen:     # 1초 넘게 그대로일 때만(끌고 있는 중은 뺀다)
+                seen = now
+                bid = button_of(h)
+                if bid and POS.get(bid) != now[1]:
+                    POS[bid] = now[1]
+                    POS_FILE.write_text(json.dumps(POS), encoding="utf-8")
+            last = now
+        except Exception as e:
+            print("자리 기억 실패:", e)
 
 
 def chrome_site_window(bid):
@@ -670,18 +848,27 @@ def chrome_site_window(bid):
     return out[0] if out else None
 
 
-def try_close(bid):
+def toggle(bid):
+    """이미 떠 있는 창 처리: 맨 앞에 보이면 닫고 "closed", 가려져 있으면 앞으로 꺼내고 "front". 할 게 없으면 None(새로 연다)."""
     if bid in CLOSE_SITE:
         h = chrome_site_window(bid)
         if not h:
-            return False
+            return None
+        if covered(h):
+            to_front(h)
+            return "front"
         if U32.GetForegroundWindow() != h:
             to_front(h)
-        press(0x11, 0x57)                            # Ctrl+W = 그 탭만 닫기
-        return True
+        if U32.GetForegroundWindow() == h:           # 다른 창의 탭을 닫지 않게
+            press(0x11, 0x57)                        # Ctrl+W = 그 탭만 닫기
+        return "closed"
     if bid not in CLOSE_APP:
-        return False
-    mine = [h for h in OPENED.pop(bid, []) if U32.IsWindow(h) and U32.IsWindowVisible(h)]
+        return None
+    mine = [h for h in OPENED.get(bid, []) if U32.IsWindow(h) and U32.IsWindowVisible(h)]
+    if mine and all(covered(h) for h in mine):
+        to_front(mine[-1])
+        return "front"
+    OPENED.pop(bid, None)
     if not mine:                                     # 버튼판이 연 창이 없으면: 맨 앞에 떠 있는 그 앱 창
         f = U32.GetForegroundWindow()
         mine = [f] if f in app_windows(bid) else []
@@ -689,7 +876,21 @@ def try_close(bid):
         mine = [h for h in mine if not any(chrome_site_window(k) == h for k in CLOSE_SITE)]
     for h in mine:
         U32.PostMessageW(h, 0x0010, 0, 0)            # WM_CLOSE = 창의 X 버튼
-    return bool(mine)
+    return "closed" if mine else None
+
+
+def run_button(bid):
+    did = toggle(bid)
+    if did:
+        print(time.strftime("%H:%M:%S"), "닫음:" if did == "closed" else "앞으로 꺼냄:", bid)
+        return did
+    spec = front_spec(bid)
+    seen, spot = app_windows(bid, spec) if spec else None, POS.get(pos_key(bid))
+    ACTIONS[bid]()
+    if spec:
+        threading.Thread(target=bring, args=(bid, spec, seen, spot), daemon=True).start()
+    print(time.strftime("%H:%M:%S"), "눌림:", bid)
+    return "run"
 
 
 # ── 자산 탭(15분마다, 07~24시) ── 백엔드 getDeck(버튼판 전용 열쇠, ~/.ipad_deck.json 'assetKey')으로 원자료를 받아
@@ -1054,27 +1255,15 @@ class H(BaseHTTPRequestHandler):
                 "ver": int(os.path.getmtime(Path(__file__).with_name("deck.html"))),
                 "market": DATA["market"], "marketAt": DATA["marketAt"], "weather": DATA["weather"], "night": DATA["night"]})
         if u.path == "/api/run":
-            f = ACTIONS.get(q.get("id", ""))
-            if not f:
+            bid = q.get("id", "")
+            if bid not in ACTIONS:
                 return self.send(400, {"err": "없는 버튼"})
             try:
-                if try_close(q.get("id", "")):
-                    print(time.strftime("%H:%M:%S"), "닫음:", q.get("id"))
-                    return self.send(200, {"ok": 1, "closed": 1, "awake": AWAKE["on"]})
-                bid = q.get("id", "")
-                before = app_windows(bid) if bid in CLOSE_APP else None
-                spec = front_spec(bid)
-                seen = app_windows(bid, spec) if spec else None
-                f()
-                if spec:
-                    threading.Thread(target=bring, args=(bid, spec, seen), daemon=True).start()
-                if before is not None:
-                    threading.Thread(target=remember_new, args=(bid, before), daemon=True).start()
+                did = run_button(bid)
             except Exception as e:
-                print("실패:", q.get("id"), e)
+                print("실패:", bid, e)
                 return self.send(500, {"err": str(e)})
-            print(time.strftime("%H:%M:%S"), "눌림:", q.get("id"))
-            return self.send(200, {"ok": 1, "awake": AWAKE["on"]})
+            return self.send(200, {"ok": 1, "did": did, "awake": AWAKE["on"]})
         if u.path == "/api/media":
             m = MEDIA.get(q.get("id", ""))
             if not m:
@@ -1112,6 +1301,7 @@ def lan_ip():
 if __name__ == "__main__":
     if sys.stdout is None:   # PC 켤 때 창 없이(pythonw) 뜨면 출력할 곳이 없다 → 기록 파일로
         sys.stdout = sys.stderr = open(Path.home() / ".ipad_deck.log", "a", encoding="utf-8", buffering=1)
+    user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))   # 모니터마다 배율이 달라도 창 자리를 실제 점으로 잰다
     psutil.cpu_percent()
     net_speed()
     try:
@@ -1131,6 +1321,7 @@ if __name__ == "__main__":
     else:
         threading.Thread(target=asset_loop, daemon=True).start()
         threading.Thread(target=battery_loop, daemon=True).start()
+    threading.Thread(target=place_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     print("=" * 46)
     print(" 아이패드 버튼판이 켜졌습니다")
