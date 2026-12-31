@@ -621,16 +621,23 @@ def front_spec(bid):
     return (("explorer.exe",), (Path(year_path(run)).name,)) if run and "." not in Path(run).name else None
 
 
-def bring(bid, spec, before, spot):
+def shown(bid, spec):
+    """누르기 전에 있던 창. 설정·계산기는 닫아도 숨은 창으로 남았다가 다시 쓰이므로 없는 것으로 친다."""
+    return [h for h in app_windows(bid, spec) if not ("applicationframehost.exe" in spec[0] and cloaked(h))]
+
+
+def bring(bid, spec, before, spot, olds=()):
     """누른 뒤 지켜보다 새로 뜬 창을 마지막 자리(spot)에 놓고 앞으로. 새 창이 없으면(이미 켜진 프로그램) 있던 창을 꺼낸다.
     새 창이 뜨면 3초 더 본다 — 시작 그림 뒤에 진짜 창이 뜨는 프로그램, 뜬 뒤 스스로 자리를 옮기는 프로그램."""
     t0, end, done, fixed = time.time(), 25, [], False
     while time.time() - t0 < end:
         time.sleep(0.2)
-        now, t = app_windows(bid, spec), time.time() - t0
+        t = time.time() - t0
+        now = [h for h in app_windows(bid, spec) if h in before or not cloaked(h)]   # 계산기·설정은 켤 때 숨은 임시 창이 먼저 생긴다
         new = [h for h in now if h not in before and h not in done]
         if new:
-            place(new[0], spot)
+            if new[0] not in olds:           # 사이트가 떠 있던 크롬 창의 새 탭으로 열리면 그 창은 옮기지 않는다
+                place(new[0], spot)
             show(bid, new[0], "새 창")
             done += new
             end = t + 3
@@ -638,7 +645,7 @@ def bring(bid, spec, before, spot):
                 OPENED[bid] = [h for h in done if U32.IsWindow(h)]
         elif done and not fixed and t > end - 1.8:
             fixed = True
-            if U32.IsWindow(done[-1]) and U32.IsWindowVisible(done[-1]):
+            if done[-1] not in olds and U32.IsWindow(done[-1]) and U32.IsWindowVisible(done[-1]):
                 place(done[-1], spot)
         elif now and not done and end == 25 and (bid in SINGLE or t > 2):
             show(bid, next((h for h in now if title_of(h) in ("카카오톡", "KakaoTalk")), now[0]), "있던 창")
@@ -885,10 +892,11 @@ def run_button(bid):
         print(time.strftime("%H:%M:%S"), "닫음:" if did == "closed" else "앞으로 꺼냄:", bid)
         return did
     spec = front_spec(bid)
-    seen, spot = app_windows(bid, spec) if spec else None, POS.get(pos_key(bid))
+    seen, spot = shown(bid, spec) if spec else None, POS.get(pos_key(bid))
+    olds = shown(bid, (spec[0], None)) if spec else None        # 제목과 상관없이 이미 있던 창
     ACTIONS[bid]()
     if spec:
-        threading.Thread(target=bring, args=(bid, spec, seen, spot), daemon=True).start()
+        threading.Thread(target=bring, args=(bid, spec, seen, spot, olds), daemon=True).start()
     print(time.strftime("%H:%M:%S"), "눌림:", bid)
     return "run"
 
