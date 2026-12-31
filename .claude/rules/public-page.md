@@ -61,3 +61,5 @@ paths:
 - **공지 감지는 새 글이 뜬 운용사부터 읽는다**(2026-12-28, `_newNoticeFirst`). 고정 순서면 6분 한도에 잘릴 때 SOL·HANARO·KIWOOM 이 늘 빠진다. 시험 `node tools/test_notice_order.js`.
 - **공시에 없는 분배율은 NAV 로 계산하고, 지급일이 지나면 마지막 값에 고정한다**(2026-12-29 사용자 결정, `_rateFixer`, 스크립트 속성 `rateFix_<운용사>`). 새로 NAV 로 분배율을 만들 땐 직접 나누지 말고 이것을 쓴다. 시험 `node tools/test_kind_fill.js` ⑪.
 - **KIWOOM '분배금 정보' 자료는 키움이 틀리게 올릴 때가 있다**(2026-12-30 물가채KIS 1,273원→127원, 200선물인버스2X 빠짐. 공지 그림에서 이 자료로 넘어간 아침부터 9시간 나감) → `_kwwVsKind` 가 거래소 공시와 맞춘다. 출처(`_source`)가 바뀐 날은 바뀌기 전 회차와 종목 수·금액을 견준다. 시험 `node tools/test_kiwoom_ocr.js`.
+- **운용사 사이트가 멈추면 뉴스로 덮지 않고 저장분을 쓴다**(2027-01-01 삼성자산운용 502 → 일정 없는 뉴스 줄이 섞여 KODEX 12월 월말 지급 칸이 빔). KODEX·ACE·RISE·PLUS 는 `_savedOverNews`, 뉴스에 더 새 회차가 있을 때만 뉴스. 지난 회차는 분배캐시의 '줄'이 아니라 '회차'로 센다(PLUS 12월 말 줄이 3개 겹쳐 11월 월중이 밀려남). 지난달 표가 비면 `maint _diagDistRows` 부터. 시험 `node tools/test_dist_keep.js`.
+- **smoke-public 의 '성공'만 보지 않는다**: 이미 알린 문제면 이상이 남아 있어도 성공으로 끝난다. 로그의 `OK` 줄과 이슈가 닫혔는지를 본다(2027-01-01).
