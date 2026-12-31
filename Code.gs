@@ -81,7 +81,7 @@ const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText', '_diagGoogleKey',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagDistRows', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
 ];
 
 function runMaint(name, arg) {
@@ -1602,6 +1602,8 @@ function getDistribution(source, force) {
       if (!result || !result.items || !result.items.length) {
         const kErr = result && result.error;
         const all = fetchDist_smarttoday(force);
+        const kept = _savedOverNews('kodex', kErr, all[source]);
+        if (kept) { cache.put(cacheKey, JSON.stringify(kept), 600); return kept; }
         result = all[source] || { items: [], error: 'KODEX 양쪽 실패' };
         _stageFb('kodex', kErr, result, '뉴스');
       } else {
@@ -1647,6 +1649,8 @@ function getDistribution(source, force) {
       if (!result || !result.items || !result.items.length) {
         const aErr = result && result.error;
         const all = fetchDist_smarttoday(force);
+        const kept = _savedOverNews('ace', aErr, all[source]);
+        if (kept) { cache.put(cacheKey, JSON.stringify(kept), 600); return kept; }
         result = all[source] || { items: [], error: 'ACE 양쪽 실패' };
         _stageFb('ace', aErr, result, '뉴스');
       }
@@ -1657,6 +1661,8 @@ function getDistribution(source, force) {
       if (!result || !result.items || !result.items.length) {
         const rErr = result && result.error;
         const all = fetchDist_smarttoday(force);
+        const kept = _savedOverNews('rise', rErr, all[source]);
+        if (kept) { cache.put(cacheKey, JSON.stringify(kept), 600); return kept; }
         result = all[source] || { items: [], error: 'RISE 양쪽 실패' };
         _stageFb('rise', rErr, result, '뉴스');
       }
@@ -1667,6 +1673,8 @@ function getDistribution(source, force) {
       if (!result || !result.items || !result.items.length) {
         const plusErr = (result && result.error) || 'PLUS 자사 파서 empty';
         const all = fetchDist_smarttoday(force);
+        const kept = _savedOverNews('plus', plusErr, all[source]);
+        if (kept) { cache.put(cacheKey, JSON.stringify(kept), 600); return kept; }
         result = all[source] || { items: [], error: 'PLUS 양쪽 실패' };
         _stageFb('plus', plusErr, result, '뉴스');
         result._plusErr = plusErr; // 자사(OCR) 파서 실패 사유 보존 → API 응답으로 진단
@@ -1853,8 +1861,10 @@ function _dropJunkItems(items) {
 //   ③ 같은 기준일인데 분배락일만 빈 줄 이 남았다.
 // ① 같은 종목·회차·공시일이면 OCR 실측 > 칸이 더 찬 줄 하나만, ② 코드 있는 같은 이름이 있으면 이름뿐인 줄 버림,
 // ③ 같은 회차·기준일 줄의 분배락일로 채운다.
+// 이름 비교(nm)는 빈칸을 빼고 '&amp;' 를 '&' 로. 뉴스 기사 이름이 'KODEX 미국S&amp;P500…' 로 와서 같은 종목인 줄 모르고
+// 일정 없는 줄이 섞여 KODEX 12월 월말 지급 칸이 비었다(2027-01-01).
 function _tidyRound(items) {
-  const nm = x => String(x || '').replace(/\s+/g, '');
+  const nm = x => String(x || '').replace(/&amp;/g, '&').replace(/\s+/g, '');
   const F = ['공시일', '기준일', '분배락일', '지급일'];
   const score = it => (it.sched && it.sched._ocr ? 10 : 0) + F.filter(k => it.sched && it.sched[k]).length;
   const coded = new Set((items || []).filter(it => it.ticker).map(it => nm(it.name)));
@@ -1893,7 +1903,7 @@ function attachDistHistory(source, payload, rows) {
     // 뉴스(스마트투데이) 대체 행은 종목코드·분배락·기준일이 없다. 자사 공지에서 읽은 같은 이름 종목이 있으면 버린다.
     // 2026-10-14: ACE 가 아침 한 번 사이트 실패 → 뉴스 4행이 정상 4행 앞에 섞여, 운용사별 일정·달력의 10월 월중이
     // 분배락·기준 '·'로 비었다(공개 페이지, 사용자 지적). 남는 뉴스 일정의 빈 칸도 같은 회차 정상 행으로 채운다.
-    const nm = x => String(x || '').replace(/\s+/g, '');
+    const nm = x => String(x || '').replace(/&amp;/g, '&').replace(/\s+/g, '');
     const withCode = base.items.filter(it => it.ticker);
     const named = new Set(withCode.map(it => nm(it.name)));
     base.items = base.items.filter(it => it.ticker || !named.has(nm(it.name)));
@@ -1909,6 +1919,9 @@ function attachDistHistory(source, payload, rows) {
     }
     if (!hist.length) return base;
     hist.sort((a, b) => b.rank - a.rank);
+    // 저장 '줄'이 아니라 '회차'로 센다 — 같은 회차 줄이 겹쳐 있으면 그만큼 앞 회차가 밀려난다
+    // (2027-01-01 PLUS 11월 월중 5종목이 시트엔 있는데 지난달 표에서 빠졌다).
+    const topCycles = n => { const rs = [...new Set(hist.map(h => h.rank))].slice(0, n); return hist.filter(h => rs.includes(h.rank)); };
     const out = base;
     const keyOf = (it, sched) => (it.ticker || it.name) + '|' + (it.cycle || '') + '|' + ((sched || {})['기준일'] || '');
     const seen = new Set(out.items.map(it => keyOf(it, it.sched)));
@@ -1921,7 +1934,7 @@ function attachDistHistory(source, payload, rows) {
     // (2026-11-01·12-01 '지난달 KODEX 10월 월중 빠짐'). 1~5일은 4회차(두 달치)를 붙인다.
     const keepN = parseInt(Utilities.formatDate(new Date(), 'Asia/Seoul', 'd'), 10) <= 5 ? 4 : 2;
     const histItems = [];
-    hist.slice(0, keepN).forEach(h => {
+    topCycles(keepN).forEach(h => {
       let p; try { p = JSON.parse(h.raw); } catch(e) { return; }
       (p.items || []).forEach(it => {
         const sched = (it.sched && Object.keys(it.sched).length) ? it.sched : (p.schedule || {});
@@ -1937,7 +1950,7 @@ function attachDistHistory(source, payload, rows) {
     // 지난 회차 캐시에 굳은 중복·빈 분배락일 정리 — 같은 회차가 캐시 여러 줄에 나뉘어 있어 **합친 뒤에** 한다(2026-12-16)
     _tidyRound(histItems).forEach(it => out.items.push(it));
     out.items = _dropJunkItems(out.items);   // 옛 회차 캐시에 굳은 쓰레기 행 제거
-    _attachPrevAmount(out, hist.slice(0, 8));
+    _attachPrevAmount(out, topCycles(8));
     return out;
   } catch(e) { return payload; }
 }
@@ -2022,6 +2035,22 @@ function _attachPrevAmount(out, histRows) {
   } catch(e) {}
 }
 // 파싱 결과 마무리: 시트캐시(회차별) 저장 → 이력 병합 → 스크립트캐시 → 반환
+// 운용사 사이트가 멈췄을 때 뉴스로 덮지 않고 저장분을 쓴다. 뉴스에 저장분보다 새 회차가 있으면 null(뉴스를 쓴다).
+// 2027-01-01: 삼성자산운용 사이트 502 → 일정 없는 뉴스 2종목이 KODEX 저장분에 섞였다. TIGER 는 위에서 따로 한다.
+function _savedOverNews(source, siteErr, news) {
+  const sc = readDistCache(source);
+  const p = sc && sc.payload, ord = it => { const d = _mdOfSched(((it && it.sched) || {})['기준일']); return d ? d.m * 31 + d.d : 0; };
+  const mine = ((p && p.items) || []).filter(it => it.ticker && ord(it));
+  if (!mine.length) return null;
+  const later = (a, b) => { const d = (a - b + 372) % 372; return d > 0 && d <= 186; };   // 연말 넘김 포함
+  const top = mine.map(ord).reduce((a, b) => later(b, a) ? b : a);
+  const ns = (news && news.schedule) || {}, nItems = (news && news.items) || [];
+  const newer = nItems.some(it => { const o = ord(it) || ord({ sched: ns }); return o && later(o, top); });
+  if (newer) return null;
+  _stageLog(source, source.toUpperCase() + ' 자사 파서 실패(' + String(siteErr || '0건').slice(0, 80) + ') → 저장분 유지');
+  p.items = p.items.filter(it => it.ticker);
+  return attachDistHistory(source, p);
+}
 function finishDist(source, result, cache, cacheKey) {
   // 쓰레기 행을 캐시 시트에 굳히지 않는다(굳으면 파서를 고쳐도 계속 나온다).
   if (result && result.items && result.items.length) result.items = _dropJunkItems(result.items);
@@ -2156,7 +2185,7 @@ function parseSmartTodayArticle(html) {
   if (tableM) {
     const trs = [...tableM[0].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
       .map(tr => [...tr[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)]
-        .map(c => c[1].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim()));
+        .map(c => c[1].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim()));
     if (trs.length >= 2) {
       const header = trs[0];
       const codeIdx = header.findIndex(h => /종목코드|코드/.test(h));
@@ -9605,6 +9634,16 @@ function _diagIrpPrices() {
 // 운용사 파서를 캐시 없이 한 번 돌려 **회차별 건수와 일정**을 찍는다. 아무것도 쓰지 않는다.
 // 왜: 한 회차만 0건이면 캐시·화면엔 '없음'으로만 보이고 이유가 안 남는다(2026-09-28 PLUS·SOL 9월말).
 // 공개 공지 데이터만 찍는다(개인 정보 없음).
+// 분배캐시 시트에 그 운용사 줄이 회차별로 몇 개, 어떤 기준일이 들어 있나(지난달 표가 빌 때 먼저 본다). 금액은 안 찍는다.
+function _diagDistRows(arg) {
+  const rows = _distCacheSheet().getDataRange().getValues();
+  (arg ? [String(arg)] : DIST_SOURCE_IDS).forEach(s => {
+    const mine = rows.map((r, i) => ({ r, i })).slice(1).filter(x => x.r[0] === s).sort((a, b) => cycleRank(b.r[3]) - cycleRank(a.r[3])).slice(0, 7);
+    console.log(' | ' + s);
+    mine.forEach(x => { const by = {}; try { (JSON.parse(x.r[1]).items || []).forEach(it => { const k = (it.sched || {})['기준일'] || '없음'; by[k] = (by[k] || 0) + 1; }); } catch (e) { by['읽기 실패'] = 1; }
+      console.log(' |   ' + x.r[3] + ' (줄 ' + (x.i + 1) + ') ' + Object.keys(by).map(k => k + '×' + by[k]).join(' ')); });
+  });
+}
 function _diagDist(source) {
   const r = globalThis['fetchDist_' + (source || 'plus')]() || {};
   const by = {};
