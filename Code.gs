@@ -81,7 +81,7 @@ const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText', '_diagGoogleKey',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
 ];
 
 function runMaint(name, arg) {
@@ -5245,7 +5245,8 @@ function _sendTelegram(text, link) {
 // ── 노치 숙소 가격 → 텔레그램 (2026-12-04 사용자 요청) ─────────────────────────
 // 숙소 목록·가격은 Cloudflare notch-hotel 공유판에 있다(노치·집 탭이 채운다). 여기서는 읽어서 텔레그램만 보낸다.
 // 사용자: 쿠폰(보통 7~8%)은 매번 다르고 일일이 찾을 수 없다 → 표시가에서 8%를 뺀 값이 예약가 아래로 오면 미리 알린다.
-//         숙소값은 갑자기 내려갈 수 있다 → 직전 확인보다 5% 넘게 내리면 알린다.
+//         숙소값은 갑자기 내려갈 수 있다 → 마지막으로 알린 값보다 5% 넘게 내리면 알린다.
+//         2026-12-31: '직전 확인'과 비교했더니 잠깐 올랐다 돌아온 같은 값을 '7% 내렸습니다'로 또 보냈다.
 // 공유판 열쇠는 공개 저장소에 둘 수 없다 → _hotelKeyInit 이 만든 자물쇠(RSA 공개키)로 잠가 _hotelKeyPut 으로 넣는다.
 const HOTEL_W = 'https://notch-hotel.distributionjn.workers.dev/';
 const HOTEL_COUPON = 0.08;
@@ -5313,6 +5314,15 @@ function _hotelKeyPut(arg) {
 }
 
 const _won = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
+/** 알릴지 판단. prev: {low,lvl,nlow 마지막으로 알린 최저가,nat 그 시각}. 노치(workers/notch-hotel apply)와 같은 기준. 시험 tools/test_hotel_alert.js */
+function _hotelJudge(low, paid, prev, now) {
+  const lvl = paid && low < paid ? 2 : paid && low * (1 - HOTEL_COUPON) <= paid ? 1 : 0;
+  const ref = prev.nlow || prev.low;                                                   // 알린 적이 없을 때만 직전 확인값
+  const drop = !!ref && low <= ref * 0.95;
+  const again = !!prev.nlow && low >= prev.nlow && now - (prev.nat || 0) < 24 * 3600000; // 하루 안에 이미 알린 값으로 되돌아온 것
+  const deeper = lvl >= 1 && !!prev.nlow && low < prev.nlow - 10000;
+  return { lvl: lvl, drop: drop, go: (lvl > prev.lvl && !again) || drop || deeper, pct: ref ? Math.round((1 - low / ref) * 100) : 0 };
+}
 /** keepWarm 이 부른다(1시간마다 — 사용자 2026-12-04 '1시간에 한 번이면 됨'). force: 시간·중복 조건 무시하고 지금 상태를 한 번 보낸다(maint 시험용) */
 function hotelAlertTick(force) {
   const pr = PropertiesService.getScriptProperties(), key = pr.getProperty('HOTEL_KEY');
@@ -5333,16 +5343,15 @@ function hotelAlertTick(force) {
     const ranked = Object.keys(best).map(k => best[k]).sort((x, y) => x.total - y.total);
     if (!ranked.length || b.currency !== 'KRW') return;
     const low = ranked[0].total, paid = Number(b.paid) || 0;
-    const lvl = paid && low < paid ? 2 : paid && low * (1 - HOTEL_COUPON) <= paid ? 1 : 0;
-    const pk = 'hotelLast_' + b.id, prev = JSON.parse(pr.getProperty(pk) || '{"lvl":0}');
-    const drop = prev.low && low <= prev.low * 0.95;
-    const deeper = lvl >= 1 && prev.nlow && low < prev.nlow - 10000;
-    const go = force || lvl > prev.lvl || drop || deeper;
-    pr.setProperty(pk, JSON.stringify({ low: low, lvl: lvl, nlow: go ? low : prev.nlow || null }));
+    const pk = 'hotelLast_' + b.id, cond = [b.arrival, b.departure, b.adults, b.rooms].join('/');
+    let prev = JSON.parse(pr.getProperty(pk) || '{"lvl":0}');
+    if (prev.cond && prev.cond !== cond) prev = { lvl: 0 };   // 날짜·인원을 바꾸면 전에 알린 값과 비교하지 않는다
+    const j = _hotelJudge(low, paid, prev, now), lvl = j.lvl, drop = j.drop, go = force || j.go;
+    pr.setProperty(pk, JSON.stringify({ low: low, lvl: lvl, nlow: go ? low : prev.nlow || null, nat: go ? now : prev.nat || null, cond: cond }));
     if (!go) return;
     const why = lvl === 2 ? '예약가보다 싸졌습니다. 다시 예약할지 보세요.'
       : lvl === 1 ? '쿠폰 ' + HOTEL_COUPON * 100 + '%를 쓰면 예약가 아래로 내려갈 수 있습니다.'
-      : drop ? '직전 확인보다 ' + Math.round((1 - low / prev.low) * 100) + '% 내렸습니다.'
+      : drop ? (prev.nlow ? '지난번 알린 ' + _won(prev.nlow) + '보다 ' : '직전 확인보다 ') + j.pct + '% 내렸습니다.'
       : '지금 가격입니다.';
     const lines = ranked.slice(0, 4).map((o, i) => (i + 1) + '. ' + o.provider + ' ' + _won(o.total) + ' (쿠폰 ' + HOTEL_COUPON * 100 + '% 시 ' + _won(o.total * (1 - HOTEL_COUPON)) + ')');
     const text = '🏨 ' + b.name + ' ' + b.arrival.slice(5) + '~' + b.departure.slice(5) + '\n' + why + '\n예약가 ' + (paid ? _won(paid) : '없음') + '\n' + lines.join('\n');
@@ -5352,6 +5361,20 @@ function hotelAlertTick(force) {
   return sent.length ? sent.join(' · ') : '보낼 것 없음';
 }
 function _hotelAlertTest() { return hotelAlertTick(true); }
+/** maint: 숙소마다 최근 최저가 흐름을 마지막으로 알린 값 대비 %로(이름·날짜·금액은 안 찍는다 — 공개 로그). 읽기 전용 */
+function _diagHotel(arg) {
+  const pr = PropertiesService.getScriptProperties(), res = UrlFetchApp.fetch(HOTEL_W + pr.getProperty('HOTEL_KEY') + '/state', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return '공유판 ' + res.getResponseCode();
+  const st = JSON.parse(res.getContentText()), at = t => t ? Utilities.formatDate(new Date(t), 'Asia/Seoul', 'MM-dd HH:mm') : '-';
+  (st.bookings || []).forEach((b, i) => {
+    const p = JSON.parse(pr.getProperty('hotelLast_' + b.id) || '{}');
+    const h = ((st.hist || {})[b.id] || []).slice(-(Number(arg) || 30)), base = p.nlow || p.low || (h[0] || {}).low;
+    const pct = v => v && base ? (v / base * 100).toFixed(1) + '%' : '-';
+    console.log('숙소' + (i + 1) + ' 기준(100%) = ' + (p.nlow ? '마지막으로 알린 값 ' + at(p.nat) : '알린 적 없음') + ' · 직전 확인 ' + pct(p.low) + ' · 단계 ' + p.lvl + ' · 노치 알린 값 ' + pct(b.told_low));
+    h.forEach(x => console.log('  ' + at(x.t) + ' ' + pct(x.low) + ' ' + x.by + (x.partial ? ' (일부 조회 실패)' : '')));
+  });
+  return '마지막 확인 ' + at(Number(pr.getProperty('hotelAt')));
+}
 
 // 토큰이 생기면 keepWarm 이 한 번 시험 메시지를 보내고 결과를 복구로그에 남긴다(사람이 ▶ 누를 필요 없게)
 // 편집기 '스크립트 속성' 화면은 속성이 50개를 넘으면 읽기 전용이 된다(2026-10-23) → 사용자는 DB 시트 config 탭에

@@ -209,11 +209,12 @@ export function apply(b, offers, t = Date.now(), coupons = []) {
   const low = ranked[0], prevSeen = b.seen_low;
   n.seen_low = low.total; // 낮에 본 최저가(밤 값은 적지 않는다 → 밤사이 내린 것도 아침에 '급락'으로 잡힌다)
   if (o) {
-    n.alerted = o.total; n.coupon_zone = true;
+    n.alerted = o.total; n.coupon_zone = true; n.told_low = low.total;
     return [n, { ...note(b, o), t, bid: b.id, total: o.total, provider: o.provider }];
   }
   // 2026-12-04 사용자: 쿠폰(보통 7~8%)은 매번 달라 못 찾는다 → 표시가에서 COUPON 을 빼면 기준 아래인 구간에 처음 들어오면 알린다.
-  //                    숙소값은 갑자기 내릴 수 있다 → 직전(낮) 최저가보다 5% 넘게 내리면 알린다. 텔레그램(jjk Code.gs hotelAlertTick)과 같은 기준.
+  //                    숙소값은 갑자기 내릴 수 있다 → 마지막으로 알린 값보다 5% 넘게 내리면 알린다. 텔레그램(jjk Code.gs _hotelJudge)과 같은 기준.
+  // 2026-12-31: 직전 값과 비교하면 잠깐 올랐다 돌아온 같은 값을 또 '내림'으로 알린다 → 알린 적이 없을 때만 직전(낮) 최저가와 비교.
   // 2026-12-10: 웹에서 찾은 업체 쿠폰이 있으면 그 값, 없는 업체는 COUPON 가정
   const base = b.alerted ?? b.paid;
   const g = ranked.map(o => { const c = couponPrice(o, coupons, t);
@@ -221,9 +222,13 @@ export function apply(b, offers, t = Date.now(), coupons = []) {
     .sort((x, y) => x.price - y.price)[0];
   const zone = g.price <= base;
   n.coupon_zone = zone;
-  const drop = prevSeen && low.total <= prevSeen * 0.95;
-  if (!(zone && !b.coupon_zone) && !drop) return [n, null];
-  const why = zone && !b.coupon_zone ? `${g.label}면 기준 아래 가능` : `직전보다 ${Math.round((1 - low.total / prevSeen) * 100)}% 내림`;
+  const ref = b.told_low ?? prevSeen, drop = ref && low.total <= ref * 0.95;
+  const again = b.zone_price != null && g.price >= b.zone_price && t - b.zone_at < 24 * HOUR; // 하루 안에 이미 알린 쿠폰가로 되돌아온 것
+  const enter = zone && !b.coupon_zone && !again;
+  if (!enter && !drop) return [n, null];
+  n.told_low = low.total;
+  if (zone) { n.zone_price = g.price; n.zone_at = t; }
+  const why = enter ? `${g.label}면 기준 아래 가능` : `${b.told_low ? '지난 알림' : '직전'}보다 ${Math.round((1 - low.total / ref) * 100)}% 내림`;
   return [n, { app: '숙소 가격 · 참고 최저가', title: `${b.name} · ${why}`,
     body: `${amount(g.o.total, g.o.currency)} · ${g.o.provider} · ${g.label} 적용 시 약 ${amount(g.price, g.o.currency)} · 기준 ${amount(base, b.currency)}`,
     t, bid: b.id, total: low.total, provider: low.provider }];

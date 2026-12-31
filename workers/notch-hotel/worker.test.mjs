@@ -100,6 +100,20 @@ test('쿠폰 구간 첫 진입·5% 급락은 알리고, 밤 값은 급락 비교
   [b, a] = apply(b, o(1415000), at(10, 0)); assert.equal(a, null);           // 구간 안, 같은 상태
   [b, a] = apply(b, o(1300000), at(11, 0)); assert.ok(a && a.body.includes('낮음'));
 });
+test('잠깐 올랐다 돌아온 같은 값은 다시 알리지 않는다(2026-12-31)', () => {
+  const o = t => [{ provider: '아고다', total: t, currency: 'KRW', confirmed: true }];
+  let b = { ...B(), paid: 1300000, seen_low: 2000000 }, a;
+  [b, a] = apply(b, o(1900000), at(19, 0)); assert.ok(a && a.title.includes('직전보다 5% 내림'));
+  [b, a] = apply(b, o(2043000), at(20, 0)); assert.equal(a, null);
+  [b, a] = apply(b, o(1900000), at(21, 0)); assert.equal(a, null);             // 예전엔 '7% 내림'
+  [b, a] = apply(b, o(1800000), at(22, 0)); assert.ok(a && a.title.includes('지난 알림보다 5% 내림'));
+  // 쿠폰 구간도 들락날락하면 하루 한 번만
+  [b, a] = apply(b, o(1400000), at(12, 0)); assert.ok(a && a.title.includes('쿠폰'));
+  [b, a] = apply(b, o(1500000), at(13, 0)); assert.equal(a, null);
+  [b, a] = apply(b, o(1400000), at(14, 0)); assert.equal(a, null);
+  [b, a] = apply(b, o(1500000), at(15, 0)); assert.equal(a, null);
+  [b, a] = apply(b, o(1400000), at(15, 0) + 864e5); assert.ok(a);              // 하루 지나 다시 들어오면 알린다
+});
 test('쿠폰: 형식 검사·기한·최소결제·최대할인, 찾은 업체는 그 율로 알린다(2026-12-10)', () => {
   const at = (m, d, h) => Date.UTC(2026, m - 1, d, h - 9, 0);
   const C = { provider: '아고다', name: '12월 국내숙소', rate: 0.07, until: '2026-12-31', url: 'https://example.com/a' };
