@@ -37,6 +37,7 @@ HNC = first(r"C:\Program Files (x86)\HNC\Office 2022\HOffice120\Bin", r"C:\Progr
 STEAM = first(r"F:\steam\Steam.exe", r"C:\Program Files (x86)\Steam\steam.exe")
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 KAKAO = Path(r"C:\Program Files (x86)\Kakao\KakaoTalk\KakaoTalk.exe")
+DESKCAL = Path.home() / "Documents/바탕화면 달력/앱/바탕화면 달력.exe"
 WEATHER_AT = (37.738, 127.034, "의정부")
 URLS = {
     "portfolio": "https://jaenamking1-collab.github.io/jjk/portfolio.html",
@@ -121,6 +122,7 @@ ACTIONS = {
     "nmap": lambda: open_url("nmap"),
     "therich": lambda: open_url("therich"),
     "asset": lambda: open_url("asset"),
+    "deskcal": lambda: start(str(DESKCAL), "--top"),      # 맨 위+불투명, 한 번 더 누르면 바탕화면으로(달력 앱이 처리)
     "gpt": lambda: start("explorer.exe", r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"),   # 시작 메뉴 이름 'ChatGPT'
     "steam": lambda: start(str(STEAM)),
     "epic": lambda: start(str(Path.home() / "AppData/Local/Epic Games/Launcher/EpicGamesLauncher.exe")),
