@@ -13,11 +13,11 @@ function play(steps, paid = 1300000, props = { HOTEL_KEY: 'k' }) {
     class D extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
     const st = { bookings: [{ id: 1, name: '시험', enabled: true, arrival: arrival || '2027-03-10', departure: '2027-03-12', adults: 2, rooms: 1, paid, currency: 'KRW' }],
       reports: { 1: { offers: [{ provider: '아고다', total: low, currency: 'KRW' }] } } };
-    new Function('PropertiesService', 'Utilities', 'UrlFetchApp', '_sendTelegram', 'HOTEL_W', 'HOTEL_COUPON', 'Date', src.slice(from, to) + '\nreturn hotelAlertTick();')(
+    new Function('PropertiesService', 'Utilities', 'UrlFetchApp', '_sendTelegram', '_logSent', 'HOTEL_W', 'HOTEL_COUPON', 'Date', src.slice(from, to) + '\nreturn hotelAlertTick();')(
       { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
       { formatDate: (d, z, f) => { const s = new Date(+d + 9 * H).toISOString(); return f === 'H' ? String(+s.slice(11, 13)) : s.slice(0, 10); } },
       { fetch: () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify(st) }) },
-      t => { sent.push([h, t.split('\n')[1]]); return true; }, '', 0.08, D);
+      t => { sent.push([h, t.split('\n')[1]]); return true; }, () => {}, '', 0.08, D);
   }
   return sent;
 }
@@ -35,4 +35,18 @@ assert.deepStrictEqual(s.map(x => x[0]), [1, 2, 33]); assert.match(s[2][1], /예
 // ⑤ 날짜를 바꾸면 전에 알린 값과 비교하지 않는다
 s = play([[1, 2000000], [2, 1900000], [3, 3000000, '2027-03-09'], [4, 2800000, '2027-03-09']]);
 assert.deepStrictEqual(s.map(x => x[0]), [2, 4]);
+// ⑥ 원본 대조: 같으면 조용, 한 번 어긋나면 다음 시간에 다시 보고, 두 번째에 한 번만 알린다. 같아지면 다시 알릴 수 있다
+const a = src.indexOf('function _hotelSrcTick'), body = src.slice(a, src.indexOf('\n}\n', a) + 3);
+const pp = { HOTEL_KEY: 'k' }, memo = [];
+const tick = (h, bad) => { const now = T0 + h * H;
+  class D extends Date { constructor(...x) { x.length ? super(...x) : super(now); } static now() { return now; } }
+  return new Function('PropertiesService', 'Utilities', '_hotelSrcCheck', 'sendKakaoMemo', 'Date', body + 'return _hotelSrcTick();')(
+    { getScriptProperties: () => ({ getProperty: k => pp[k] ?? null, setProperty: (k, v) => { pp[k] = v; } }) },
+    { formatDate: (d, z, f) => { const s = new Date(+d + 9 * H).toISOString(); return f === 'H' ? String(+s.slice(11, 13)) : s.slice(0, 10); } },
+    () => bad, () => memo.push(h), D); };
+tick(0, ['x']); assert.strictEqual(tick(0.5, ['x']), '쉼'); assert.deepStrictEqual(memo, []);
+tick(1, ['x']); tick(2, ['x']); assert.deepStrictEqual(memo, [1]);          // 첫날: 두 번째에 한 번
+tick(24, ['x']); tick(25, ['x']); assert.deepStrictEqual(memo, [1]);         // 이튿날에도 어긋나면 또 보내지 않는다
+assert.strictEqual(tick(48, []), '같음'); assert.strictEqual(tick(50, ['x']), '쉼');
+tick(72, ['x']); tick(73, ['x']); assert.deepStrictEqual(memo, [1, 73]);
 console.log('숙소 알림 판단 시험 통과');

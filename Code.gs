@@ -81,7 +81,7 @@ const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText', '_diagGoogleKey',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagDistRows', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagDistRows', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_diagHotelSrc', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
 ];
 
 function runMaint(name, arg) {
@@ -5385,6 +5385,7 @@ function hotelAlertTick(force) {
     const lines = ranked.slice(0, 4).map((o, i) => (i + 1) + '. ' + o.provider + ' ' + _won(o.total) + ' (쿠폰 ' + HOTEL_COUPON * 100 + '% 시 ' + _won(o.total * (1 - HOTEL_COUPON)) + ')');
     const text = '🏨 ' + b.name + ' ' + b.arrival.slice(5) + '~' + b.departure.slice(5) + '\n' + why + '\n예약가 ' + (paid ? _won(paid) : '없음') + '\n' + lines.join('\n');
     const ok = _sendTelegram(text, b.original || 'https://hotels.naver.com/');
+    _logSent('텔레그램', !!ok, text);   // 숙소 알림만 발송기록에 안 남고 있었다(2027-01-01)
     sent.push(b.name + (ok ? ' 보냄' : ' 실패 ' + _tgWhy));
   });
   return sent.length ? sent.join(' · ') : '보낼 것 없음';
@@ -5400,9 +5401,67 @@ function _diagHotel(arg) {
     const h = ((st.hist || {})[b.id] || []).slice(-(Number(arg) || 30)), base = p.nlow || p.low || (h[0] || {}).low;
     const pct = v => v && base ? (v / base * 100).toFixed(1) + '%' : '-';
     console.log('숙소' + (i + 1) + ' 기준(100%) = ' + (p.nlow ? '마지막으로 알린 값 ' + at(p.nat) : '알린 적 없음') + ' · 직전 확인 ' + pct(p.low) + ' · 단계 ' + p.lvl + ' · 노치 알린 값 ' + pct(b.told_low));
+    const rep = (st.reports || {})[b.id] || {}, by = {};
+    (rep.offers || []).forEach(o => { if (o.currency === b.currency && o.total > 0 && !(by[o.provider] <= o.total)) by[o.provider] = o.total; });
+    console.log('  지금 업체별(' + at(rep.checked) + ' 조회): ' + Object.keys(by).sort((x, y) => by[x] - by[y]).map(k => k + ' ' + pct(by[k])).join(' · ') + ((rep.errors || []).length ? ' · 실패 ' + rep.errors.length : ''));
     h.forEach(x => console.log('  ' + at(x.t) + ' ' + pct(x.low) + ' ' + x.by + (x.partial ? ' (일부 조회 실패)' : '')));
   });
   return '마지막 확인 ' + at(Number(pr.getProperty('hotelAt')));
+}
+// ── 공유판 숙소 가격이 원본과 같은가 (2027-01-01 사용자: "제대로 돌고있는지 의문, 숫자가 안 바뀐지 오래됨") ──
+// 마이리얼트립을 공유판과 따로 직접 불러 세금 포함 최저 총액을 낸다. 조건은 worker.js parseMrt 와 같다. 못 부르면 예외.
+function _hotelMrt(b) {
+  let sid = '', id = 0;
+  const call = (method, params, note) => {
+    const body = { jsonrpc: '2.0', method: method }; if (!note) body.id = ++id; if (params) body.params = params;
+    const h = { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-03-26' }; if (sid) h['mcp-session-id'] = sid;
+    const res = UrlFetchApp.fetch('https://mcp-servers.myrealtrip.com/mcp', { method: 'post', contentType: 'application/json', headers: h, payload: JSON.stringify(body), muteHttpExceptions: true });
+    if (res.getResponseCode() >= 300) throw new Error('마이리얼트립 응답 ' + res.getResponseCode());
+    const hd = res.getHeaders(); Object.keys(hd).forEach(k => { if (k.toLowerCase() === 'mcp-session-id') sid = hd[k]; });
+    if (note) return null;
+    const t = res.getContentText('UTF-8').trim(), rows = t[0] === '{' ? [t] : t.split(/\r?\n/).filter(l => l.indexOf('data:') === 0).map(l => l.slice(5));
+    const v = rows.map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(x => x && x.id === id)[0];
+    if (!v || v.error) throw new Error('마이리얼트립 답을 못 읽음');
+    return v.result || {};
+  };
+  call('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'notch-cat', version: '0.1.0' } });
+  call('notifications/initialized', null, true);
+  const out = call('tools/call', { name: 'getStayDetail', arguments: { gid: b.mrt_id, checkIn: b.arrival, checkOut: b.departure, adultCount: b.adults, childCount: 0 } });
+  const v = out.structuredContent || JSON.parse(((out.content || []).filter(c => c.type === 'text')[0] || {}).text || '{}'), p = v.searchParams || {};
+  if (v.success !== true || p.checkIn !== b.arrival || p.checkOut !== b.departure || p.adultCount !== b.adults) throw new Error('마이리얼트립 조건이 다름');
+  const t = (v.rooms || []).filter(x => (x.ratePlan || {}).status === 'ON_SALE').map(x => Number(String(x.ratePlan.totalPrice).replace(/,/g, ''))).filter(x => x > 0);
+  return v.noRoomsAvailable === true || !t.length ? 0 : Math.min.apply(null, t);   // 0 = 빈 방 없음
+}
+/** 공유판 ↔ 원본 대조. 어긋난 것만 글로 돌려준다(빈 목록 = 모두 같음). 로그엔 %만(공개 로그) */
+function _hotelSrcCheck() {
+  const res = UrlFetchApp.fetch(HOTEL_W + PropertiesService.getScriptProperties().getProperty('HOTEL_KEY') + '/state', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return ['공유판이 응답하지 않습니다(' + res.getResponseCode() + ')'];
+  const st = JSON.parse(res.getContentText()), now = Date.now(), today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), bad = [];
+  (st.bookings || []).forEach((b, i) => {
+    if (!b.enabled || !(b.departure > today)) return;
+    const rep = (st.reports || {})[b.id] || {}, old = rep.checked ? Math.round((now - rep.checked) / 60000) : null, tag = '숙소' + (i + 1);
+    if (old === null || old > 180) { bad.push(b.name + ': 가격 조회가 ' + (old === null ? '아직 없음' : Math.round(old / 60) + '시간째 멈춤')); console.log(tag + ' 조회 멈춤'); return; }
+    if (!b.mrt_id || b.currency !== 'KRW' || b.rooms !== 1 || (b.ages || []).length) { console.log(tag + ' 마이리얼트립 비교 대상 아님 · ' + old + '분 전 조회'); return; }
+    const mine = (rep.offers || []).filter(o => o.provider === '마이리얼트립' && o.total > 0).reduce((m, o) => m && m <= o.total ? m : o.total, 0);
+    let src; try { src = _hotelMrt(b); } catch (e) { bad.push(b.name + ': 원본을 못 읽음(' + e.message + ')'); console.log(tag + ' 원본 못 읽음 — ' + e.message); return; }
+    const same = mine === src || (mine && src && Math.abs(mine / src - 1) <= 0.01);
+    console.log(tag + ' 마이리얼트립 공유판/원본 = ' + (mine && src ? (mine / src * 100).toFixed(2) + '%' : (mine ? '값 있음' : '없음') + '/' + (src ? '값 있음' : '빈 방 없음')) + ' · ' + old + '분 전 조회 · ' + (same ? '같음' : '다름'));
+    if (!same) bad.push(b.name + ': 마이리얼트립 화면 ' + (src ? _won(src) : '빈 방 없음') + ', 공유판 ' + (mine ? _won(mine) : '없음'));
+  });
+  return bad;
+}
+/** maint 용: 어긋난 개수만 돌려준다 */
+function _diagHotelSrc() { return '어긋남 ' + _hotelSrcCheck().length + '건'; }
+/** keepWarm 이 부른다. 하루 한 번(10시 뒤) 대조하고, 어긋나면 1시간 뒤 다시 봐서 그래도 어긋날 때만 알린다. 같아질 때까지 다시 알리지 않는다 */
+function _hotelSrcTick() {
+  const pr = PropertiesService.getScriptProperties(), now = Date.now(), hh = Number(Utilities.formatDate(new Date(), 'Asia/Seoul', 'H'));
+  if (!pr.getProperty('HOTEL_KEY') || hh < 10 || hh >= 22) return '쉼';
+  const day = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), s = JSON.parse(pr.getProperty('hotelSrc') || '{}');
+  if (s.done === day || now - (s.at || 0) < 55 * 60000) return '쉼';
+  const bad = _hotelSrcCheck(), second = s.miss === day;
+  if (bad.length && second && !s.told) sendKakaoMemo('🏨 숙소 가격이 원본과 다릅니다\n' + bad.join('\n'));
+  pr.setProperty('hotelSrc', JSON.stringify({ at: now, done: !bad.length || second ? day : s.done, miss: bad.length ? day : null, told: bad.length ? !!s.told || second : false }));
+  return bad.length ? '어긋남 ' + bad.length + '건' : '같음';
 }
 
 // 토큰이 생기면 keepWarm 이 한 번 시험 메시지를 보내고 결과를 복구로그에 남긴다(사람이 ▶ 누를 필요 없게)
@@ -8585,6 +8644,7 @@ function keepWarm() {
     }
   } catch (e) { console.log('섹터 등락표 실패 — ' + e); }
   try { hotelAlertTick(); } catch (e) { console.log('숙소 알림 실패 — ' + e); }   // 노치 숙소 가격 → 텔레그램(1시간마다, 2026-12-04)
+  try { _hotelSrcTick(); } catch (e) { console.log('숙소 원본 대조 실패 — ' + e); }   // 공유판 ↔ 마이리얼트립(하루 한 번, 2027-01-01)
   const _kwS = Math.round((Date.now() - _kw0) / 1000), sec = (a, b) => Math.round((b - a) / 1000) + '초';
   if (_kwS >= 20) _fixLog('keepWarm ' + _kwS + '초 — 앞부분 ' + sec(_kw0, _kwA) + ' · 수식채우기 ' + sec(_kwA, _kwB)
     + ' · IMPORTDATA ' + sec(_kwB, _kwC) + ' · 월별성과 ' + sec(_kwC, _kwD) + ' · 나머지 ' + sec(_kwD, Date.now()));
