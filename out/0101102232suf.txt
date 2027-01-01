@@ -1,0 +1,6 @@
+url: https://www.samsungfund.com/etf/lounge/notice.do?category=DIVIDEND
+at: 2027-01-01 19:22:48
+status: 502
+type: text/plain; charset=UTF-8
+final: https://www.samsungfund.com/etf/lounge/notice.do?category=DIVIDEND
+bytes: 16
