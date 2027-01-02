@@ -87,7 +87,10 @@ const SHELF_SZ: (f32, f32) = (780.0, 250.0); // 파일 선반 쪽
 const XFER_SZ: (f32, f32) = (780.0, 250.0); // 파일 전송 쪽
 const HOTEL_SZ: (f32, f32) = (860.0, 420.0);
 const LAUNCH_SZ: (f32, f32) = (780.0, 346.0); // 실행도구모음 쪽(3줄)
-const STEAM_SZ: (f32, f32) = (780.0, 384.0); // 스팀 무료 쪽(10줄)
+const STEAM_SZ: (f32, f32) = (780.0, 384.0); // 무료 게임 쪽(11줄, 더 있으면 휠로)
+const STEAM_TOP: f32 = 54.0; // 〃 첫 줄 자리
+const STEAM_ROW: f32 = 28.0; // 〃 줄 높이
+const STEAM_ROWS: usize = 11; // 〃 한 번에 보이는 줄
 const TRIM_SZ: (f32, f32) = (780.0, 300.0); // 영상 자르기 쪽
 const SET_W: f32 = 300.0; // 노치 옆으로 흘러나오는 설정 물방울 너비
 const SET_GAP: f32 = 18.0;
@@ -1095,6 +1098,9 @@ struct App {
     hotel_poke: Option<hotel::Poke>,
     steam: steam::Shared,
     steam_poke: Option<steam::Poke>,
+    steam_top: usize,     // 무료 게임 목록을 휠로 몇 줄 내렸나
+    steam_y: Spring,      // 〃 미끄러지는 자리(px)
+    steam_rolled: Instant, // 〃 마지막으로 굴린 때(끝에 닿자마자 쪽이 넘어가지 않게)
     hotel_ver: u64,
     hotel_page: usize,
     hotel_selected: Option<u64>,
@@ -1187,7 +1193,7 @@ struct App {
 
 impl App {
     fn animating(&self) -> bool {
-        !(self.w.settled() && self.h.settled() && self.fade.settled() && self.scroll.settled() && self.tm.settled() && self.ck.settled() && self.pgf.settled() && self.arr[0].settled() && self.arr[1].settled() && self.drop.settled() && self.sd.settled() && self.cam.settled() && self.edp.settled() && self.ssx.settled() && self.ssy.settled() && self.tb.settled() && self.tsx.settled() && self.tsy.settled() && self.nb.settled() && self.bg.settled() && self.qs.iter().all(Spring::settled) && self.face.settled() && self.trim_play.is_none())
+        !(self.w.settled() && self.h.settled() && self.fade.settled() && self.scroll.settled() && self.steam_y.settled() && self.tm.settled() && self.ck.settled() && self.pgf.settled() && self.arr[0].settled() && self.arr[1].settled() && self.drop.settled() && self.sd.settled() && self.cam.settled() && self.edp.settled() && self.ssx.settled() && self.ssy.settled() && self.tb.settled() && self.tsx.settled() && self.tsy.settled() && self.nb.settled() && self.bg.settled() && self.qs.iter().all(Spring::settled) && self.face.settled() && self.trim_play.is_none())
     }
 
     /// 0.05초마다: 음악·가사 상태를 읽어 목표 크기와 보일 글자를 정한다.
@@ -3046,6 +3052,7 @@ impl App {
         }
         self.paged = Instant::now();
         self.page = menu::step(&self.cfg.pages, self.page, d); // 꺼 둔 쪽은 건너뛴다
+        self.steam_reset();
         self.pgf.pos = 0.0;
         self.pgf.target = 1.0;
         self.tick();
@@ -3249,6 +3256,7 @@ impl App {
         self.acct_menu = false;
         self.mouse = (-1.0, -1.0);
         self.qtop = 0;
+        self.steam_reset();
         self.tick();
     }
 
@@ -3997,7 +4005,34 @@ impl App {
         }
     }
 
+    fn steam_reset(&mut self) {
+        self.steam_top = 0;
+        self.steam_y.pos = 0.0;
+        self.steam_y.vel = 0.0;
+        self.steam_y.target = 0.0;
+    }
+
+    /// 무료 게임 목록 위에서 굴린 휠: 목록을 넘겼으면 true. 끝에 닿은 뒤 잠깐 쉬었다 굴리면 쪽이 넘어간다.
+    unsafe fn steam_wheel(&mut self, d: i32) -> bool {
+        let max_top = self.steam.lock().unwrap().items.len().saturating_sub(STEAM_ROWS);
+        let (mx, my) = self.mouse;
+        let x = (WIN_W - self.w.pos) / 2.0;
+        if self.page != 11 || !self.hover || max_top == 0 || my < STEAM_TOP || my > self.h.pos || mx < x || mx > x + self.w.pos {
+            return false;
+        }
+        let to = (self.steam_top as i32 + d * 2).clamp(0, max_top as i32) as usize;
+        if to == self.steam_top && self.steam_rolled.elapsed() > Duration::from_millis(500) {
+            return false;
+        }
+        self.steam_top = to;
+        self.steam_y.target = to as f32 * STEAM_ROW;
+        self.steam_rolled = Instant::now();
+        self.dirty = true;
+        true
+    }
+
     /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포 목록(체험은 뺌). 줄을 누르면 그 페이지를 연다.
+    /// 열한 줄이 보이고 더 있으면 휠로 넘긴다(음악 목록과 같은 방식).
     unsafe fn draw_steam(&mut self, h: f32) {
         let w = self.w.pos;
         let x = (WIN_W - w) / 2.0;
@@ -4007,6 +4042,11 @@ impl App {
             return;
         }
         let (items, ok_ms, err, busy) = { let s = self.steam.lock().unwrap(); (s.items.clone(), s.ok_ms, s.err.clone(), s.busy) };
+        let max_top = items.len().saturating_sub(STEAM_ROWS);
+        if self.steam_top > max_top {
+            self.steam_top = max_top; // 새로 받은 목록이 짧아졌다
+            self.steam_y.target = max_top as f32 * STEAM_ROW;
+        }
         let g = &self.g;
         let (mx, my) = self.mouse;
         let live = p > 0.9;
@@ -4026,11 +4066,15 @@ impl App {
             let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어·레노버에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
             g.para(msg, &g.f_body, l, 120.0, r - l, FG, a * 0.45);
         }
-        let (top, row) = (54.0, 28.0);
-        let max = 11;
-        for (k, it) in items.iter().enumerate().take(max) {
-            let y = top + k as f32 * row;
-            let b = [l - 6.0, y, r + 6.0, y + row - 2.0];
+        let (top, row) = (STEAM_TOP, STEAM_ROW);
+        let end = top + STEAM_ROWS as f32 * row;
+        g.clip(x, top, w, end - top);
+        for (k, it) in items.iter().enumerate() {
+            let y = top + k as f32 * row - self.steam_y.pos;
+            if y + row <= top || y >= end {
+                continue;
+            }
+            let b = [l - 6.0, y.max(top), r + 6.0, (y + row - 2.0).min(end)];
             if over(b) {
                 g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
             }
@@ -4047,8 +4091,17 @@ impl App {
             }
             hits.push((b, Hit::SteamOpen(k)));
         }
-        if items.len() > max {
-            g.text(&format!("외 {}개", items.len() - max), &g.f_tiny, l, top + max as f32 * row, r - l, FG, a * 0.5, Align::Right);
+        g.unclip();
+        if max_top > 0 {
+            let below = max_top - self.steam_top;
+            let msg = if below > 0 { format!("아래로 굴리면 {below}개 더") } else { "목록 끝 · 위로 굴리면 처음으로".to_string() };
+            g.text(&msg, &g.f_tiny, l, end + 2.0, r - l, LIME, a * 0.8, Align::Right);
+            // 오른쪽 얇은 위치 막대
+            let track = end - top - 4.0;
+            let bh = track * STEAM_ROWS as f32 / items.len() as f32;
+            let by = top + (track - bh) * (self.steam_y.pos / (max_top as f32 * row)).clamp(0.0, 1.0);
+            g.rrect(r + 11.0, top, 3.0, track, 1.5, LIME, a * 0.15);
+            g.rrect(r + 11.0, by, 3.0, bh, 1.5, LIME, a * 0.8);
         }
         if busy {
             self.dirty = true;
@@ -5731,6 +5784,9 @@ unsafe fn run() -> Result<()> {
         hotel_poke: None,
         steam: steam::shared(),
         steam_poke: None,
+        steam_top: 0,
+        steam_y: Spring::new(0.0, 420.0, 1.0),
+        steam_rolled: Instant::now(),
         hotel_ver: 0,
         hotel_page: 0,
         hotel_selected: None,
@@ -6079,6 +6135,8 @@ unsafe fn run() -> Result<()> {
                         app.qtop = (app.qtop as i32 + d * 2).max(0) as usize;
                         app.dirty = true;
                         app.tick();
+                    } else if app.steam_wheel(d) {
+                        app.tick(); // 무료 게임 목록만 넘긴다(쪽은 그대로)
                     } else {
                         app.turn(d)
                     }
@@ -6373,6 +6431,7 @@ unsafe fn run() -> Result<()> {
             app.qs.iter_mut().for_each(|s| s.step(dt));
             app.face.step(dt);
             app.scroll.step(dt);
+            app.steam_y.step(dt);
             app.dirty = false;
             if let Err(e) = app.draw() {
                 // 그래픽 장치를 잃었다(절전에서 깨어남·드라이버 재시작 등, 0x8899000C). 장치를 통째로 다시 만들어야 하므로

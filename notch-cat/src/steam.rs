@@ -639,15 +639,22 @@ pub fn soon_text(s: Soon, listed: bool, site_day: Option<i64>, today: i64) -> Op
         Soon::Paid(d) => Some(format!("{} 유료 전환", md(d))),
         Soon::Delist(d) => Some(format!("{} 판매 종료", md(d))),
         Soon::Past if !listed => None,
-        _ => Some(site_day.filter(|d| *d >= today).map_or("곧 유료 전환(날짜 미정)".into(), |d| format!("{} 유료 전환", md(d)))),
+        _ => Some(site_day.filter(|d| *d >= today).map_or(UNDATED.into(), |d| format!("{} 유료 전환", md(d)))),
     }
+}
+
+const UNDATED: &str = "곧 유료 전환(날짜 미정)";
+
+/// 보이는 순서: 종류 → 날짜 미정은 그 종류의 맨 뒤 → 이름
+fn order(v: &mut [Item]) {
+    v.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| (a.until == UNDATED).cmp(&(b.until == UNDATED))).then_with(|| a.name.cmp(&b.name)));
 }
 
 /// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
     steam.extend(gp.into_iter().filter(|g| { let k = name_key(&g.name); !names.iter().any(|n| !n.is_empty() && (k.contains(n.as_str()) || n.contains(k.as_str()))) }));
-    steam.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
+    order(&mut steam);
     steam
 }
 
@@ -993,7 +1000,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     }
                     let mut all = items.clone();
                     all.extend(keep);
-                    all.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
+                    order(&mut all);
                     s.items = all;
                     s.ok_ms = now_ms();
                 }
