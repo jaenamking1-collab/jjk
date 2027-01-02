@@ -661,15 +661,51 @@ def to_front(h):
     calendar_down(h)
     if U32.IsIconic(h):
         U32.ShowWindow(h, 9)         # 최소화돼 있을 때만 되살림(최대화한 창이 줄어들지 않게)
-    if not W.GetWindowLongW(h, -20) & 8:
+    unpin_covers(h)
+    if not W.GetWindowLongW(h, -20) & 8 or not pinned_on_purpose(h):
+        stuck = W.GetWindowLongW(h, -20) & 8
         for after in (-1, -2):       # '항상 위'로 올렸다가 바로 푼다 → 맨 앞에 남는다
             W.SetWindowPos(h, after, 0, 0, 0, 0, 0x13)
+        if stuck or W.GetWindowLongW(h, -20) & 8:
+            print(time.strftime("%H:%M:%S"), "항상 위 풀기(꺼낸 창):", proc_of(h), "안 됨" if W.GetWindowLongW(h, -20) & 8 else "됨")
     for _ in range(3):
         U32.SetForegroundWindow(h)
         time.sleep(0.1)
         if U32.GetForegroundWindow() == h:
             return
         press(0x12)                  # Alt 를 한 번 눌러 두면 뒤에서도 앞으로 올릴 수 있다(윈도우 규칙)
+
+
+# ── 잘못 남은 '항상 위' 풀기(2027-01-02) ── 최대화된 크롬에 '항상 위'가 걸려 스팀을 눌러도 안 나왔다. 누가 걸었는지는 모른다
+# → 풀 때마다 시각·프로그램 이름을 기록에 남긴다(창 제목은 안 남긴다). 노치·시세 위젯·고양이·작업 표시줄은 UNPIN 에 없어 그대로다.
+UNPIN = ("chrome.exe",)              # 다른 창을 덮고 있을 때 풀어도 되는 프로그램(최대화된 창만 — 화면 속 화면 같은 작은 창은 뺀다)
+KEEP_TOP = ("바탕화면 달력.exe", "taskmgr.exe", "kakaotalk.exe", "kakaotalkui.exe", "applicationframehost.exe", "calculatorapp.exe")   # '항상 위' 기능이 있는 프로그램
+
+
+def proc_of(h):
+    pid = ctypes.c_ulong()
+    U32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    try:
+        return psutil.Process(pid.value).name().lower()
+    except Exception:
+        return ""
+
+
+def pinned_on_purpose(h):
+    """꺼내려는 창의 '항상 위'가 일부러 건 것인가. 크롬은 최대화됐을 때만 잘못 남은 것으로 본다."""
+    p = proc_of(h)
+    return not p or p in KEEP_TOP or (p in UNPIN and not U32.IsZoomed(h))
+
+
+def unpin_covers(h):
+    """이 창을 3분의 1 넘게 덮은 최대화 크롬 창의 '항상 위'만 푼다(안 풀면 h 를 아무리 올려도 그 밑이다)."""
+    mine = rect_of(h)
+    for c in app_windows("chrome", (UNPIN, None)):
+        if c == h or W.GetWindowLongW(c, -20) & 0x88 != 8 or not U32.IsZoomed(c) or cloaked(c) \
+                or overlap(rect_of(c), mine) * 3 <= overlap(mine, mine):       # 0x80 = 도구 창(오버레이)은 뺀다
+            continue
+        W.SetWindowPos(c, -2, 0, 0, 0, 0, 0x13)
+        print(time.strftime("%H:%M:%S"), "항상 위 풀기(덮은 창):", proc_of(c), "안 됨" if W.GetWindowLongW(c, -20) & 8 else "됨")
 
 
 def calendar_down(h):
