@@ -1247,6 +1247,14 @@ mod tests {
     }
 
     #[test]
+    fn dated_games_come_before_undated() {
+        let it = |kind, name: &str, until: &str| Item { kind, name: name.into(), url: String::new(), until: until.into(), key: name.into() };
+        let undated = soon_text(Soon::Unknown, false, None, 0).unwrap();
+        let m = merge(vec![it(Kind::Dlc, "A dlc", ""), it(Kind::Keep, "B undated", &undated), it(Kind::Epic, "A epic", ""), it(Kind::Keep, "Z dated", "1월 12일 유료 전환"), it(Kind::Keep, "C sale", "")], vec![]);
+        assert_eq!(m.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["C sale", "Z dated", "B undated", "A epic", "A dlc"]);
+    }
+
+    #[test]
     fn merge_dedups_and_fresh_skips_dlc_and_seen() {
         let it = |kind, name: &str, key: &str| Item { kind, name: name.into(), url: String::new(), until: String::new(), key: key.into() };
         let m = merge(vec![it(Kind::Dlc, "Edge of Memories - Legacy Costume Pack", "keep:1"), it(Kind::Weekend, "Palworld", "wk:2")], vec![it(Kind::Key, "Edge of Memories - Legacy Costume Pack", "gp:9"), it(Kind::Key, "Dwarven Realms", "gp:3")]);
