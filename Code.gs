@@ -1807,10 +1807,22 @@ function _carryMissingCycles(payload, oldRaw) {
     }
   } catch(e) {}
 }
+// 읽기부터 쓰기까지 스크립트 잠금 안에서 한다 — 잠금이 없을 때 동시에 돈 실행들이 각자 '줄 없음'으로 보고
+// 같은 회차 줄을 하나씩 추가했다(2026-12-25 PLUS 2026-12-말 3줄). 같은 잠금을 쓰는 곳은 _svLock(저축 저장)뿐이고 여기를 부르지 않는다.
 function writeDistCache(source, payload, cycleKey) {
+  const lock = LockService.getScriptLock();
+  let locked = false;
   try {
+    locked = lock.tryLock(20000);
+    if (locked) SpreadsheetApp.flush();
     const sh = _distCacheSheet();
     const rows = sh.getDataRange().getValues();
+    if (!locked) {   // 저장만 건너뛴다. 돌려줄 값에는 빠진 회차를 이어 붙여 화면이 비지 않게 한다
+      console.log('분배캐시: ' + source + ' ' + cycleKey + ' 잠금을 못 얻어 저장 건너뜀');
+      const old = rows.find((r, i) => i && r[0] === source && r[3] === cycleKey);
+      if (old) _carryMissingCycles(payload, old[1]);
+      return;
+    }
     const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
     const rec = [source, JSON.stringify(payload), now, cycleKey];
     const mine = [];   // 같은 source의 다른 회차 행들
@@ -1834,7 +1846,10 @@ function writeDistCache(source, payload, cycleKey) {
       mine.sort((a, b) => b.rank - a.rank);
       mine.slice(DIST_KEEP_CYCLES).sort((a, b) => b.row - a.row).forEach(r => sh.deleteRow(r.row));
     }
-  } catch(e) {}
+  } catch(e) { console.log('분배캐시: ' + source + ' 저장 실패 — ' + e); }
+  finally {
+    if (locked) { try { SpreadsheetApp.flush(); } catch(e) { console.log('분배캐시: ' + source + ' 저장 실패 — ' + e); } lock.releaseLock(); }
+  }
 }
 // 이전 회차(최근 2개) 종목을 items 뒤에 병합 — 지난 달 일정 표·공지 종목이 계속 보이게.
 // 종목별 sched가 없으면 그 회차 대표 일정을 채워 현재 회차 일정과 섞이지 않게 한다.
