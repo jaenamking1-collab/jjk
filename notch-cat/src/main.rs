@@ -181,6 +181,7 @@ const LIME: Rgb = (0.639, 0.902, 0.208);
 const WARN: Rgb = (1.0, 0.416, 0.102);
 const NAVER: Rgb = (0.012, 0.78, 0.353); // 네이버 초록
 const SUN: Rgb = (1.0, 0.8, 0.28);
+const PLAYTEST: Rgb = (1.0, 0.56, 0.78); // 무료 게임 쪽의 플레이테스트 신청 줄(분홍)
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -4031,7 +4032,7 @@ impl App {
         true
     }
 
-    /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포 목록(체험은 뺌). 줄을 누르면 그 페이지를 연다.
+    /// 스팀 무료 쪽: 영구 소장·무료 주말·키 배포 목록(체험 키는 뺌), 맨 아래에 기대작 플레이테스트 신청. 줄을 누르면 그 페이지를 연다.
     /// 열한 줄이 보이고 더 있으면 휠로 넘긴다(음악 목록과 같은 방식).
     unsafe fn draw_steam(&mut self, h: f32) {
         let w = self.w.pos;
@@ -4060,7 +4061,9 @@ impl App {
         hits.push((ab, Hit::SteamCheck));
         // 살아 있는 표시: 마지막 확인 시각(3시간 넘게 못 받으면 주황)
         let stale = ok_ms > 0 && steam::now_ms() - ok_ms > 3 * 3_600_000;
-        let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{}개 · 확인 {} · 1시간마다", items.len(), steam::hm(ok_ms)) } else { format!("{}개 · 확인 {} · {} 못 받음", items.len(), steam::hm(ok_ms), err) };
+        let pt = items.iter().filter(|i| i.kind == steam::Kind::Playtest).count();
+        let count = if pt > 0 { format!("무료 {}개 · 플레이테스트 신청 {pt}개", items.len() - pt) } else { format!("{}개", items.len()) };
+        let alive = if ok_ms == 0 { if busy { "처음 받는 중".to_string() } else { "아직 못 받음".to_string() } } else if err.is_empty() { format!("{count} · 확인 {} · 1시간마다", steam::hm(ok_ms)) } else { format!("{count} · 확인 {} · {} 못 받음", steam::hm(ok_ms), err) };
         g.text(&alive, &g.f_tiny, l, 26.0, ab[0] - l - 12.0, if stale || (ok_ms == 0 && !busy) { WARN } else { FG }, a * if stale { 1.0 } else { 0.45 }, Align::Right);
         if items.is_empty() {
             let msg = if ok_ms == 0 { "켜고 20초쯤 뒤 스팀·에픽·GOG·스토브·에일리언웨어·레노버에서 받아 옵니다." } else { "지금은 공짜로 받을 게임이 없습니다.\n새로 생기면 노치 알림으로 알려 드립니다." };
@@ -4079,7 +4082,7 @@ impl App {
                 g.rrect(b[0], b[1], b[2] - b[0], b[3] - b[1], 8.0, LIME, a * 0.14);
             }
             use steam::Kind as K;
-            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Lenovo | K::Fanatical => GLOW[0], K::LenovoNext => GLOW[1], K::Key => GLOW[0], K::EpicNext => GLOW[1], K::Dlc => UP };
+            let c = match it.kind { K::Keep => LIME, K::Epic => FG, K::Gog => (0.72, 0.5, 1.0), K::Ubi => (0.0, 0.62, 1.0),K::Stove => WARN, K::Weekend => SUN, K::Lenovo | K::Fanatical => GLOW[0], K::LenovoNext => GLOW[1], K::Key => GLOW[0], K::EpicNext => GLOW[1], K::Dlc => UP, K::Playtest => PLAYTEST };
             g.rrect(l, y + 5.0, 74.0, 18.0, 9.0, c, a * 0.9);
             g.text(it.label(), &g.f_tiny, l, y + 8.0, 74.0, BG, a, Align::Center);
             let uw = if it.until.is_empty() { 0.0 } else { 170.0 };
