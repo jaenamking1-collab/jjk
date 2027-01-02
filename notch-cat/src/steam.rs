@@ -4,7 +4,7 @@
 //! - 유료 전환 예정(2027-01-02): 할인이 아니라 '지금 무료, 곧 유료·판매 종료'인 게임. 후보는 keepfreegames·gg.deals, 무료 여부와 날짜는 스팀 원본으로 확인한다.
 //! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
 //! - 키 배포: GamerPower(외부 사이트 배포 키). 체험(플레이테스트·오픈 베타)은 2026-12-20 사용자 요청으로 뺐다.
-//! - 기대작 플레이테스트 참가 신청(2027-01-02): 스팀 찜 많은 순 100위 안에서 지금 신청을 받는 것만, 맨 아래 줄. 하루 세 번(pt_round).
+//! - 기대작 플레이테스트 참가 신청(2027-01-02): 스팀 찜 많은 순 500위 안에서 지금 신청을 받는 것만, 맨 아래 묶음. 앞쪽은 하루 세 번, 전체는 하루 한 번(pt_round).
 //! - 에픽 무료·예정(2026-12-18): 에픽 공식 freeGamesPromotions. 예정은 목록에만. GOG·스토브 무료: GamerPower 전체 목록에서 가른다.
 //! - 레노버·파나티컬 스팀 키(2026-12-26): 선착순이라 금방 동난다. 레노버는 예정 날짜를 미리 읽어 시작 전에 알리고(due),
 //!   파나티컬은 예고가 없어 시작 소식이 뜨면 알린다. 레노버 공식 사이트는 자동 접근 403 → 스쿼드투나잇·구글 뉴스·gg.deals 로 읽는다.
@@ -19,18 +19,50 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Keep,
+    Weekend,
+    Dlc,
     Epic,
+    EpicNext,
     Gog,
     Ubi,
     Stove,
-    Weekend,
     Lenovo,
     LenovoNext,
     Fanatical,
     Key,
-    EpicNext,
-    Dlc,
     Playtest, // 기대작 플레이테스트 참가 신청 — 공짜로 받는 게임이 아니라 맨 아래
+}
+
+/// 목록을 묶는 가게. 적힌 차례가 보이는 차례다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Shop {
+    Steam,
+    Epic,
+    Gog,
+    Ubi,
+    Stove,
+    Alien,
+    Lenovo,
+    Fanatical,
+    Etc,
+    Playtest,
+}
+
+impl Shop {
+    pub fn name(self) -> &'static str {
+        match self {
+            Shop::Steam => "스팀",
+            Shop::Epic => "에픽",
+            Shop::Gog => "GOG",
+            Shop::Ubi => "유비소프트",
+            Shop::Stove => "스토브",
+            Shop::Alien => "에일리언웨어",
+            Shop::Lenovo => "레노버",
+            Shop::Fanatical => "파나티컬",
+            Shop::Etc => "그 밖의 키",
+            Shop::Playtest => "플레이테스트",
+        }
+    }
 }
 
 impl Kind {
@@ -49,6 +81,18 @@ impl Kind {
             Kind::EpicNext => "에픽 예정",
             Kind::Dlc => "스팀 DLC",
             Kind::Playtest => "플레이테스트",
+        }
+    }
+    /// 가게 이름을 왼쪽에 따로 적는 목록에서 쓰는 짧은 이름표
+    pub fn tag(self) -> &'static str {
+        match self {
+            Kind::Keep => "소장",
+            Kind::Weekend => "주말",
+            Kind::Dlc => "DLC",
+            Kind::Epic | Kind::Gog | Kind::Ubi | Kind::Stove => "무료",
+            Kind::EpicNext | Kind::LenovoNext => "예정",
+            Kind::Lenovo | Kind::Fanatical | Kind::Key => "키",
+            Kind::Playtest => "신청",
         }
     }
     /// 새 항목 알림 없이 목록에만(DLC·아직 안 열린 에픽·레노버. 레노버는 due 가 시작 전에 따로 알린다)
@@ -71,6 +115,21 @@ impl Item {
     pub fn label(&self) -> &'static str {
         if self.key.starts_with("aw:") { "에일리언 키" } else { self.kind.label() }
     }
+    /// 어느 가게 묶음에 들어가나. GamerPower 가 알려 준 키도 나눠 주는 곳이 분명하면 그 가게로 넣는다.
+    pub fn shop(&self) -> Shop {
+        match self.kind {
+            Kind::Keep | Kind::Weekend | Kind::Dlc => Shop::Steam,
+            Kind::Epic | Kind::EpicNext => Shop::Epic,
+            Kind::Gog => Shop::Gog,
+            Kind::Ubi => Shop::Ubi,
+            Kind::Stove => Shop::Stove,
+            Kind::Lenovo | Kind::LenovoNext => Shop::Lenovo,
+            Kind::Fanatical => Shop::Fanatical,
+            Kind::Playtest => Shop::Playtest,
+            Kind::Key if self.key.starts_with("aw:") => Shop::Alien,
+            Kind::Key => [("에일리언웨어", Shop::Alien), ("레노버", Shop::Lenovo), ("파나티컬", Shop::Fanatical)].iter().find(|f| self.until.starts_with(f.0)).map_or(Shop::Etc, |f| f.1),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -79,6 +138,14 @@ pub struct State {
     pub ok_ms: i64,      // 마지막으로 받아 온 시각(0 = 아직)
     pub err: String,     // 못 받은 곳
     pub busy: bool,
+    pt: Vec<Item>,       // 플레이테스트 신청(따로 도는 줄기가 채운다. 화면에는 items 로 합쳐 보인다)
+    pt_err: bool,
+}
+impl State {
+    /// 머리줄에 띄울 '못 받은 곳'
+    pub fn missing(&self) -> String {
+        [self.err.as_str(), if self.pt_err { "플레이테스트" } else { "" }].into_iter().filter(|e| !e.is_empty()).collect::<Vec<_>>().join(", ")
+    }
 }
 
 pub type Shared = Arc<Mutex<State>>;
@@ -186,7 +253,7 @@ pub fn parse_search(raw: &str) -> Vec<(u64, String, bool)> {
         let (name, logo) = (it["name"].as_str().unwrap_or("").trim(), it["logo"].as_str().unwrap_or(""));
         let found = ["/apps/", "/subs/"].iter().find_map(|k| logo.find(k).and_then(|i| digits_at(&logo[i + k.len()..])).map(|n| (n as u64, *k == "/subs/")));
         if let (Some((id, sub)), false) = (found, name.is_empty()) {
-            out.push((id, name.to_string(), sub));
+            out.push((id, unhtml(name), sub)); // 이름에 &amp; 가 그대로 들어 있다
         }
     }
     out
@@ -522,6 +589,7 @@ fn using_pc() -> bool {
 }
 /// 레노버 시작 전 알림. 지금 막 시작한 것이 있으면 true(목록을 다시 받게)
 fn remind(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &std::path::Path) -> bool {
+    let _one = SEEN.lock().unwrap();
     let now_s = now_ms() / 1000;
     let mut started = false;
     for it in items.iter().filter(|i| i.kind == Kind::LenovoNext) {
@@ -648,12 +716,12 @@ pub fn soon_text(s: Soon, listed: bool, site_day: Option<i64>, today: i64) -> Op
 
 const UNDATED: &str = "곧 유료 전환(날짜 미정)";
 
-/// 보이는 순서: 종류 → 날짜 미정은 그 종류의 맨 뒤 → 이름(플레이테스트는 넣은 순서 = 찜 순위)
+/// 보이는 순서: 가게 → 종류 → 날짜 미정은 그 종류의 맨 뒤 → 이름(플레이테스트는 넣은 순서 = 찜 순위)
 fn order(v: &mut [Item]) {
-    v.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| (a.until == UNDATED).cmp(&(b.until == UNDATED))).then_with(|| if a.kind == Kind::Playtest { std::cmp::Ordering::Equal } else { a.name.cmp(&b.name) }));
+    v.sort_by(|a, b| (a.shop(), a.kind, a.until == UNDATED).cmp(&(b.shop(), b.kind, b.until == UNDATED)).then_with(|| if a.kind == Kind::Playtest { std::cmp::Ordering::Equal } else { a.name.cmp(&b.name) }));
 }
 
-/// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
+/// 받아 온 것들을 한 목록으로: 가게 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
     steam.extend(gp.into_iter().filter(|g| { let k = name_key(&g.name); !names.iter().any(|n| !n.is_empty() && (k.contains(n.as_str()) || n.contains(k.as_str()))) }));
@@ -679,9 +747,17 @@ fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// 압축해서 받을 수 있는 curl 인가. 압축을 모르는 curl 에 --compressed 를 주면 받기가 통째로 실패한다.
+fn zipped() -> bool {
+    use std::os::windows::process::CommandExt;
+    static Z: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *Z.get_or_init(|| std::process::Command::new("curl.exe").arg("-V").creation_flags(0x0800_0000).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("libz")))
+}
+
 fn get_once(url: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let o = std::process::Command::new("curl.exe")
+        .args(zipped().then_some("--compressed"))
         .args(["-s", "-L", "-m", "25", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) notch-cat", "-H", "Cookie: birthtime=0; wants_mature_content=1; lastagecheckage=1-0-1990", "-w", "\n%{http_code}", url])
         .creation_flags(0x0800_0000)
         .output()
@@ -954,11 +1030,13 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
 }
 
 // ── 기대작 플레이테스트 참가 신청(2027-01-02) ──
-// 스팀 '찜 많은 순' 앞쪽 게임의 상점 페이지를 하루 세 번 열어 참가 신청 단추가 있는 것만 싣는다.
+// 스팀 '찜 많은 순' 앞쪽 게임의 상점 페이지를 열어 참가 신청 단추가 있는 것만 싣는다.
 // 플레이테스트 = 무료지만 신청해서 뽑혀야 한다. '앞서 해보기'(미완성 게임을 먼저 파는 것)와 다르다.
-const PT_TOP: usize = 100; // 이 순위 안이면 새로 싣는다
-const PT_STAY: usize = 150; // 한 번 실린 것은 이 순위까지 남긴다(순위가 출렁여도 들락거리지 않게)
+const PT_TOP: usize = 500; // 이 순위 안이면 새로 싣는다(사용자가 신청한 PESTBOUND 가 482위)
+const PT_STAY: usize = 600; // 한 번 실린 것은 이 순위까지 남긴다(순위가 출렁여도 들락거리지 않게)
+const PT_HOT: usize = 100; // 이 안쪽과 이미 실린 것은 PT_EVERY 마다, 나머지는 PT_FULL 마다
 const PT_EVERY: i64 = 8 * 3600;
+const PT_FULL: i64 = 24 * 3600;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Signup {
@@ -975,27 +1053,31 @@ pub struct PtRow {
     pub name: String,
 }
 
-/// 기억해 두는 것(steam-playtest.txt): 첫 줄 = 마지막으로 다 훑은 때(유닉스 초), 그 아래 "번호\t순위\t바로참가\t이름"
+/// 기억해 두는 것(steam-playtest.txt): 첫 줄 = "마지막 확인\t마지막 전체 훑음(유닉스 초)\t훑은 범위(순위)", 그 아래 "번호\t순위\t바로참가\t이름"
 #[derive(Default)]
 struct Pt {
     last: i64,
+    full: i64,
+    span: usize,
     rows: Vec<PtRow>,
     err: bool,
 }
 impl Pt {
     fn parse(t: &str) -> Pt {
         let mut l = t.lines();
-        let last = l.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        // 첫 줄이 숫자 하나뿐인 옛 파일은 범위 0 으로 읽혀 곧바로 전체를 훑는다
+        let head: Vec<i64> = l.next().unwrap_or("").split('\t').map(|s| s.trim().parse().unwrap_or(0)).collect();
+        let n = |i: usize| head.get(i).copied().unwrap_or(0);
         let rows = l
             .filter_map(|s| {
                 let mut c = s.splitn(4, '\t');
                 Some(PtRow { id: c.next()?.parse().ok()?, rank: c.next()?.parse().ok()?, open: c.next()? == "1", name: c.next()?.to_string() })
             })
             .collect();
-        Pt { last, rows, err: false }
+        Pt { last: n(0), full: n(1), span: n(2).max(0) as usize, rows, err: false }
     }
     fn text(&self) -> String {
-        let mut t = self.last.to_string();
+        let mut t = format!("{}\t{}\t{}", self.last, self.full, self.span);
         for r in &self.rows {
             t += &format!("\n{}\t{}\t{}\t{}", r.id, r.rank, r.open as u8, r.name);
         }
@@ -1027,9 +1109,9 @@ pub fn playtest(h: &str) -> Option<Signup> {
     })
 }
 
-/// 열어 볼 게임: 찜 많은 순 PT_TOP 까지 + 이미 실린 것은 PT_STAY 까지 → (번호, 순위, 이름)
-fn pt_candidates(ranked: &[(u64, String)], old: &[PtRow]) -> Vec<(u64, usize, String)> {
-    ranked.iter().enumerate().map(|(i, (id, n))| (*id, i + 1, n.clone())).filter(|c| c.1 <= PT_TOP || c.1 <= PT_STAY && old.iter().any(|o| o.id == c.0)).collect()
+/// 열어 볼 게임: 찜 많은 순 top 까지 + 이미 실린 것은 PT_STAY 까지 → (번호, 순위, 이름)
+fn pt_candidates(ranked: &[(u64, String)], old: &[PtRow], top: usize) -> Vec<(u64, usize, String)> {
+    ranked.iter().enumerate().map(|(i, (id, n))| (*id, i + 1, n.clone())).filter(|c| c.1 <= top || c.1 <= PT_STAY && old.iter().any(|o| o.id == c.0)).collect()
 }
 
 /// 읽은 결과 → (실을 것, 실려 있다가 마감된 번호). 못 읽은 게임은 예전 그대로 둔다.
@@ -1054,17 +1136,22 @@ fn pt_settle(cand: &[(u64, usize, String)], got: &[Option<Signup>], old: &[PtRow
     (rows, closed)
 }
 
-/// 한 번 훑기(1분 남짓) → (실을 것, 마감된 번호, 못 읽은 수). 열에 하나 넘게 못 읽으면 버린다.
-fn pt_scan(old: &[PtRow]) -> Result<(Vec<PtRow>, Vec<u64>, usize), String> {
+/// 찜 순위 top 까지 한 번 훑기(100개에 1분 남짓) → (실을 것, 마감된 번호, 못 읽은 수). 열에 하나 넘게 못 읽으면 버린다.
+fn pt_scan(old: &[PtRow], top: usize) -> Result<(Vec<PtRow>, Vec<u64>, usize), String> {
     let mut ranked: Vec<(u64, String)> = Vec::new();
-    for (start, count) in [(0, PT_TOP), (PT_TOP, PT_STAY - PT_TOP)] {
-        let v = parse_search(&get(&format!("{STORE}/search/results/?filter=popularwishlist&json=1&start={start}&count={count}&{Q}"))?);
-        if v.len() < count / 2 {
-            return Err(format!("찜 순위가 {}개뿐", v.len()));
+    for start in (0..PT_STAY).step_by(100) {
+        let v = parse_search(&get(&format!("{STORE}/search/results/?filter=popularwishlist&json=1&start={start}&count=100&{Q}"))?);
+        if v.len() < 50 {
+            return Err(format!("찜 순위 {start}위부터가 {}개뿐", v.len()));
         }
-        ranked.extend(v.into_iter().filter(|g| !g.2).map(|g| (g.0, g.1)));
+        for g in v.into_iter().filter(|g| !g.2) {
+            // 받는 사이 순위가 밀리면 같은 게임이 다음 쪽에 또 나온다
+            if !ranked.iter().any(|r| r.0 == g.0) {
+                ranked.push((g.0, g.1));
+            }
+        }
     }
-    let cand = pt_candidates(&ranked, old);
+    let cand = pt_candidates(&ranked, old, top);
     let (mut got, mut bad, mut run) = (Vec::new(), 0, 0);
     for (id, _, name) in &cand {
         let s = get(&format!("{STORE}/app/{id}/?{Q}")).ok().and_then(|h| playtest(&h));
@@ -1085,53 +1172,96 @@ fn pt_scan(old: &[PtRow]) -> Result<(Vec<PtRow>, Vec<u64>, usize), String> {
     Ok((rows, closed, bad))
 }
 
-/// 머리줄에 띄울 '못 받은 곳'
-fn err_text(errs: &[&'static str], pt: &Pt) -> String {
-    errs.iter().copied().chain(pt.err.then_some("플레이테스트")).collect::<Vec<_>>().join(", ")
-}
+/// 알림 본 것 파일(steam-seen.txt)을 두 줄기가 같이 쓴다. 알림이 겹쳐 지워지지 않게 띄우는 동안에도 쥐고 있는다.
+static SEEN: Mutex<()> = Mutex::new(());
 
 /// 알림 본 것 파일에 더하고 뺀다
 fn seen_edit(f: &std::path::Path, add: &[String], drop: &[String]) {
+    let _one = SEEN.lock().unwrap();
     let mut v: Vec<String> = std::fs::read_to_string(f).unwrap_or_default().lines().filter(|l| !drop.iter().any(|d| d == l)).map(str::to_string).collect();
     v.extend(add.iter().cloned());
     let _ = std::fs::write(f, v.join("\n"));
 }
 
+/// 지금 몇 위까지 훑을 때인가. 훑은 범위가 지금 기준보다 좁으면(처음이거나 기준을 넓힌 판) 바로 전체를 훑는다.
+fn pt_due(pt: &Pt, now: i64) -> Option<usize> {
+    if pt.span < PT_TOP || !(0..PT_FULL).contains(&(now - pt.full)) {
+        Some(PT_TOP)
+    } else {
+        (!(0..PT_EVERY).contains(&(now - pt.last))).then_some(PT_HOT)
+    }
+}
+
+/// 훑은 결과를 담는다 → 알림 없이 본 것으로 적을 이름표.
+/// 처음이거나 범위를 넓힌 첫 번에는 새로 실린 것이 한꺼번에 쏟아지므로 목록에만 올린다.
+fn pt_apply(pt: &mut Pt, rows: Vec<PtRow>, top: usize, now: i64) -> Vec<String> {
+    let wide = pt.span < top && top == PT_TOP;
+    // 기대작에 하나도 없으면 스팀이 단추 모양을 바꾼 것으로 보고 예전 목록을 둔다
+    pt.err = rows.is_empty();
+    if pt.err {
+        if !wide {
+            pt.last = now;
+        }
+        return Vec::new();
+    }
+    let quiet = rows.iter().filter(|r| wide && !pt.rows.iter().any(|o| o.id == r.id)).map(|r| format!("pt:{}", r.id)).collect();
+    pt.rows = rows;
+    pt.last = now;
+    if top == PT_TOP {
+        pt.full = now;
+        pt.span = PT_TOP;
+    }
+    quiet
+}
+
 /// 때가 됐으면 훑고 기억한다. 바뀌었으면 true.
 fn pt_round(pt: &mut Pt, file: &std::path::Path, seen_file: &std::path::Path) -> bool {
-    let now = now_ms() / 1000;
-    if (0..PT_EVERY).contains(&(now - pt.last)) {
-        return false;
-    }
-    match pt_scan(&pt.rows) {
+    let Some(top) = pt_due(pt, now_ms() / 1000) else { return false };
+    match pt_scan(&pt.rows, top) {
         Ok((rows, closed, bad)) => {
             let names: Vec<String> = rows.iter().map(|r| format!("{}위 {}", r.rank, r.name)).collect();
-            crate::log(&format!("steam: 플레이테스트 신청 {}개 · 마감 {} · 못 읽음 {bad} [{}]", rows.len(), closed.len(), names.join(", ")));
-            // 기대작 100개에 하나도 없으면 스팀이 단추 모양을 바꾼 것으로 보고 예전 목록을 둔다
-            pt.err = rows.is_empty();
-            let first = pt.last == 0;
+            let n = rows.len();
+            let quiet = pt_apply(pt, rows, top, now_ms() / 1000);
+            crate::log(&format!("steam: 플레이테스트 {top}위까지 신청 {n}개 · 알림 없이 {} · 마감 {} · 못 읽음 {bad} [{}]", quiet.len(), closed.len(), names.join(", ")));
             if !pt.err {
-                pt.rows = rows;
-                // 처음 훑은 것은 알림 없이 목록에만, 마감된 것은 다시 열리면 또 알리게 잊는다
-                let add = if first { pt.items().into_iter().map(|i| i.key).collect() } else { Vec::new() };
-                seen_edit(seen_file, &add, &closed.iter().map(|id| format!("pt:{id}")).collect::<Vec<_>>());
+                // 마감된 것은 다시 열리면 또 알리게 잊는다
+                seen_edit(seen_file, &quiet, &closed.iter().map(|id| format!("pt:{id}")).collect::<Vec<_>>());
             }
-            if !(first && pt.err) {
-                pt.last = now;
+            if pt.last > 0 {
                 let _ = std::fs::write(file, pt.text());
             }
-            true
         }
         Err(e) => {
             crate::log(&format!("steam: 플레이테스트 {e}"));
             pt.err = true; // 1시간 뒤 다시
-            true
         }
+    }
+    true
+}
+
+/// 플레이테스트 줄기: 전체를 훑는 데 6~8분이 걸려 무료 게임 받기·레노버 알림과 따로 돈다. 첫 목록이 뜬 뒤에 시작한다.
+fn pt_loop(state: Shared, notes: Arc<Mutex<crate::notif::Note>>, file: std::path::PathBuf, seen_file: std::path::PathBuf, mut pt: Pt) {
+    while state.lock().unwrap().ok_ms == 0 {
+        std::thread::sleep(Duration::from_secs(5));
+    }
+    loop {
+        if pt_round(&mut pt, &file, &seen_file) {
+            let mut s = state.lock().unwrap();
+            s.pt = pt.items();
+            s.pt_err = pt.err;
+            s.items.retain(|i| i.kind != Kind::Playtest);
+            s.items.extend(pt.items());
+        }
+        if !crate::hotel::quiet(crate::hotel::now().1) {
+            announce(&pt.items(), &notes, &seen_file);
+        }
+        std::thread::sleep(Duration::from_secs(3600));
     }
 }
 
 /// 새 항목을 노치 알림으로 띄우고 본 것으로 적는다
 fn announce(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &std::path::Path) {
+    let _one = SEEN.lock().unwrap();
     let mut seen: HashSet<String> = std::fs::read_to_string(seen_file).unwrap_or_default().lines().map(str::to_string).collect();
     let new: Vec<Item> = fresh(items, &seen).into_iter().cloned().collect();
     for (n, it) in new.iter().enumerate() {
@@ -1155,12 +1285,13 @@ fn announce(items: &[Item], notes: &Arc<Mutex<crate::notif::Note>>, seen_file: &
         std::thread::sleep(Duration::from_secs(6));
     }
     seen.extend(items.iter().map(|i| i.key.clone()));
-    // 지금 목록 + 최근 것만 남겨 파일이 끝없이 커지지 않게
+    // 지금 목록 것만 남겨 파일이 끝없이 커지지 않게. 다른 줄기가 적은 것은 건드리지 않는다.
     let mut keep: Vec<String> = seen.into_iter().collect();
     keep.sort();
     if keep.len() > 2000 {
         let now: HashSet<&String> = items.iter().map(|i| &i.key).collect();
-        keep.retain(|k| now.contains(k));
+        let pt = items.iter().any(|i| i.kind == Kind::Playtest);
+        keep.retain(|k| k.starts_with("pt:") != pt || now.contains(k));
     }
     let _ = std::fs::write(seen_file, keep.join("\n"));
 }
@@ -1177,7 +1308,12 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
         let found = std::fs::read_to_string(&soon_file).unwrap_or_default().lines().filter_map(|l| l.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).collect();
         let mut cache = Cache { found, ..Default::default() };
         let pt_file = crate::data_dir().join("steam-playtest.txt");
-        let mut pt = Pt::parse(&std::fs::read_to_string(&pt_file).unwrap_or_default());
+        let pt = Pt::parse(&std::fs::read_to_string(&pt_file).unwrap_or_default());
+        state.lock().unwrap().pt = pt.items();
+        {
+            let (state, notes, seen_file) = (state.clone(), notes.clone(), seen_file.clone());
+            std::thread::spawn(move || pt_loop(state, notes, pt_file, seen_file, pt));
+        }
         std::thread::sleep(Duration::from_secs(20)); // 켜자마자 몰리지 않게
         loop {
             state.lock().unwrap().busy = true;
@@ -1189,7 +1325,7 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
             {
                 let mut s = state.lock().unwrap();
                 s.busy = false;
-                s.err = err_text(&errs, &pt);
+                s.err = errs.join(", ");
                 if any {
                     // 일부만 못 받았으면 그쪽 예전 항목은 남긴다
                     let mut keep: Vec<Item> = Vec::new();
@@ -1217,29 +1353,15 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     }
                     let mut all = items.clone();
                     all.extend(keep);
-                    all.extend(pt.items());
+                    all.extend(s.pt.iter().cloned());
                     order(&mut all);
                     s.items = all;
                     s.ok_ms = now_ms();
                 }
             }
             crate::log(&format!("steam: {}개 · 못 받음 [{}]", items.len(), errs.join(", ")));
-            let quiet = || crate::hotel::quiet(crate::hotel::now().1);
-            let with_pt = |pt: &Pt| items.iter().cloned().chain(pt.items()).collect::<Vec<_>>();
-            if any && !quiet() {
-                announce(&with_pt(&pt), &notes, &seen_file);
-            }
-            // 기대작 플레이테스트는 하루 세 번, 무료 게임을 먼저 보여 준 뒤에
-            if any && pt_round(&mut pt, &pt_file, &seen_file) {
-                {
-                    let mut s = state.lock().unwrap();
-                    s.err = err_text(&errs, &pt);
-                    s.items.retain(|i| i.kind != Kind::Playtest);
-                    s.items.extend(pt.items());
-                }
-                if !quiet() {
-                    announce(&with_pt(&pt), &notes, &seen_file);
-                }
+            if any && !crate::hotel::quiet(crate::hotel::now().1) {
+                announce(&items, &notes, &seen_file);
             }
             // 다음 확인까지 1분마다 레노버 시작 전 알림을 본다
             let next = Instant::now() + Duration::from_secs(3600);
@@ -1468,19 +1590,48 @@ mod tests {
     }
 
     #[test]
-    fn playtest_candidates_enter_at_100_and_stay_to_150() {
-        let ranked: Vec<(u64, String)> = (1..=150).map(|n| (n, format!("g{n}"))).collect();
-        let old = [PtRow { id: 130, rank: 90, open: false, name: "g130".into() }, PtRow { id: 999, rank: 99, open: false, name: "밀려남".into() }];
-        let c = pt_candidates(&ranked, &old);
-        assert_eq!(c.len(), 101);
-        assert_eq!((c[0].0, c[0].1, c[99].0, c[100].0, c[100].1), (1, 1, 100, 130, 130));
+    fn playtest_candidates_enter_at_top_and_stay_to_600() {
+        let ranked: Vec<(u64, String)> = (1..=600).map(|n| (n, format!("g{n}"))).collect();
+        let row = |id| PtRow { id, rank: 90, open: false, name: format!("g{id}") };
+        let old = [row(130), row(550), row(999)]; // 999 는 600위 밖으로 밀려났다
+        let ids = |top| pt_candidates(&ranked, &old, top).iter().map(|c| (c.0, c.1)).collect::<Vec<_>>();
+        let hot = ids(PT_HOT);
+        assert_eq!((hot.len(), hot[0], hot[99], hot[100], hot[101]), (102, (1, 1), (100, 100), (130, 130), (550, 550)));
+        let full = ids(PT_TOP);
+        assert_eq!((full.len(), full[499], full[500]), (501, (500, 500), (550, 550)));
+    }
+
+    #[test]
+    fn widened_playtest_range_scans_at_once_and_stays_silent() {
+        let row = |id| PtRow { id, rank: 8, open: false, name: "g".into() };
+        let now = 1_798_879_090;
+        // 옛 기억 파일: 첫 줄이 숫자 하나 → 8시간이 안 지났어도 바로 전체를 훑는다
+        let mut pt = Pt::parse(&format!("{now}\n2109770\t8\t0\tKingmakers"));
+        assert_eq!((pt.last, pt.full, pt.span, pt.rows.len()), (now, 0, 0, 1));
+        assert_eq!(pt_due(&pt, now + 60), Some(PT_TOP));
+        // 넓힌 첫 번: 이미 있던 것 말고 새로 실린 것만 알림 없이 본 것으로
+        assert_eq!(pt_apply(&mut pt, vec![row(2109770), row(5639770)], PT_TOP, now + 500), vec!["pt:5639770"]);
+        assert_eq!((pt.last, pt.full, pt.span), (now + 500, now + 500, PT_TOP));
+        // 그 뒤로는 8시간마다 앞쪽, 하루마다 전체. 새 것은 알린다
+        assert_eq!(pt_due(&pt, now + 600), None);
+        assert_eq!(pt_due(&pt, now + 500 + PT_EVERY), Some(PT_HOT));
+        assert!(pt_apply(&mut pt, vec![row(1), row(2)], PT_HOT, now + 500 + PT_EVERY).is_empty());
+        assert_eq!(pt_due(&pt, now + 500 + PT_FULL), Some(PT_TOP));
+        assert!(pt_apply(&mut pt, vec![row(3)], PT_TOP, now + 500 + PT_FULL).is_empty());
+        // 하나도 안 나오면 예전 목록을 두고 못 받음으로
+        assert!(pt_apply(&mut pt, vec![], PT_TOP, now + 9 * PT_FULL).is_empty());
+        assert!(pt.err && pt.rows == vec![row(3)]);
+        // 처음 켠 PC 에서 하나도 안 나오면 아직 훑은 것으로 치지 않는다
+        let mut new = Pt::parse("");
+        pt_apply(&mut new, vec![], PT_TOP, now);
+        assert_eq!((new.last, new.span), (0, 0));
     }
 
     #[test]
     fn playtest_file_round_trip_and_rows() {
-        let p = Pt { last: 1_798_000_000, rows: vec![PtRow { id: 2179480, rank: 41, open: false, name: "Ardem".into() }, PtRow { id: 3910680, rank: 162, open: true, name: "INARI: The Seven Daughters".into() }], err: false };
+        let p = Pt { last: 1_798_000_000, full: 1_797_990_000, span: 500, rows: vec![PtRow { id: 2179480, rank: 41, open: false, name: "Ardem".into() }, PtRow { id: 3910680, rank: 162, open: true, name: "INARI: The Seven Daughters".into() }], err: false };
         let q = Pt::parse(&p.text());
-        assert_eq!((q.last, &q.rows), (p.last, &p.rows));
+        assert_eq!((q.last, q.full, q.span, &q.rows), (p.last, p.full, p.span, &p.rows));
         assert_eq!(Pt::parse("").last, 0);
         let v = p.items();
         assert_eq!(v.iter().map(|i| (i.key.as_str(), i.until.as_str(), i.url.as_str())).collect::<Vec<_>>(), vec![
@@ -1522,7 +1673,7 @@ mod tests {
     #[test]
     #[ignore]
     fn playtest_live() {
-        let (rows, _, bad) = pt_scan(&[]).unwrap();
+        let (rows, _, bad) = pt_scan(&[], PT_HOT).unwrap();
         for r in &rows {
             println!("{}위 {} {} 바로참가={}", r.rank, r.id, r.name, r.open);
         }
@@ -1535,14 +1686,35 @@ mod tests {
         let it = |kind, name: &str, until: &str| Item { kind, name: name.into(), url: String::new(), until: until.into(), key: name.into() };
         let undated = soon_text(Soon::Unknown, false, None, 0).unwrap();
         let m = merge(vec![it(Kind::Dlc, "A dlc", ""), it(Kind::Keep, "B undated", &undated), it(Kind::Epic, "A epic", ""), it(Kind::Keep, "Z dated", "1월 12일 유료 전환"), it(Kind::Keep, "C sale", "")], vec![]);
-        assert_eq!(m.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["C sale", "Z dated", "B undated", "A epic", "A dlc"]);
+        assert_eq!(m.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["C sale", "Z dated", "B undated", "A dlc", "A epic"]);
+    }
+
+    #[test]
+    fn list_is_grouped_by_shop() {
+        let it = |kind, key: &str, until: &str| Item { kind, name: key.into(), url: String::new(), until: until.into(), key: key.into() };
+        let mut v = vec![it(Kind::Playtest, "pt:1", ""), it(Kind::Key, "gp:steelseries", "스틸시리즈"), it(Kind::Fanatical, "fan:1", ""), it(Kind::Key, "gp:lenovo", "레노버 · 1월 9일까지"), it(Kind::LenovoNext, "lgc:1", ""), it(Kind::Key, "gp:alien", "에일리언웨어 10 ARP"), it(Kind::Key, "aw:1", "10 ARP"), it(Kind::Stove, "gp:stove", ""), it(Kind::Ubi, "gp:ubi", ""), it(Kind::Gog, "gp:gog", ""), it(Kind::EpicNext, "epic:2", ""), it(Kind::Epic, "epic:9", ""), it(Kind::Dlc, "keep:2", ""), it(Kind::Weekend, "wk:1", ""), it(Kind::Keep, "keep:1", "")];
+        order(&mut v);
+        assert_eq!(v.iter().map(|i| (i.shop().name(), i.kind.tag(), i.key.as_str())).collect::<Vec<_>>(), vec![
+            ("스팀", "소장", "keep:1"), ("스팀", "주말", "wk:1"), ("스팀", "DLC", "keep:2"),
+            ("에픽", "무료", "epic:9"), ("에픽", "예정", "epic:2"),
+            ("GOG", "무료", "gp:gog"), ("유비소프트", "무료", "gp:ubi"), ("스토브", "무료", "gp:stove"),
+            ("에일리언웨어", "키", "aw:1"), ("에일리언웨어", "키", "gp:alien"),
+            ("레노버", "예정", "lgc:1"), ("레노버", "키", "gp:lenovo"),
+            ("파나티컬", "키", "fan:1"), ("그 밖의 키", "키", "gp:steelseries"), ("플레이테스트", "신청", "pt:1"),
+        ]);
+    }
+
+    #[test]
+    fn search_names_are_unescaped() {
+        let raw = r#"{"items":[{"name":"The Simpsons: Hit &amp; Run","logo":"https://x/steam/apps/12/capsule.jpg"}]}"#;
+        assert_eq!(parse_search(raw), vec![(12, "The Simpsons: Hit & Run".to_string(), false)]);
     }
 
     #[test]
     fn merge_dedups_and_fresh_skips_dlc_and_seen() {
         let it = |kind, name: &str, key: &str| Item { kind, name: name.into(), url: String::new(), until: String::new(), key: key.into() };
         let m = merge(vec![it(Kind::Dlc, "Edge of Memories - Legacy Costume Pack", "keep:1"), it(Kind::Weekend, "Palworld", "wk:2")], vec![it(Kind::Key, "Edge of Memories - Legacy Costume Pack", "gp:9"), it(Kind::Key, "Dwarven Realms", "gp:3")]);
-        assert_eq!(m.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), vec!["wk:2", "gp:3", "keep:1"]);
+        assert_eq!(m.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), vec!["wk:2", "keep:1", "gp:3"]);
         let seen: HashSet<String> = ["gp:3".to_string()].into();
         assert_eq!(fresh(&m, &seen).iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), vec!["wk:2"]);
     }
