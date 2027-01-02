@@ -81,7 +81,7 @@ const MAINT_ALLOW = [
   '_tokenExpSet', '_tokenExpCheck',
   'importSavings', '_diagSavings',
   'addDivYear', '_diagPortfolioLog', '_diagPriceDaily', '_addSoldHoldings', '_divAmountCheck', '_divCheckOk', 'onRelayPush', '_diagTriggers', '_diagRisk', 'checkRiskAlerts', '_diagDistAlert', '_diagNoticeLag', '_diagOcr', '_diagOcrText', '_diagGoogleKey',
-  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagDistRows', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_diagHotelSrc', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd'
+  '_testNoticeWindow', 'rebuildPortfolioLogDay', 'resetAllTriggers', 'seedLastNotices', '_probeTiger', '_probeTigerKind', '_testKakaoLink', 'clearDistCache', '_diagAssetSheet', 'pushTrendData', 'fixAssetSheet', 'markInputCells', 'clearOldYellowCells', '_probePrice', '_fixSpyiPoison', '_diagDist', '_diagDistRows', '_diagScorecard', 'importSheetBlocks', 'updateFundNav', 'fixIrpRows', 'importDividends', 'fixDivSheetIrp', '_healImportData', 'buildPerfScores', '_diagSheetBreak', '_fillRowFormulas', '_backfillIrp', 'sendKakaoMemo', '_diagScoreRoll', '_diagScoreWeek', '_diagAccDay', '_diagPlTotal', '_diagGoalDelta', '_diagDivColors', '_diagPensionStart', '_ppWithdrawNote', '_ppSetFundAmt', 'restoreDivCycleColors', 'applyDivFixes', 'autoFillIrpDivs', '_diagSnapSlots', '_diagDivRate', 'fillMissingDivCycles', 'fixWeeklyYieldFormula', 'hideSoldDivRows', '_diagIrpPrices', '_probeSeibro', '_diagTaxRates', 'refreshKodexTax', '_diagTaxFormula', '_diagExtDeposits', '_addExtDepSheet', 'checkDistNotices', '_noticeVsData', '_diagMaturityAlertTo', 'fixDivSheetTotals', '_divSheetVsApp', '_syncDivRates', 'syncDivYield', '_fillPastDivFromApp', 'setKrwCost', 'aptRefresh', '_molitKeyOnce', '_diagApt', '_aptHistory', '_aptGeoBackfill', '_exaoneKeyOnce', '_exaoneKeyDrop', '_exaoneTest', '_exaoneNoticeTest', '_exaoneTigerTest', '_exaoneFallbackTest', '_tigerAiFill', '_deleteNoticeEvents', '_tgReadBack', '_testMail', 'sendDuetMail', 'tabWatch', '_tabAlert', '_hotelKeyInit', '_hotelKeyPut', '_hotelAlertTest', '_diagHotel', '_diagHotelSrc', '_seedDistHist', 'setDivCycle', '_holdReport', '_diagTabIds', '_diagDivSpike', '_diagKind', '_diagDateOdd', '_dropDupDistRows'
 ];
 
 function runMaint(name, arg) {
@@ -7123,13 +7123,13 @@ function _seibroDistByTicker(tickers) {
   return out;
 }
 // 예탁결제원이 구글 서버를 막을 때 대신 채운다(2026-12-16, 직접 조회 0/43).
-//  · 직접 조회에 성공한 종목은 '분배캐시' 시트에 저장해 둔다(ISIN 키 — 티커는 앞자리 0 이 숫자로 깨진다).
+//  · 직접 조회에 성공한 종목은 '예탁원분배캐시' 시트에 저장해 둔다(운용사 저장분 '분배캐시'와 같은 이름이면 그 줄을 덮어쓴다, 2027-01-02. ISIN 키 — 티커는 앞자리 0 이 숫자로 깨진다).
 //  · 실패한 종목 = 캐시(옛 회차) + 집 탭 중계 seibro_dist.txt(최근 75일, 시장 전체, tools/tiger_relay.py relay_seibro).
 //  · 캐시가 없거나 중계가 30시간 넘게 묵었으면 채우지 않는다 — 옛 달이 0 이 되거나 새 회차가 빠지기 때문(그땐 야후로 두고 알림).
 //  got 을 그 자리에서 채우고 { n: 채운 종목 수, note } 를 돌려준다.
 // ponytail: 탭이 75일 넘게 멈춘 채 차단이 이어지면 그 사이 회차는 빈다 — 그럴 땐 back_days 를 늘린다.
 function _seibroDistFallback(tickers, got) {
-  const sh = _getOrCreateSheet('분배캐시', ['isin', 'rows', 'saved']);
+  const sh = _getOrCreateSheet('예탁원분배캐시', ['isin', 'rows', 'saved']);
   const cache = {};
   sh.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) cache[String(r[0])] = [r[1], r[2]]; });
   const now = new Date();
@@ -9718,6 +9718,29 @@ function _diagDistRows(arg) {
     mine.forEach(x => { const by = {}; try { (JSON.parse(x.r[1]).items || []).forEach(it => { const k = (it.sched || {})['기준일'] || '없음'; by[k] = (by[k] || 0) + 1; }); } catch (e) { by['읽기 실패'] = 1; }
       console.log(' |   ' + x.r[3] + ' (줄 ' + (x.i + 1) + ') ' + Object.keys(by).map(k => k + '×' + by[k]).join(' ')); });
   });
+}
+// 겹친 회차 줄 정리(runMaint 전용, arg='plus:2026-12-말'). 가장 나중에 저장된 줄만 남긴다.
+// 지울 줄에만 있는 종목·금액·일정이 하나라도 있으면 아무것도 안 지운다.
+function _dropDupDistRows(arg) {
+  const [source, key] = String(arg || '').split(':');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { success: false, error: '잠금을 못 얻음' };
+  try {
+    SpreadsheetApp.flush();
+    const sh = _distCacheSheet();
+    const at = v => v instanceof Date ? v.getTime() : new Date(String(v).replace(' ', 'T') + ':00+09:00').getTime();
+    const mine = sh.getDataRange().getValues().map((r, i) => ({ r, row: i + 1 })).slice(1)
+      .filter(x => x.r[0] === source && x.r[3] === key).sort((a, b) => at(b.r[2]) - at(a.r[2]));
+    if (mine.length < 2) { console.log(' | 겹친 줄 없음 (' + mine.length + '줄)'); return { success: true, removed: 0 }; }
+    const ids = x => JSON.parse(x.r[1]).items.map(it => JSON.stringify([it.ticker || it.name, it.amount, it.sched]));
+    const keep = new Set(ids(mine[0])), drop = mine.slice(1);
+    const lost = drop.filter(x => ids(x).some(k => !keep.has(k)));
+    if (lost.length) return { success: false, error: '남길 줄에 없는 내용이 있어 안 지움: 줄 ' + lost.map(x => x.row).join(',') };
+    drop.map(x => x.row).sort((a, b) => b - a).forEach(n => sh.deleteRow(n));
+    SpreadsheetApp.flush();
+    console.log(' | ' + source + ' ' + key + ': 줄 ' + mine[0].row + ' 남김 · 줄 ' + drop.map(x => x.row).sort((a, b) => a - b).join(',') + ' 삭제');
+    return { success: true, removed: drop.length };
+  } finally { lock.releaseLock(); }
 }
 function _diagDist(source) {
   const r = globalThis['fetchDist_' + (source || 'plus')]() || {};
