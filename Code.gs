@@ -1356,17 +1356,9 @@ function getEtfNotices(source) {
         items.push({ title, date: dateM ? dateM[1].replace(/<[^>]+>/g,'').trim() : '', url: keyM ? 'https://investments.miraeasset.com/tigeretf/ko/customer/notice/view.do?detailsKey=' + keyM[1] : '#' });
       });
     } else if (source === 'plus') {
-      // 한화(plusetf) 는 구글 서버에서 자주 타임아웃·DNS 실패가 난다(2026-09-12·09-14 실측).
-      // 한 번 실패했다고 포기하지 않고 www 없는 호스트로 한 번 더 친다 — 그래도 안 되면
-      // catch 로 넘어가 _noticeFallback 이 마지막 성공분을 돌려준다.
-      let html = '';
-      const _plusUrls = ['https://www.plusetf.co.kr/customer/notice/list', 'https://plusetf.co.kr/customer/notice/list'];
-      for (let i = 0; i < _plusUrls.length; i++) {
-        try {
-          html = UrlFetchApp.fetch(_plusUrls[i], { headers:{'User-Agent':'Mozilla/5.0'}, muteHttpExceptions:true }).getContentText('UTF-8');
-          if (html) break;
-        } catch(e) { if (i === _plusUrls.length - 1) { html = _plusMirrorGet('list.html'); var _plusViaPc = true; } }
-      }
+      // 사이트가 안 열리면 집 탭 사본, 그것도 없으면 catch 로 넘어가 _noticeFallback 이 마지막 성공분을 돌려준다.
+      const _pg = _plusGet('https://www.plusetf.co.kr/customer/notice/list'), html = _pg.html;
+      var _plusViaPc = _pg.relay;
       const re = /href="(\/customer\/notice\/detail\?n=\d+)"[^>]*>([\s\S]*?)<\/a>/g;
       let m;
       while ((m = re.exec(html)) && items.length < NOTICE_MAX) {
@@ -3149,6 +3141,30 @@ function _plusMirrorGet(file) {
   return r.getContentText('UTF-8');
 }
 
+// 한화 사이트 한 쪽을 읽는다. 안 열리면 집 탭 사본. 분배 자료와 공지 목록이 같이 쓴다.
+// 사이트가 응답을 안 하면 한 번에 약 50초를 기다린다 — 목록 3번 + 공지 2번을 매번 기다려 260초가 걸렸다(2027-01-02).
+// 그래서 한 번 막히면 3시간은 사이트를 건너뛴다(RISE 'riseSiteDown' 과 같은 방식). 바로 난 오류(DNS 등)만 한 번 더 해 본다.
+function _plusGet(url) {
+  const cache = CacheService.getScriptCache();
+  let why = '';
+  if (!cache.get('plusSiteDown')) {
+    for (let a = 0; a < 2; a++) {
+      const t0 = Date.now();
+      try {
+        const r = UrlFetchApp.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, muteHttpExceptions: true });
+        if (r.getResponseCode() === 200) return { html: r.getContentText('UTF-8'), relay: false };
+        why = 'HTTP ' + r.getResponseCode();
+      } catch (e) { why = String(e); }
+      if (Date.now() - t0 > 15000) break;
+      if (!a) Utilities.sleep(1000);
+    }
+    cache.put('plusSiteDown', '1', 10800);
+    console.log('PLUS 사이트 안 열림(' + why.slice(0, 80) + ') → 3시간 동안 집 탭 사본');
+  }
+  const n = (url.match(/detail\?n=(\d+)/) || [])[1];
+  return { html: _plusMirrorGet(n ? 'detail_' + n + '.html' : 'list.html'), relay: true };
+}
+
 // 거래소 공시(KIND) 중계가 준 회차별 종목 표 — [{cycle, std:'yyyymmdd'(기준일), pub, record, pay, items:[{ticker,name,amount}]}] 최신순.
 // 왜(2026-11-11): TIGER·PLUS 는 운용사 사이트가 구글 서버에서 안 열려 PC 사본에 기대는데, PC 가 둘 다 꺼진 날 공지가 나오면 켤 때까지 빠진다.
 // 운용사는 같은 내용을 거래소에도 신고하고(당일 15:40~17:00), 그 중계(workers/kind-tiger)는 클라우드에서 돈다 → PC 없이도 그날 저녁엔 들어온다.
@@ -3346,23 +3362,7 @@ function _diagDateOdd(arg) {
 function fetchDist_plus() { return _kindFill('plus', _fetchDistPlusSite()); }
 
 function _fetchDistPlusSite() {
-  // PLUS 사이트는 정상인데도(curl 0.2초) Apps Script에서 간헐적으로 Timeout이 난다.
-  // 목록·상세 어느 쪽이 죽어도 6월짜리 뉴스 폴백으로 밀리므로 둘 다 재시도한다.
-  let viaPc = false;   // 한 번 사본으로 넘어가면 나머지도 사본으로(상세마다 3번씩 다시 기다리지 않게)
-  const fetchPlus = (url) => {
-    let lastErr;
-    for (let a = 0; a < 3 && !viaPc; a++) {
-      try {
-        return UrlFetchApp.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, muteHttpExceptions: true }).getContentText('UTF-8');
-      } catch (e) { lastErr = e; Utilities.sleep(1000 * (a + 1)); }
-    }
-    try {
-      const n = (url.match(/detail\?n=(\d+)/) || [])[1];
-      const t = _plusMirrorGet(n ? 'detail_' + n + '.html' : 'list.html');
-      viaPc = true;
-      return t;
-    } catch (e) { throw lastErr || e; }
-  };
+  const fetchPlus = url => _plusGet(url).html;
   try {
     const listHtml = fetchPlus('https://www.plusetf.co.kr/customer/notice/list');
     // 분배금 공지 목록: 제목에 (월말)/(월중) 명시
