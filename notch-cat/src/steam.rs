@@ -1,6 +1,7 @@
 //! 스팀 무료 쪽(쪽 번호 11, 2026-12-12): 스팀에서 공짜로 받거나 해 볼 수 있는 것을 1시간마다 모아 보여 주고,
 //! 새로 생기면 노치 알림으로 알린다.
 //! - 영구 소장: 스팀 상점 검색 '할인 중 + 무료'(100% 할인) → 받으면 계정에 남는다. DLC 는 목록에만(알림 없음).
+//! - 유료 전환 예정(2027-01-02): 할인이 아니라 '지금 무료, 곧 유료·판매 종료'인 게임. 후보는 keepfreegames·gg.deals, 무료 여부와 날짜는 스팀 원본으로 확인한다.
 //! - 무료 주말: 스팀 상점 데이터의 free_weekend(시작·끝 시각). 후보는 상점 첫 화면·추천 칸·그 게임 페이지에서 찾는다.
 //! - 키 배포: GamerPower(외부 사이트 배포 키). 체험(플레이테스트·오픈 베타)은 2026-12-20 사용자 요청으로 뺐다.
 //! - 에픽 무료·예정(2026-12-18): 에픽 공식 freeGamesPromotions. 예정은 목록에만. GOG·스토브 무료: GamerPower 전체 목록에서 가른다.
@@ -551,6 +552,97 @@ pub fn aw_arp(h: &str) -> Option<u32> {
     })
 }
 
+// ── 유료 전환 예정(지금 무료 → 곧 유료·판매 종료) ──
+/// 두 출처에 안 실린 게임(2027-01-02 확인: Cave Of Treats 2월 15일 판매 종료, CyberArena 유료 전환 예정).
+/// 스팀에서 더는 무료가 아니거나 적힌 날짜가 지나면 목록에서 스스로 빠진다.
+const SOON_EXTRA: [u64; 2] = [4227010, 3751810];
+const SOON_DAYS: i64 = 60; // gg.deals 로 찾은 게임을 기억하는 날수(소식 목록에서는 1주일쯤 뒤 밀려난다)
+
+/// keepfreegames 첫 화면 → (번호, 유료 전환일). switch-date 칸이 있는 본편만. 본편 카드가 하나도 없으면 None(형식이 바뀜).
+pub fn parse_kfg(h: &str) -> Option<Vec<(u64, Option<i64>)>> {
+    let mut seen_card = false;
+    let mut out: Vec<(u64, Option<i64>)> = Vec::new();
+    for a in h.split("<article ").skip(1) {
+        let a = &a[..a.find("</article>").unwrap_or(a.len())];
+        let Some(id) = between(a, "data-apps=\"", "\"").and_then(digits_at) else { continue };
+        seen_card = true;
+        if !a.contains("data-kind=\"Full game\"") || !a.contains("class=\"switch-date\"") || out.iter().any(|o| o.0 == id as u64) {
+            continue;
+        }
+        let day = between(a, "data-switch-day=\"", "\"").and_then(|d| iso_secs(&format!("{d}T00:00:00"))).map(|s| s.div_euclid(86_400));
+        out.push((id as u64, day));
+    }
+    seen_card.then_some(out)
+}
+/// gg.deals 제목 → 게임 이름: "Deep Drift Signal Below is currently FREE to keep on Steam, but that's about to change"
+fn soon_title(t: &str) -> Option<String> {
+    let low = t.to_ascii_lowercase();
+    if !low.contains("free") || !low.contains("on steam") || !["about to change", "paid", "delist"].iter().any(|w| low.contains(w)) {
+        return None;
+    }
+    let i = [" is currently free", " is now free", " is free"].iter().filter_map(|k| low.find(k)).min()?;
+    let n = t[..i].trim();
+    (!n.is_empty()).then(|| n.to_string())
+}
+/// 상점 이름 검색(storesearch) → 이름이 똑같은 게임 번호
+fn exact_app(raw: &str, name: &str) -> Option<u64> {
+    let v: Value = serde_json::from_str(raw).ok()?;
+    v["items"].as_array()?.iter().find(|i| name_key(i["name"].as_str().unwrap_or("")) == name_key(name))?["id"].as_u64()
+}
+/// appdetails(basic) → Some(Some(이름)) 지금 무료인 본편 · Some(None) 아님 · None 응답 이상
+pub fn free_game(raw: &str, id: u64) -> Option<Option<String>> {
+    let v: Value = serde_json::from_str(raw).ok()?;
+    let d = &v[id.to_string()]["data"];
+    let free = d["is_free"].as_bool()?;
+    Some((free && d["type"] == "game").then(|| d["name"].as_str().unwrap_or("").to_string()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Soon {
+    Paid(i64),   // 유료 전환일(1970년부터 센 날)
+    Delist(i64), // 판매 종료일
+    Past,        // 적힌 날짜가 모두 지남
+    Unknown,     // 날짜 없음
+}
+/// 스팀 게임 페이지(영어) 속 개발사 공지 → 유료 전환·판매 종료 날짜. 여럿이면 가장 가까운 앞날.
+pub fn soon_date(h: &str, today: i64) -> Soon {
+    let low = h.to_ascii_lowercase();
+    let (y, _, _) = civil(today);
+    let mut best: Option<(i64, bool)> = None;
+    let mut past = false;
+    for (k, delist) in [("free until ", false), (" to paid ", false), (" paid game", false), (" goes paid", false), (" going paid", false), (" go paid", false), (" become paid", false), (" becomes paid", false), ("be delisted", true), ("delisted from", true)] {
+        for (i, _) in low.match_indices(k) {
+            let from = i + k.len();
+            let to = (from + 120).min(low.len());
+            let to = (from..=to).rev().find(|t| low.is_char_boundary(*t)).unwrap_or(from);
+            let Some((m, d)) = month_day(&low[from..to]) else { continue };
+            // 해가 안 적혀 있으면 오늘과 가장 가까운 해
+            let Some(day) = (y - 1..=y + 1).map(|y| crate::gcal::days(y as i32, m, d)).min_by_key(|t| (t - today).abs()) else { continue };
+            if day < today {
+                past = true;
+            } else if best.is_none_or(|b| day < b.0) {
+                best = Some((day, delist));
+            }
+        }
+    }
+    match best {
+        Some((d, true)) => Soon::Delist(d),
+        Some((d, false)) => Soon::Paid(d),
+        None if past => Soon::Past,
+        None => Soon::Unknown,
+    }
+}
+/// 줄 끝에 적을 말. 날짜가 지난 것은 None(뺀다) — 단, 정리 사이트가 지금도 싣고 있으면 남긴다.
+pub fn soon_text(s: Soon, listed: bool, site_day: Option<i64>, today: i64) -> Option<String> {
+    let md = |d: i64| { let (_, m, d) = civil(d); format!("{m}월 {d}일") };
+    match s {
+        Soon::Paid(d) => Some(format!("{} 유료 전환", md(d))),
+        Soon::Delist(d) => Some(format!("{} 판매 종료", md(d))),
+        Soon::Past if !listed => None,
+        _ => Some(site_day.filter(|d| *d >= today).map_or("곧 유료 전환(날짜 미정)".into(), |d| format!("{} 유료 전환", md(d)))),
+    }
+}
+
 /// 받아 온 것들을 한 목록으로: 종류 순, 같은 이름은 스팀 쪽을 남긴다
 pub fn merge(mut steam: Vec<Item>, gp: Vec<Item>) -> Vec<Item> {
     let names: HashSet<String> = steam.iter().map(|i| name_key(&i.name)).collect();
@@ -595,8 +687,11 @@ fn get_once(url: &str) -> Result<String, String> {
 const STORE: &str = "https://store.steampowered.com";
 const Q: &str = "cc=kr&l=koreana";
 
+#[derive(Default)]
 struct Cache {
     apps: HashMap<u64, (Instant, AppInfo)>,
+    soon: HashMap<u64, (Instant, Soon)>, // 유료 전환 날짜(6시간)
+    found: HashMap<u64, i64>,            // gg.deals 로 찾은 게임 → 찾은 날
 }
 impl Cache {
     fn app(&mut self, id: u64) -> Option<AppInfo> {
@@ -611,6 +706,73 @@ impl Cache {
         std::thread::sleep(Duration::from_millis(400)); // 상점에 몰아서 요청하지 않는다
         Some(a)
     }
+}
+
+/// 유료 전환 예정 게임. 둘째 값 = 못 받은 것이 있었나
+fn soon_round(c: &mut Cache, gg: Option<&str>, now_s: i64) -> (Vec<Item>, bool) {
+    let today = (now_s + 9 * 3600).div_euclid(86_400);
+    let mut bad = false;
+    let mut cand: Vec<(u64, bool, Option<i64>)> = Vec::new(); // 번호, 정리 사이트에 있나, 그 사이트의 날짜
+    match get("https://keepfreegames.com/").and_then(|h| parse_kfg(&h).ok_or("형식이 다름".into())) {
+        Ok(v) => cand.extend(v.into_iter().map(|(id, d)| (id, true, d))),
+        Err(e) => {
+            crate::log(&format!("steam: 유료 전환 예정 {e}"));
+            bad = true;
+        }
+    }
+    for name in gg.map(rss).unwrap_or_default().iter().filter_map(|i| soon_title(&i.0)) {
+        match get(&format!("{STORE}/api/storesearch/?cc=us&l=english&term={}", enc(&name))) {
+            Ok(r) => match exact_app(&r, &name) {
+                Some(id) => { c.found.entry(id).or_insert(today); }
+                None => crate::log(&format!("steam: 유료 전환 예정 '{name}' 을 상점에서 못 찾음")),
+            },
+            Err(e) => {
+                crate::log(&format!("steam: 상점 이름 검색 {e}"));
+                bad = true;
+            }
+        }
+    }
+    c.found.retain(|_, d| today - *d < SOON_DAYS);
+    for id in c.found.keys().copied().chain(SOON_EXTRA) {
+        if !cand.iter().any(|x| x.0 == id) {
+            cand.push((id, false, None));
+        }
+    }
+    let mut out = Vec::new();
+    for (id, listed, day) in cand {
+        let name = match get(&format!("{STORE}/api/appdetails?appids={id}&filters=basic&{Q}")).and_then(|r| free_game(&r, id).ok_or("형식이 다름".into())) {
+            Ok(Some(n)) => n,
+            Ok(None) => { // 유료가 됐거나 100% 할인(그건 할인 검색이 보여 준다)
+                c.found.remove(&id);
+                continue;
+            }
+            Err(e) => {
+                crate::log(&format!("steam: 유료 전환 예정 {id} {e}"));
+                bad = true;
+                continue;
+            }
+        };
+        let old = c.soon.get(&id).filter(|s| s.0.elapsed() < Duration::from_secs(6 * 3600)).map(|s| s.1);
+        let s = match old {
+            Some(s) => s,
+            None => match get(&format!("{STORE}/app/{id}/?cc=kr&l=english")) {
+                Ok(h) => {
+                    let s = soon_date(&h, today);
+                    c.soon.insert(id, (Instant::now(), s));
+                    s
+                }
+                Err(e) => {
+                    crate::log(&format!("steam: 유료 전환 날짜 {id} {e}"));
+                    Soon::Unknown
+                }
+            },
+        };
+        if let Some(until) = soon_text(s, listed, day, today) {
+            out.push(Item { kind: Kind::Keep, name, url: format!("{STORE}/app/{id}/"), until, key: format!("soon:{id}") });
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    (out, bad)
 }
 
 /// 한 바퀴: (목록, 못 받은 곳)
@@ -744,6 +906,7 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
     }
     let mut extra = lgc_items(&drops, now_s);
     // 파나티컬 시작 소식, 예고 없던 레노버 배포
+    let mut gg = None;
     match get("https://gg.deals/news/freebies/feed/").and_then(|r| if rss(&r).is_empty() { Err("형식이 다름".into()) } else { Ok(r) }) {
         Ok(raw) => {
             for i in parse_gg(&raw, now_s) {
@@ -751,6 +914,7 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
                     extra.push(i);
                 }
             }
+            gg = Some(raw);
         }
         Err(e) => {
             crate::log(&format!("steam: gg.deals {e}"));
@@ -758,6 +922,12 @@ fn round(c: &mut Cache) -> (Vec<Item>, Vec<&'static str>, bool) {
         }
     }
     steam.extend(extra);
+    // 할인이 아니라 '지금 무료, 곧 유료'인 게임(2027-01-02: I Missed the Apocalypse 를 할인 검색이 못 찾았다)
+    let (soon, soon_bad) = soon_round(c, gg.as_deref(), now_s);
+    steam.extend(soon);
+    if soon_bad {
+        errs.push("유료 전환 예정");
+    }
     // 스팀 키 배포·체험, GOG·스토브 무료(플랫폼은 parse_gamerpower 가 가른다)
     let gp = match get("https://www.gamerpower.com/api/giveaways") {
         Ok(raw) => {
@@ -781,11 +951,17 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
             return;
         }
         let seen_file = crate::data_dir().join("steam-seen.txt");
-        let mut cache = Cache { apps: HashMap::new() };
+        let soon_file = crate::data_dir().join("steam-soon.txt"); // "번호 찾은날" — 소식 목록에서 밀려나도 남게
+        let found = std::fs::read_to_string(&soon_file).unwrap_or_default().lines().filter_map(|l| l.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).collect();
+        let mut cache = Cache { found, ..Default::default() };
         std::thread::sleep(Duration::from_secs(20)); // 켜자마자 몰리지 않게
         loop {
             state.lock().unwrap().busy = true;
+            let was = cache.found.clone();
             let (items, errs, any) = round(&mut cache);
+            if cache.found != was {
+                let _ = std::fs::write(&soon_file, cache.found.iter().map(|(a, b)| format!("{a} {b}")).collect::<Vec<_>>().join("\n"));
+            }
             {
                 let mut s = state.lock().unwrap();
                 s.busy = false;
@@ -806,11 +982,14 @@ pub fn spawn(state: Shared, notes: Arc<Mutex<crate::notif::Note>>) -> Poke {
                     if errs.contains(&"파나티컬") {
                         keep.extend(s.items.iter().filter(|i| i.key.starts_with("fan:")).cloned());
                     }
+                    if errs.contains(&"유료 전환 예정") {
+                        keep.extend(s.items.iter().filter(|i| i.key.starts_with("soon:") && !items.iter().any(|n| n.key == i.key)).cloned());
+                    }
                     if errs.contains(&"에픽") {
                         keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Epic | Kind::EpicNext)).cloned());
                     }
                     if errs.contains(&"스팀 할인") {
-                        keep.extend(s.items.iter().filter(|i| matches!(i.kind, Kind::Keep | Kind::Dlc)).cloned());
+                        keep.extend(s.items.iter().filter(|i| i.key.starts_with("keep:")).cloned());
                     }
                     let mut all = items.clone();
                     all.extend(keep);
@@ -873,7 +1052,7 @@ mod tests {
     #[test]
     #[ignore]
     fn steam_round_live() {
-        let (items, errs, _) = super::round(&mut super::Cache { apps: Default::default() });
+        let (items, errs, _) = super::round(&mut Default::default());
         for i in &items {
             println!("{} | {} | {} | {}", i.label(), i.name, i.until, super::open_target(i));
         }
@@ -1016,6 +1195,38 @@ mod tests {
         let now = crate::gcal::days(2026, 12, 12) * 86_400;
         let v = parse_gamerpower(raw, now);
         assert_eq!(v.iter().map(|i| (i.kind, i.name.as_str(), i.until.as_str())).collect::<Vec<_>>(), vec![(Kind::Key, "Dwarven Realms", "에일리언웨어 10 ARP"),(Kind::Stove, "TTPK", "12월 22일까지"), (Kind::Gog, "Big Game", ""), (Kind::Ubi, "Far Cry 3", "")]);
+    }
+
+    #[test]
+    fn free_now_paid_later() {
+        let card = |kind: &str, id: u32, tail: &str| format!("<article data-group=\"Free to keep\" data-kind=\"{kind}\" data-apps=\"{id}\" ><h3>x</h3>{tail}</article>");
+        let day = |y, m, d| crate::gcal::days(y, m, d);
+        let h = [card("Full game", 4901850, "<span class=\"switch-date\" data-switch-day=\"2027-01-12\"> · Going paid</span>"), card("Full game", 2123460, "<span class=\"switch-date\" data-switch-day=\"\">"), card("DLC", 222621, ""), card("", 730, "")].concat();
+        assert_eq!(parse_kfg(&h), Some(vec![(4901850, Some(day(2027, 1, 12))), (2123460, None)]));
+        assert_eq!((parse_kfg(&card("DLC", 1, "")), parse_kfg("<html>")), (Some(vec![]), None)); // 없음과 형식 바뀜을 가른다
+
+        assert_eq!(soon_title("Deep Drift Signal Below is currently FREE to keep on Steam, but that's about to change").as_deref(), Some("Deep Drift Signal Below"));
+        assert_eq!((soon_title("Anna's Quest is FREE to keep on GOG for a limited time!"), soon_title("Some Game is FREE to keep on Steam!")), (None, None));
+        let s = r#"{"items":[{"name":"Deep Drift Signal Below - Pack","id":1},{"name":"Deep Drift: Signal Below","id":4777880}]}"#;
+        assert_eq!((exact_app(s, "Deep Drift Signal Below"), exact_app(s, "Deep Drift")), (Some(4777880), None));
+        let ad = |free, t: &str| format!(r#"{{"7":{{"success":true,"data":{{"type":"{t}","name":"N","is_free":{free}}}}}}}"#);
+        assert_eq!(free_game(&ad(true, "game"), 7), Some(Some("N".into())));
+        assert_eq!((free_game(&ad(false, "game"), 7), free_game(&ad(true, "dlc"), 7), free_game("null", 7)), (Some(None), Some(None), None));
+
+        // 스팀 공지 실제 문구(2027-01-02)
+        let t = day(2027, 1, 2);
+        assert_eq!(soon_date("\"event_name\":\"Free until January 12th, then 4.99 EUR\"", t), Soon::Paid(day(2027, 1, 12)));
+        assert_eq!(soon_date("to a paid game priced at USD $2.99 on January 15, 2027. Players", t), Soon::Paid(day(2027, 1, 15)));
+        assert_eq!(soon_date("CoT will be delisted from the Steam Store and all other platforms on February 15.", t), Soon::Delist(day(2027, 2, 15)));
+        assert_eq!(soon_date("Free until December 24th", t), Soon::Past); // 지난해 날짜를 내년으로 보지 않는다
+        assert_eq!(soon_date("Free until December 24th … free until January 8", t), Soon::Paid(day(2027, 1, 8))); // 미뤄진 날짜
+        assert_eq!(soon_date("Once complete, it will become a paid game again", t), Soon::Unknown);
+
+        assert_eq!(soon_text(Soon::Paid(day(2027, 1, 12)), true, None, t).as_deref(), Some("1월 12일 유료 전환"));
+        assert_eq!(soon_text(Soon::Delist(day(2027, 2, 15)), false, None, t).as_deref(), Some("2월 15일 판매 종료"));
+        assert_eq!(soon_text(Soon::Unknown, true, Some(day(2027, 1, 20)), t).as_deref(), Some("1월 20일 유료 전환"));
+        assert_eq!(soon_text(Soon::Past, false, None, t), None);
+        assert!(soon_text(Soon::Past, true, None, t).unwrap().contains("날짜 미정"));
     }
 
     #[test]
